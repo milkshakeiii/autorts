@@ -157,7 +157,8 @@ UNITS.update(raptor=dict(SHEET_ONLY["raptor"], speed=36), ostrich=dict(SHEET_ONL
              triceratops=dict(size=3, speed=36), sauropod=dict(size=4, speed=20),
              toad=dict(size=1, speed=24), axolotl=dict(size=1, speed=24), bullfrog=dict(size=2, speed=48),
              treefrog=dict(size=1, speed=0, fly_speed=60), salamander=dict(size=2, speed=48),
-             robot2=dict(size=2, speed=84, fly_speed=60), robot2_buggy=dict(size=2, speed=72))
+             robot2=dict(size=2, speed=84, fly_speed=60), robot2_buggy=dict(size=2, speed=72),
+             robot1=dict(size=1, speed=84), robot3=dict(size=3, speed=48))
 # What a unit does in place: its attacks (ranged and melee), its special, its work and its death.
 ACTS = ("attack", "melee", "special", "work", "death")
 # The matter patch the demo's units mine: outcrop.py's one-tile outcrop 4. Henry: "32x32, one
@@ -917,6 +918,7 @@ def main() -> None:
         "# art-tests/nano-banana-sprites. Facings: S SE E NE N NW W SW.",
         "# unit NAME SPEED_PX_PER_S SIZE",
         "# stride NAME FACING PX_PER_WALK_FRAME",
+        "# transform NAME TARGET (ground clip on NAME, reversed for the return)",
         "# arc NAME APEX_PX AIR_FPS",
         "#   (its jumps arc APEX_PX above the cliff's top, their air frames shown AIR_FPS a second;",
         "#    without this line they rise just to the top, every frame at the jump's 10 a second)",
@@ -963,6 +965,9 @@ def main() -> None:
         for facing in FACINGS:
             if (unit, facing) in strides:  # none for a flier that never lands
                 lines.append(f"stride {unit} {short[facing]} {strides[(unit, facing)]:.2f}")
+        if unit in sheets.FORMS and (ground := sheets.FORMS[unit][0]):
+            if clip := sheets.manifest(ground).get("transform"):
+                lines.append(f"transform {unit} {clip['into']}")
         if any(arcs.get(unit, (0, 0))):
             lines.append(f"arc {unit} {arcs[unit][0]:g} {arcs[unit][1]:g}")
         if cfg.get("fly_speed"):

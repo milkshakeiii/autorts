@@ -515,8 +515,8 @@ fn each_forms_circle_is_two_thirds_as_wide_as_its_pictures() {
 #[test]
 fn amphibians_and_robots_launch_at_the_drawn_frame_and_land_once() {
     let map = vec![".".repeat(32); 24].join("\n");
-    for name in ["toad", "axolotl", "bullfrog", "treefrog_air", "salamander", "robot2", "robot2_air", "robot2_buggy"] {
-        let release = if name.starts_with("robot2") { 3 } else { 4 };
+    for name in ["toad", "axolotl", "bullfrog", "treefrog_air", "salamander", "robot2", "robot2_air", "robot2_buggy", "robot3"] {
+        let release = if name.starts_with("robot") { 3 } else { 4 };
         let air = name.ends_with("_air");
         let kind = if air { "guardian" } else { "marine" };
         let mut g = autorts_sim::fights::game_drawn_as(&map, &[(kind, name)]);
@@ -585,11 +585,15 @@ fn the_triceratops_launches_one_bolt_from_its_own_frame() {
     panic!("no triceratops bolt");
 }
 
-/// The sauropod shares the bolt but each side flashes on its own frame.
 #[test]
-fn the_sauropod_launches_one_bolt_at_each_flash() {
+fn the_sauropod_and_two_wheeler_launch_one_shot_at_each_flash() {
+    check_alternating_shots("sauropod", "bolt");
+    check_alternating_shots("robot1", "pulse");
+}
+
+fn check_alternating_shots(name: &str, projectile: &str) {
     let map = vec![".".repeat(32); 24].join("\n");
-    let mut g = game_drawn_as(&map, &[("marine", "sauropod")]);
+    let mut g = game_drawn_as(&map, &[("marine", name)]);
     let id = place(&mut g, 1, "marine", 1, (10, 12))[0];
     place(&mut g, 2, "zergling", 1, (13, 12));
     g.order_attack_move(&[id], Pos::tile_center(13, 12));
@@ -601,8 +605,8 @@ fn the_sauropod_launches_one_bolt_at_each_flash() {
             let look = &art.looks[&id];
             let sprite = &art.set.units[art.kinds[look.kind].sprite];
             let place = &sprite.places[look.facing][next as usize];
-            assert_eq!(sprite.name, "sauropod");
-            assert_eq!(art.projectiles[shot.projectile].name, "bolt");
+            assert_eq!(sprite.name, name);
+            assert_eq!(art.projectiles[shot.projectile].name, projectile);
             assert_eq!(shot.lift, place.lift);
             assert!(std::ptr::eq(art.frame(look), &sprite.attack[look.facing][place.frame]));
             next += 1;
@@ -611,7 +615,7 @@ fn the_sauropod_launches_one_bolt_at_each_flash() {
             }
         }
     }
-    panic!("saw {next} of the sauropod's two bolts");
+    panic!("saw {next} of {name}'s two shots");
 }
 
 /// An attack is timed the same whichever way its unit faces (Henry, 2026-12-13: "It's okay
@@ -846,6 +850,38 @@ fn a_transforming_unit_whirls_in_its_sides_team_colour() {
     let l = &art.looks[&tanks[0]];
     assert!(l.morph.is_none() && l.kind == sieged);
     assert_eq!(count(&art, &g, 0) + count(&art, &g, 1), 0);
+}
+
+#[test]
+fn the_two_wheeler_and_tank_share_one_reversible_ground_clip() {
+    let mut art = MatchArt::new(&flat_game(20, 12));
+    let set = art.set;
+    let bot = art.kinds.len();
+    let tank = bot + 1;
+    for name in ["robot1", "robot3", "robot2_buggy"] {
+        let sprite = set.units.iter().position(|s| s.name == name).unwrap();
+        art.kinds.push(KindArt { sprite, air: false, table: [0, 0], ring: (8, 5) });
+    }
+    let how = |a, b, d| change(set, &art.kinds, &art.tables, a, b, d, 0);
+    assert!(matches!(how(bot, tank + 1, 0), Change::Whirl(p) if !p.is_empty()));
+    for facing in 0..8 {
+        let clip = &set.units[art.kinds[bot].sprite].transform[facing];
+        assert_eq!(clip.len(), 12);
+        for (start, into) in [(bot, tank), (tank, bot)] {
+            let mut l = Look::new(start, 1, (100.0, 100.0), None);
+            l.facing = facing;
+            for done in 0..36 {
+                l.morph = Some(Morph { into, facing, done, total: 36, how: how(start, into, facing) });
+                let k = (done / 3) as usize;
+                let index = if start == bot { k } else { 11 - k };
+                let frame = &clip[index];
+                assert!(std::ptr::eq(art.frame(&l), frame));
+                let shadow = art.shadow_pose(&l, l.pos);
+                assert!(std::ptr::eq(shadow.frame, frame));
+                assert_eq!(shadow.sprite.name, if index < 6 { "robot1" } else { "robot3" });
+            }
+        }
+    }
 }
 
 /// A unit turning between its own ground and flying forms takes off, or lands, as drawn: the

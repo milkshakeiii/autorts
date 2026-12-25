@@ -98,6 +98,9 @@ pub struct UnitSprites {
     pub work: [Vec<Frame>; 8],
     /// Its death, played once, the last frame held.
     pub death: [Vec<Frame>; 8],
+    /// A ground-to-ground change, drawn on this sprite and played backwards on the way back.
+    pub transform_to: Option<String>,
+    pub transform: [Vec<Frame>; 8],
     /// Its ranged attack's projectile, anchored at its middle: the Megabeast's crystal,
     /// tumbling, each frame a turn on from the last; or, flying straight (`straight`), the
     /// beetle's horn, each frame a turn clockwise from pointing east. Empty for none.
@@ -140,7 +143,7 @@ impl UnitSprites {
 
     /// Every picture it's drawn in, on the ground and in the air, and its projectile's.
     pub fn frames(&self) -> impl Iterator<Item = &Frame> + '_ {
-        let anims = [&self.walk, &self.jump, &self.attack, &self.melee, &self.special, &self.work, &self.death];
+        let anims = [&self.walk, &self.jump, &self.attack, &self.melee, &self.special, &self.work, &self.death, &self.transform];
         let air = [&self.fly, &self.land, &self.air_attack, &self.air_melee, &self.air_special, &self.air_work, &self.air_death];
         self.stand.iter().chain(anims.into_iter().chain(air).flat_map(|a| a.iter().flatten())).chain(self.shot.iter().chain(&self.hit))
     }
@@ -362,6 +365,12 @@ impl SpriteSet {
                     }
                     list.push(f);
                 }
+                "transform" if p.len() == 3 => {
+                    let u = find(&mut units, p[1])?;
+                    if units[u].transform_to.replace(p[2].into()).is_some() {
+                        return Err(bad("duplicate transformation"));
+                    }
+                }
                 "arc" if p.len() == 4 => {
                     let u = find(&mut units, p[1])?;
                     units[u].apex = num(2)?;
@@ -399,6 +408,7 @@ impl SpriteSet {
                         "special" => &mut units[u].special[fi],
                         "work" => &mut units[u].work[fi],
                         "death" => &mut units[u].death[fi],
+                        "transform" => &mut units[u].transform[fi],
                         "fly" => &mut units[u].fly[fi],
                         "land" => &mut units[u].land[fi],
                         "air_attack" => &mut units[u].air_attack[fi],
@@ -417,10 +427,18 @@ impl SpriteSet {
             }
         }
         for u in &units {
+            if let Some(target) = &u.transform_to {
+                if target == &u.name || !u.walks() || !units.iter().any(|v| v.name == *target && v.walks()) {
+                    return Err(format!("{} needs a different ground sprite to transform into", u.name));
+                }
+            }
             if u.stream_frames > 0 && (u.straight.is_none() || u.shot.len() != 1 || u.shot[0].w != 8 || u.shot[0].h != 1) {
                 return Err(format!("{} needs a straight shot with an eight-colour flame strip", u.name));
             }
             for (fi, facing) in FACINGS.iter().enumerate() {
+                if u.transform_to.is_some() != !u.transform[fi].is_empty() {
+                    return Err(format!("{} has an incomplete transformation facing {facing}", u.name));
+                }
                 // A flier that never lands needs only its flying form.
                 if !u.walks() {
                     if !u.flies() || u.fly[fi].is_empty() {
@@ -680,12 +698,44 @@ mod tests {
     }
 
     #[test]
+    fn the_tank_unfolds_from_the_two_wheeler_in_every_facing() {
+        let s = SpriteSet::shared();
+        let bot = s.units.iter().find(|u| u.name == "robot1").unwrap();
+        let tank = s.units.iter().find(|u| u.name == "robot3").unwrap();
+        assert_eq!(bot.transform_to.as_deref(), Some("robot3"));
+        let team = s.regions.iter().find(|r| r.part == Part::Team).unwrap();
+        let band = team.first..team.first + team.shades.len() as Index;
+        let [glow, _] = s.glow.unwrap();
+        let lights = glow..glow + colors::GLOW_LEN as Index;
+        let pixels = |f: &Frame| {
+            (0..f.h).flat_map(|y| (0..f.w).map(move |x| s.pixel(f, x, y))).collect::<Vec<_>>()
+        };
+        for d in 0..8 {
+            let clip = &bot.transform[d];
+            assert_eq!(clip.len(), 12);
+            for (unit, endpoint) in [(bot, &clip[0]), (tank, &clip[11])] {
+                let stand = &unit.stand[d];
+                assert_eq!((stand.w, stand.h, stand.ax, stand.ay), (endpoint.w, endpoint.h, endpoint.ax, endpoint.ay));
+                assert_eq!(pixels(stand), pixels(endpoint));
+                let timing = crate::jumps::Timing::with_air(&unit.jump[d], unit.air_fps);
+                assert_eq!((timing.a0, timing.a1), (2, 5));
+                assert!(pixels(stand).iter().any(|i| band.contains(i)));
+                for frame in &unit.special[d][3..=5] {
+                    let charged = pixels(frame);
+                    assert!(charged.iter().any(|i| lights.contains(i)));
+                    assert!(!charged.iter().any(|i| band.contains(i)));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn test_units_load_with_every_facing() {
         let s = SpriteSet::test_units();
         let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
         assert_eq!(names, [
             "scout", "dinosaur", "megabeast", "beetle2", "beetle1", "raptor", "ostrich", "pterosaur", "triceratops",
-            "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander", "robot2", "robot2_buggy",
+            "sauropod", "toad", "axolotl", "bullfrog", "treefrog", "salamander", "robot2", "robot2_buggy", "robot1", "robot3",
         ]);
         for u in s.units.iter().filter(|u| u.walks()) {
             for (fi, facing) in FACINGS.iter().enumerate() {
@@ -716,7 +766,7 @@ mod tests {
         for (unit, air) in [
             ("megabeast", false), ("beetle2", false), ("beetle2", true), ("beetle1", false), ("beetle1", true),
             ("toad", false), ("axolotl", false), ("bullfrog", false), ("treefrog", true), ("salamander", false),
-            ("robot2", false), ("robot2", true), ("robot2_buggy", false),
+            ("robot2", false), ("robot2", true), ("robot2_buggy", false), ("robot1", false), ("robot3", false),
         ] {
             let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));
             assert_eq!((f.w, f.h), (48, 48));

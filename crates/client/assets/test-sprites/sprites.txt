@@ -2,6 +2,7 @@
 # art-tests/nano-banana-sprites. Facings: S SE E NE N NW W SW.
 # unit NAME SPEED_PX_PER_S SIZE
 # stride NAME FACING PX_PER_WALK_FRAME
+# transform NAME TARGET (ground clip on NAME, reversed for the return)
 # arc NAME APEX_PX AIR_FPS
 #   (its jumps arc APEX_PX above the cliff's top, their air frames shown AIR_FPS a second;
 #    without this line they rise just to the top, every frame at the jump's 10 a second)
@@ -36,9 +37,9 @@
 #    facing south)
 # prop NAME X Y W H ANCHOR_X ANCHOR_Y
 #   (a thing on the map: the matter patch, anchored at its tile's bottom edge)
-region team 120 14 188 0.510 0.669 0.690 0.795 0.832 0.851 0.879 0.880 1.027 1.147 1.536 1.536 1.536 1.536
-region main 134 26 202 0.285 0.304 0.548 0.554 0.554 0.721 0.775 0.797 0.861 0.976 0.989 1.034 1.175 1.399 1.406 1.442 1.455 1.601 1.650 1.715 1.747 1.946 2.199 2.199 2.199 2.199
-region second 160 22 228 0.406 0.566 0.587 0.593 0.618 0.621 0.633 0.806 0.813 0.822 0.887 0.944 1.032 1.138 1.145 1.213 1.288 1.369 1.512 1.512 1.512 1.512
+region team 120 14 188 0.510 0.689 0.690 0.795 0.851 0.879 0.880 0.904 1.027 1.085 1.536 1.536 1.536 1.536
+region main 134 26 202 0.285 0.304 0.548 0.554 0.554 0.632 0.775 0.797 0.823 0.976 0.989 1.034 1.034 1.351 1.399 1.442 1.455 1.601 1.715 1.747 1.946 1.970 2.199 2.199 2.199 2.199
+region second 160 22 228 0.406 0.505 0.587 0.593 0.618 0.621 0.633 0.635 0.813 0.822 0.887 0.908 1.072 1.312 1.329 1.336 1.651 1.833 2.158 2.158 2.158 2.158
 # glow FIRST TWIN (six light levels per side, shared by all skin sets)
 glow 182 250
 unit scout 40 1
@@ -199,6 +200,28 @@ stride robot2_buggy NW 6.00
 stride robot2_buggy W 6.00
 stride robot2_buggy SW 6.00
 straight robot2_buggy 24 1 19
+unit robot1 84 1
+stride robot1 S 3.63
+stride robot1 SE 3.63
+stride robot1 E 3.63
+stride robot1 NE 3.63
+stride robot1 N 3.63
+stride robot1 NW 3.63
+stride robot1 W 3.63
+stride robot1 SW 3.63
+transform robot1 robot3
+straight robot1 24 1 19
+unit robot3 48 3
+stride robot3 S 2.44
+stride robot3 SE 2.44
+stride robot3 E 2.44
+stride robot3 NE 2.44
+stride robot3 N 2.44
+stride robot3 NW 2.44
+stride robot3 W 2.44
+stride robot3 SW 2.44
+arc robot3 0 8
+straight robot3 24 1 19
 launch megabeast attack S 2 -0.5 0.0 69.0
 launch megabeast attack SE 2 10.4 0.0 81.0
 launch megabeast attack E 2 13.5 0.0 67.0
@@ -383,6 +406,30 @@ launch robot2_buggy attack N 3 0.0 -41.0 38.0
 launch robot2_buggy attack NW 3 -45.0 -29.0 23.0
 launch robot2_buggy attack W 3 -54.0 0.0 25.0
 launch robot2_buggy attack SW 3 -40.0 29.0 31.0
+launch robot1 attack S 2 9.0 19.0 24.0
+launch robot1 attack S 4 -9.0 18.0 22.0
+launch robot1 attack SE 2 32.0 8.0 24.0
+launch robot1 attack SE 4 21.0 15.0 22.0
+launch robot1 attack E 2 34.0 -5.0 24.0
+launch robot1 attack E 4 34.0 5.0 22.0
+launch robot1 attack NE 2 21.0 -15.0 24.0
+launch robot1 attack NE 4 32.0 -8.0 22.0
+launch robot1 attack N 2 -13.0 -19.0 24.0
+launch robot1 attack N 4 13.0 -19.0 22.0
+launch robot1 attack NW 2 -21.0 -15.0 24.0
+launch robot1 attack NW 4 -32.0 -8.0 22.0
+launch robot1 attack W 2 -34.0 -5.0 24.0
+launch robot1 attack W 4 -34.0 5.0 22.0
+launch robot1 attack SW 2 -32.0 8.0 24.0
+launch robot1 attack SW 4 -21.0 15.0 22.0
+launch robot3 attack S 3 0.0 34.0 41.0
+launch robot3 attack SE 3 48.0 21.0 41.0
+launch robot3 attack E 3 60.0 0.0 41.0
+launch robot3 attack NE 3 48.0 -20.0 41.0
+launch robot3 attack N 3 0.0 -33.0 41.0
+launch robot3 attack NW 3 -48.0 -20.0 41.0
+launch robot3 attack W 3 -60.0 0.0 41.0
+launch robot3 attack SW 3 -48.0 21.0 41.0
 frame scout S stand 0 0 0 28 27 13.0 26.0 0.0 0.0 -9.0 12.0
 frame scout S walk 0 29 0 28 31 12.7 26.8 -2.8 3.2 2.3 11.3
 frame scout S walk 1 58 0 28 31 12.7 27.8 -1.8 2.2 -5.7 10.3
@@ -9059,176 +9106,1262 @@ frame robot2_buggy SW death 5 696 40186 97 76 54.0 69.0 2.0 6.0 -4.0 13.0
 frame robot2_buggy SW death 6 794 40186 103 73 60.0 62.0 -3.0 10.0 3.0 19.0
 frame robot2_buggy SW death 7 898 40186 104 75 60.0 64.0 -3.0 10.0 3.0 19.0
 icon robot2_buggy ground 0 40263 48 48
-prop patch 49 40263 28 30 14.0 31.0
-effect toad shot 0 78 40263 14 7 8.0 3.0
-effect toad shot 1 93 40263 13 9 7.0 4.0
-effect toad shot 2 107 40263 11 11 6.0 6.0
-effect toad shot 3 119 40263 9 13 4.0 7.0
-effect toad shot 4 129 40263 7 14 3.0 8.0
-effect toad shot 5 137 40263 9 13 4.0 7.0
-effect toad shot 6 147 40263 11 11 4.0 6.0
-effect toad shot 7 159 40263 13 9 5.0 4.0
-effect toad shot 8 173 40263 14 7 5.0 3.0
-effect toad shot 9 188 40263 13 9 5.0 4.0
-effect toad shot 10 202 40263 11 11 4.0 4.0
-effect toad shot 11 214 40263 9 13 4.0 5.0
-effect toad shot 12 224 40263 7 14 3.0 5.0
-effect toad shot 13 232 40263 9 13 4.0 5.0
-effect toad shot 14 242 40263 11 11 6.0 4.0
-effect toad shot 15 254 40263 13 9 7.0 4.0
-effect toad hit 0 268 40263 11 11 5.0 23.0
-effect toad hit 1 280 40263 17 14 9.0 25.0
-effect toad hit 2 298 40263 22 20 12.0 28.0
-effect toad hit 3 321 40263 26 22 14.0 26.0
-effect axolotl shot 0 348 40263 14 11 8.0 5.0
-effect axolotl shot 1 363 40263 14 12 8.0 6.0
-effect axolotl shot 2 378 40263 12 13 6.0 7.0
-effect axolotl shot 3 391 40263 11 14 5.0 8.0
-effect axolotl shot 4 403 40263 11 14 5.0 8.0
-effect axolotl shot 5 415 40263 12 14 5.0 8.0
-effect axolotl shot 6 428 40263 13 12 5.0 6.0
-effect axolotl shot 7 442 40263 14 11 5.0 5.0
-effect axolotl shot 8 457 40263 14 11 5.0 5.0
-effect axolotl shot 9 472 40263 14 12 5.0 5.0
-effect axolotl shot 10 487 40263 12 13 5.0 5.0
-effect axolotl shot 11 500 40263 11 14 5.0 5.0
-effect axolotl shot 12 512 40263 11 14 5.0 5.0
-effect axolotl shot 13 524 40263 12 14 6.0 5.0
-effect axolotl shot 14 537 40263 13 12 7.0 5.0
-effect axolotl shot 15 551 40263 14 11 8.0 5.0
-effect axolotl hit 0 566 40263 11 11 5.0 24.0
-effect axolotl hit 1 578 40263 19 19 9.0 28.0
-effect axolotl hit 2 598 40263 25 25 12.0 31.0
-effect axolotl hit 3 624 40263 23 24 11.0 30.0
-effect axolotl hit 4 648 40263 24 25 12.0 30.0
-effect axolotl hit 5 673 40263 24 26 12.0 31.0
-effect axolotl hit 6 698 40263 26 23 13.0 27.0
-effect bullfrog shot 0 725 40263 20 23 8.0 11.0
-effect bullfrog shot 1 746 40263 22 21 8.0 7.0
-effect bullfrog shot 2 769 40263 22 22 7.0 7.0
-effect bullfrog shot 3 792 40263 21 22 7.0 8.0
-effect bullfrog shot 4 814 40263 23 20 11.0 8.0
-effect bullfrog shot 5 838 40263 21 22 13.0 8.0
-effect bullfrog shot 6 860 40263 22 22 14.0 7.0
-effect bullfrog shot 7 883 40263 22 21 13.0 7.0
-effect bullfrog shot 8 906 40263 20 23 11.0 11.0
-effect bullfrog shot 9 927 40263 22 21 13.0 13.0
-effect bullfrog shot 10 950 40263 22 22 14.0 14.0
-effect bullfrog shot 11 973 40263 21 22 13.0 13.0
-effect bullfrog shot 12 995 40263 23 20 11.0 11.0
-effect bullfrog shot 13 0 40312 21 22 7.0 13.0
-effect bullfrog shot 14 22 40312 22 22 7.0 14.0
-effect bullfrog shot 15 45 40312 22 21 8.0 13.0
-effect bullfrog hit 0 68 40312 11 11 5.0 24.0
-effect bullfrog hit 1 80 40312 19 19 9.0 28.0
-effect bullfrog hit 2 100 40312 25 23 12.0 30.0
-effect bullfrog hit 3 126 40312 31 29 15.0 33.0
-effect bullfrog hit 4 158 40312 29 29 14.0 33.0
-effect bullfrog hit 5 188 40312 25 27 15.0 31.0
-effect treefrog shot 0 214 40312 12 15 6.0 7.0
-effect treefrog shot 1 227 40312 13 15 6.0 6.0
-effect treefrog shot 2 241 40312 14 15 6.0 7.0
-effect treefrog shot 3 256 40312 15 14 6.0 7.0
-effect treefrog shot 4 272 40312 15 12 7.0 6.0
-effect treefrog shot 5 288 40312 15 13 8.0 6.0
-effect treefrog shot 6 304 40312 15 14 7.0 6.0
-effect treefrog shot 7 320 40312 14 15 6.0 6.0
-effect treefrog shot 8 335 40312 12 15 5.0 7.0
-effect treefrog shot 9 348 40312 13 15 6.0 8.0
-effect treefrog shot 10 362 40312 14 15 7.0 7.0
-effect treefrog shot 11 377 40312 15 14 8.0 6.0
-effect treefrog shot 12 393 40312 15 12 7.0 5.0
-effect treefrog shot 13 409 40312 15 13 6.0 6.0
-effect treefrog shot 14 425 40312 15 14 7.0 7.0
-effect treefrog shot 15 441 40312 14 15 7.0 8.0
-effect treefrog hit 0 456 40312 9 9 4.0 23.0
-effect treefrog hit 1 466 40312 12 13 6.0 25.0
-effect treefrog hit 2 479 40312 16 16 7.0 27.0
-effect treefrog hit 3 496 40312 20 19 10.0 28.0
-effect treefrog hit 4 517 40312 22 21 10.0 29.0
-effect treefrog hit 5 540 40312 19 20 7.0 29.0
-effect salamander shot 0 560 40312 8 1 0.0 0.0
-effect salamander hit 0 569 40312 12 11 5.0 25.0
-effect salamander hit 1 582 40312 19 17 9.0 29.0
-effect salamander hit 2 602 40312 25 23 12.0 33.0
-effect salamander hit 3 628 40312 31 26 15.0 35.0
-effect salamander hit 4 660 40312 33 27 16.0 38.0
-effect salamander hit 5 694 40312 33 26 16.0 38.0
-effect salamander hit 6 728 40312 33 26 16.0 38.0
-effect salamander hit 7 762 40312 30 17 17.0 38.0
-effect robot2 shot 0 793 40312 24 11 15.0 5.0
-effect robot2 shot 1 818 40312 24 12 15.0 6.0
-effect robot2 shot 2 843 40312 23 13 14.0 7.0
-effect robot2 shot 3 867 40312 20 16 12.0 9.0
-effect robot2 shot 4 888 40312 19 19 11.0 11.0
-effect robot2 shot 5 908 40312 15 20 8.0 12.0
-effect robot2 shot 6 924 40312 13 23 7.0 14.0
-effect robot2 shot 7 938 40312 12 24 6.0 15.0
-effect robot2 shot 8 951 40312 11 24 5.0 15.0
-effect robot2 shot 9 963 40312 12 24 5.0 15.0
-effect robot2 shot 10 976 40312 13 23 5.0 14.0
-effect robot2 shot 11 990 40312 16 20 6.0 12.0
-effect robot2 shot 12 0 40342 19 19 7.0 11.0
-effect robot2 shot 13 20 40342 20 15 7.0 8.0
-effect robot2 shot 14 41 40342 23 13 8.0 7.0
-effect robot2 shot 15 65 40342 24 12 8.0 6.0
-effect robot2 shot 16 90 40342 24 11 8.0 5.0
-effect robot2 shot 17 115 40342 24 12 8.0 5.0
-effect robot2 shot 18 140 40342 23 13 8.0 5.0
-effect robot2 shot 19 164 40342 20 16 7.0 6.0
-effect robot2 shot 20 185 40342 19 19 7.0 7.0
-effect robot2 shot 21 205 40342 15 20 6.0 7.0
-effect robot2 shot 22 221 40342 13 23 5.0 8.0
-effect robot2 shot 23 235 40342 12 24 5.0 8.0
-effect robot2 shot 24 248 40342 11 24 5.0 8.0
-effect robot2 shot 25 260 40342 12 24 6.0 8.0
-effect robot2 shot 26 273 40342 13 23 7.0 8.0
-effect robot2 shot 27 287 40342 16 20 9.0 7.0
-effect robot2 shot 28 304 40342 19 19 11.0 7.0
-effect robot2 shot 29 324 40342 20 15 12.0 6.0
-effect robot2 shot 30 345 40342 23 13 14.0 5.0
-effect robot2 shot 31 369 40342 24 12 15.0 5.0
-effect robot2 hit 0 394 40342 10 10 4.0 23.0
-effect robot2 hit 1 405 40342 17 16 7.0 26.0
-effect robot2 hit 2 423 40342 24 23 10.0 29.0
-effect robot2 hit 3 448 40342 28 26 12.0 30.0
-effect robot2 hit 4 477 40342 30 25 13.0 29.0
-effect robot2 hit 5 508 40342 19 25 12.0 32.0
-effect robot2_buggy shot 0 528 40342 24 11 15.0 5.0
-effect robot2_buggy shot 1 553 40342 24 12 15.0 6.0
-effect robot2_buggy shot 2 578 40342 23 13 14.0 7.0
-effect robot2_buggy shot 3 602 40342 20 16 12.0 9.0
-effect robot2_buggy shot 4 623 40342 19 19 11.0 11.0
-effect robot2_buggy shot 5 643 40342 15 20 8.0 12.0
-effect robot2_buggy shot 6 659 40342 13 23 7.0 14.0
-effect robot2_buggy shot 7 673 40342 12 24 6.0 15.0
-effect robot2_buggy shot 8 686 40342 11 24 5.0 15.0
-effect robot2_buggy shot 9 698 40342 12 24 5.0 15.0
-effect robot2_buggy shot 10 711 40342 13 23 5.0 14.0
-effect robot2_buggy shot 11 725 40342 16 20 6.0 12.0
-effect robot2_buggy shot 12 742 40342 19 19 7.0 11.0
-effect robot2_buggy shot 13 762 40342 20 15 7.0 8.0
-effect robot2_buggy shot 14 783 40342 23 13 8.0 7.0
-effect robot2_buggy shot 15 807 40342 24 12 8.0 6.0
-effect robot2_buggy shot 16 832 40342 24 11 8.0 5.0
-effect robot2_buggy shot 17 857 40342 24 12 8.0 5.0
-effect robot2_buggy shot 18 882 40342 23 13 8.0 5.0
-effect robot2_buggy shot 19 906 40342 20 16 7.0 6.0
-effect robot2_buggy shot 20 927 40342 19 19 7.0 7.0
-effect robot2_buggy shot 21 947 40342 15 20 6.0 7.0
-effect robot2_buggy shot 22 963 40342 13 23 5.0 8.0
-effect robot2_buggy shot 23 977 40342 12 24 5.0 8.0
-effect robot2_buggy shot 24 990 40342 11 24 5.0 8.0
-effect robot2_buggy shot 25 1002 40342 12 24 6.0 8.0
-effect robot2_buggy shot 26 0 40369 13 23 7.0 8.0
-effect robot2_buggy shot 27 14 40369 16 20 9.0 7.0
-effect robot2_buggy shot 28 31 40369 19 19 11.0 7.0
-effect robot2_buggy shot 29 51 40369 20 15 12.0 6.0
-effect robot2_buggy shot 30 72 40369 23 13 14.0 5.0
-effect robot2_buggy shot 31 96 40369 24 12 15.0 5.0
-effect robot2_buggy hit 0 121 40369 10 10 4.0 23.0
-effect robot2_buggy hit 1 132 40369 17 16 7.0 26.0
-effect robot2_buggy hit 2 150 40369 24 23 10.0 29.0
-effect robot2_buggy hit 3 175 40369 28 26 12.0 30.0
-effect robot2_buggy hit 4 204 40369 30 25 13.0 29.0
-effect robot2_buggy hit 5 235 40369 19 25 12.0 32.0
+frame robot1 S stand 0 49 40263 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 SE stand 0 87 40263 38 49 17.0 41.0 7.0 4.0 -16.0 3.0
+frame robot1 E stand 0 126 40263 26 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 NE stand 0 153 40263 38 50 17.0 42.0 4.0 7.0 -3.0 15.0
+frame robot1 N stand 0 192 40263 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 NW stand 0 230 40263 38 50 20.0 42.0 7.0 5.0 -15.0 3.0
+frame robot1 W stand 0 269 40263 26 50 15.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 SW stand 0 296 40263 38 49 20.0 41.0 3.0 7.0 -3.0 16.0
+frame robot1 S walk 0 335 40263 37 40 18.0 37.0 2.0 2.0 -17.0 17.0
+frame robot1 S walk 1 373 40263 37 40 18.0 37.0 2.0 2.0 -17.0 17.0
+frame robot1 S walk 2 411 40263 37 41 18.0 38.0 2.0 2.0 -17.0 17.0
+frame robot1 S walk 3 449 40263 37 41 18.0 38.0 2.0 2.0 -17.0 17.0
+frame robot1 S walk 4 487 40263 37 41 18.0 38.0 2.0 2.0 -17.0 17.0
+frame robot1 S walk 5 525 40263 37 40 18.0 37.0 2.0 2.0 -17.0 17.0
+frame robot1 S walk 6 563 40263 37 40 18.0 37.0 2.0 2.0 -17.0 17.0
+frame robot1 S walk 7 601 40263 37 39 18.0 36.0 2.0 2.0 -17.0 17.0
+frame robot1 SE walk 0 639 40263 38 47 16.0 39.0 7.0 3.0 -16.0 2.0
+frame robot1 SE walk 1 678 40263 38 47 16.0 39.0 7.0 3.0 -16.0 2.0
+frame robot1 SE walk 2 717 40263 37 48 16.0 40.0 7.0 3.0 -16.0 2.0
+frame robot1 SE walk 3 755 40263 37 48 16.0 40.0 7.0 3.0 -16.0 2.0
+frame robot1 SE walk 4 793 40263 38 48 16.0 40.0 7.0 3.0 -16.0 2.0
+frame robot1 SE walk 5 832 40263 38 47 16.0 39.0 7.0 3.0 -16.0 2.0
+frame robot1 SE walk 6 871 40263 39 47 16.0 39.0 7.0 3.0 -16.0 2.0
+frame robot1 SE walk 7 911 40263 39 46 16.0 38.0 7.0 3.0 -16.0 2.0
+frame robot1 E walk 0 951 40263 27 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E walk 1 979 40263 27 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E walk 2 0 40314 28 51 10.0 42.0 8.0 8.0 -10.0 10.0
+frame robot1 E walk 3 29 40314 28 51 10.0 42.0 8.0 8.0 -10.0 10.0
+frame robot1 E walk 4 58 40314 27 51 10.0 42.0 8.0 8.0 -10.0 10.0
+frame robot1 E walk 5 86 40314 27 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E walk 6 114 40314 29 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E walk 7 144 40314 28 49 10.0 40.0 8.0 8.0 -10.0 10.0
+frame robot1 NE walk 0 173 40314 38 51 16.0 43.0 5.0 7.0 -2.0 16.0
+frame robot1 NE walk 1 212 40314 38 51 16.0 43.0 5.0 7.0 -2.0 16.0
+frame robot1 NE walk 2 251 40314 39 52 16.0 44.0 5.0 7.0 -2.0 16.0
+frame robot1 NE walk 3 291 40314 39 52 16.0 44.0 5.0 7.0 -2.0 16.0
+frame robot1 NE walk 4 331 40314 38 52 16.0 44.0 5.0 7.0 -2.0 16.0
+frame robot1 NE walk 5 370 40314 38 51 16.0 43.0 5.0 7.0 -2.0 16.0
+frame robot1 NE walk 6 409 40314 37 51 16.0 43.0 5.0 7.0 -2.0 16.0
+frame robot1 NE walk 7 447 40314 37 50 16.0 42.0 5.0 7.0 -2.0 16.0
+frame robot1 N walk 0 485 40314 37 47 18.0 44.0 2.0 2.0 -17.0 17.0
+frame robot1 N walk 1 523 40314 37 46 18.0 43.0 2.0 2.0 -17.0 17.0
+frame robot1 N walk 2 561 40314 37 48 18.0 45.0 2.0 2.0 -17.0 17.0
+frame robot1 N walk 3 599 40314 37 48 18.0 45.0 2.0 2.0 -17.0 17.0
+frame robot1 N walk 4 637 40314 37 48 18.0 45.0 2.0 2.0 -17.0 17.0
+frame robot1 N walk 5 675 40314 37 47 18.0 44.0 2.0 2.0 -17.0 17.0
+frame robot1 N walk 6 713 40314 37 47 18.0 44.0 2.0 2.0 -17.0 17.0
+frame robot1 N walk 7 751 40314 37 46 18.0 43.0 2.0 2.0 -17.0 17.0
+frame robot1 NW walk 0 789 40314 38 51 21.0 43.0 7.0 6.0 -16.0 2.0
+frame robot1 NW walk 1 828 40314 38 51 21.0 43.0 7.0 6.0 -16.0 2.0
+frame robot1 NW walk 2 867 40314 39 52 22.0 44.0 7.0 6.0 -16.0 2.0
+frame robot1 NW walk 3 907 40314 39 52 22.0 44.0 7.0 6.0 -16.0 2.0
+frame robot1 NW walk 4 947 40314 38 52 21.0 44.0 7.0 6.0 -16.0 2.0
+frame robot1 NW walk 5 986 40314 38 51 21.0 43.0 7.0 6.0 -16.0 2.0
+frame robot1 NW walk 6 0 40367 37 51 20.0 43.0 7.0 6.0 -16.0 2.0
+frame robot1 NW walk 7 38 40367 37 50 20.0 42.0 7.0 6.0 -16.0 2.0
+frame robot1 W walk 0 76 40367 27 50 16.0 41.0 7.0 8.0 -10.0 10.0
+frame robot1 W walk 1 104 40367 27 50 16.0 41.0 7.0 8.0 -10.0 10.0
+frame robot1 W walk 2 132 40367 28 51 17.0 42.0 7.0 8.0 -10.0 10.0
+frame robot1 W walk 3 161 40367 28 51 17.0 42.0 7.0 8.0 -10.0 10.0
+frame robot1 W walk 4 190 40367 27 51 16.0 42.0 7.0 8.0 -10.0 10.0
+frame robot1 W walk 5 218 40367 27 50 16.0 41.0 7.0 8.0 -10.0 10.0
+frame robot1 W walk 6 246 40367 29 50 18.0 41.0 7.0 8.0 -10.0 10.0
+frame robot1 W walk 7 276 40367 28 49 17.0 40.0 7.0 8.0 -10.0 10.0
+frame robot1 SW walk 0 305 40367 38 47 21.0 39.0 2.0 7.0 -2.0 16.0
+frame robot1 SW walk 1 344 40367 38 47 21.0 39.0 2.0 7.0 -2.0 16.0
+frame robot1 SW walk 2 383 40367 37 48 20.0 40.0 2.0 7.0 -2.0 16.0
+frame robot1 SW walk 3 421 40367 37 48 20.0 40.0 2.0 7.0 -2.0 16.0
+frame robot1 SW walk 4 459 40367 38 48 21.0 40.0 2.0 7.0 -2.0 16.0
+frame robot1 SW walk 5 498 40367 38 47 21.0 39.0 2.0 7.0 -2.0 16.0
+frame robot1 SW walk 6 537 40367 39 47 22.0 39.0 2.0 7.0 -2.0 16.0
+frame robot1 SW walk 7 577 40367 39 46 22.0 38.0 2.0 7.0 -2.0 16.0
+frame robot1 S jump 0 617 40367 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 S jump 1 655 40367 43 33 21.0 30.0 2.0 2.0 -18.0 18.0
+frame robot1 S jump 2 699 40367 43 49 21.0 62.0 -14.0 -14.0 -17.0 17.0
+frame robot1 S jump 3 743 40367 59 41 29.0 66.0 -26.0 -26.0 -18.0 18.0
+frame robot1 S jump 4 803 40367 63 38 31.0 61.0 -24.0 -24.0 -18.0 18.0
+frame robot1 S jump 5 867 40367 45 45 22.0 55.0 -11.0 -11.0 -18.0 18.0
+frame robot1 S jump 6 913 40367 41 34 20.0 30.0 3.0 3.0 -19.0 19.0
+frame robot1 S jump 7 955 40367 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 SE jump 0 0 40419 38 49 17.0 41.0 7.0 4.0 -16.0 3.0
+frame robot1 SE jump 1 39 40419 37 42 18.0 33.0 8.0 3.0 -15.0 1.0
+frame robot1 SE jump 2 77 40419 43 54 17.0 62.0 -9.0 -12.0 -17.0 2.0
+frame robot1 SE jump 3 121 40419 45 49 19.0 68.0 -20.0 -24.0 -18.0 4.0
+frame robot1 SE jump 4 167 40419 46 44 17.0 62.0 -19.0 -23.0 -17.0 4.0
+frame robot1 SE jump 5 214 40419 46 51 15.0 56.0 -6.0 -12.0 -14.0 5.0
+frame robot1 SE jump 6 261 40419 45 42 17.0 33.0 8.0 4.0 -15.0 7.0
+frame robot1 SE jump 7 307 40419 38 49 17.0 41.0 7.0 4.0 -16.0 3.0
+frame robot1 E jump 0 346 40419 26 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E jump 1 373 40419 27 46 10.0 36.0 9.0 9.0 -10.0 10.0
+frame robot1 E jump 2 401 40419 30 55 11.0 61.0 -7.0 -8.0 -11.0 9.0
+frame robot1 E jump 3 432 40419 27 57 13.0 74.0 -18.0 -18.0 -13.0 6.0
+frame robot1 E jump 4 460 40419 27 49 11.0 65.0 -17.0 -17.0 -10.0 8.0
+frame robot1 E jump 5 488 40419 31 54 7.0 59.0 -6.0 -7.0 -7.0 13.0
+frame robot1 E jump 6 520 40419 31 46 9.0 36.0 9.0 8.0 -9.0 11.0
+frame robot1 E jump 7 552 40419 26 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 NE jump 0 579 40419 38 50 17.0 42.0 4.0 7.0 -3.0 15.0
+frame robot1 NE jump 1 618 40419 37 48 18.0 39.0 6.0 8.0 -4.0 16.0
+frame robot1 NE jump 2 656 40419 43 57 17.0 64.0 -11.0 -8.0 -3.0 15.0
+frame robot1 NE jump 3 700 40419 45 56 19.0 73.0 -21.0 -18.0 -5.0 14.0
+frame robot1 NE jump 4 746 40419 46 48 17.0 65.0 -19.0 -18.0 -4.0 15.0
+frame robot1 NE jump 5 793 40419 46 54 15.0 61.0 -11.0 -8.0 0.0 18.0
+frame robot1 NE jump 6 840 40419 45 48 17.0 39.0 6.0 8.0 -4.0 16.0
+frame robot1 NE jump 7 886 40419 38 50 17.0 42.0 4.0 7.0 -3.0 15.0
+frame robot1 N jump 0 925 40419 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 N jump 1 963 40419 43 43 21.0 40.0 2.0 2.0 -19.0 19.0
+frame robot1 N jump 2 0 40477 43 47 21.0 59.0 -13.0 -13.0 -17.0 17.0
+frame robot1 N jump 3 44 40477 59 44 29.0 65.0 -22.0 -22.0 -18.0 18.0
+frame robot1 N jump 4 104 40477 63 42 31.0 63.0 -22.0 -22.0 -18.0 18.0
+frame robot1 N jump 5 168 40477 45 48 22.0 61.0 -14.0 -14.0 -18.0 18.0
+frame robot1 N jump 6 214 40477 41 43 20.0 40.0 2.0 2.0 -19.0 19.0
+frame robot1 N jump 7 256 40477 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 NW jump 0 294 40477 38 50 20.0 42.0 7.0 5.0 -15.0 3.0
+frame robot1 NW jump 1 333 40477 37 48 18.0 39.0 8.0 6.0 -16.0 4.0
+frame robot1 NW jump 2 371 40477 43 57 25.0 64.0 -8.0 -10.0 -15.0 3.0
+frame robot1 NW jump 3 415 40477 45 56 25.0 73.0 -18.0 -20.0 -14.0 5.0
+frame robot1 NW jump 4 461 40477 46 48 28.0 65.0 -18.0 -19.0 -15.0 4.0
+frame robot1 NW jump 5 508 40477 46 54 30.0 61.0 -8.0 -10.0 -18.0 0.0
+frame robot1 NW jump 6 555 40477 45 48 27.0 39.0 8.0 7.0 -16.0 4.0
+frame robot1 NW jump 7 601 40477 38 50 20.0 42.0 7.0 5.0 -15.0 3.0
+frame robot1 W jump 0 640 40477 26 50 15.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 W jump 1 667 40477 27 46 16.0 36.0 8.0 9.0 -10.0 10.0
+frame robot1 W jump 2 695 40477 30 55 18.0 61.0 -8.0 -7.0 -9.0 11.0
+frame robot1 W jump 3 726 40477 27 57 13.0 74.0 -18.0 -18.0 -6.0 13.0
+frame robot1 W jump 4 754 40477 27 49 15.0 65.0 -18.0 -17.0 -8.0 10.0
+frame robot1 W jump 5 782 40477 31 54 23.0 59.0 -7.0 -6.0 -13.0 7.0
+frame robot1 W jump 6 814 40477 31 46 21.0 36.0 8.0 9.0 -11.0 9.0
+frame robot1 W jump 7 846 40477 26 50 15.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 SW jump 0 873 40477 38 49 20.0 41.0 3.0 7.0 -3.0 16.0
+frame robot1 SW jump 1 912 40477 37 42 18.0 33.0 0.0 8.0 -1.0 15.0
+frame robot1 SW jump 2 950 40477 43 54 25.0 62.0 -13.0 -9.0 -2.0 17.0
+frame robot1 SW jump 3 0 40535 45 49 25.0 68.0 -25.0 -20.0 -4.0 18.0
+frame robot1 SW jump 4 46 40535 46 44 28.0 62.0 -23.0 -19.0 -4.0 17.0
+frame robot1 SW jump 5 93 40535 46 51 30.0 56.0 -14.0 -6.0 -5.0 14.0
+frame robot1 SW jump 6 140 40535 45 42 27.0 33.0 3.0 8.0 -7.0 15.0
+frame robot1 SW jump 7 186 40535 38 49 20.0 41.0 3.0 7.0 -3.0 16.0
+frame robot1 S melee 0 225 40535 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 S melee 1 263 40535 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 S melee 2 301 40535 37 45 18.0 42.0 2.0 2.0 -17.0 17.0
+frame robot1 S melee 3 339 40535 37 44 18.0 35.0 8.0 8.0 -14.0 14.0
+frame robot1 S melee 4 377 40535 37 44 18.0 36.0 7.0 7.0 -15.0 15.0
+frame robot1 S melee 5 415 40535 37 41 18.0 38.0 2.0 2.0 -17.0 17.0
+frame robot1 S melee 6 453 40535 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 S melee 7 491 40535 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 SE melee 0 529 40535 38 49 17.0 41.0 7.0 4.0 -16.0 3.0
+frame robot1 SE melee 1 568 40535 39 49 18.0 41.0 7.0 5.0 -16.0 3.0
+frame robot1 SE melee 2 608 40535 40 49 21.0 41.0 7.0 6.0 -16.0 3.0
+frame robot1 SE melee 3 649 40535 50 46 17.0 38.0 7.0 1.0 -16.0 29.0
+frame robot1 SE melee 4 700 40535 48 46 17.0 38.0 7.0 1.0 -16.0 26.0
+frame robot1 SE melee 5 749 40535 35 47 17.0 39.0 7.0 3.0 -16.0 3.0
+frame robot1 SE melee 6 785 40535 38 50 17.0 42.0 7.0 5.0 -16.0 3.0
+frame robot1 SE melee 7 824 40535 38 49 17.0 41.0 7.0 4.0 -16.0 3.0
+frame robot1 E melee 0 863 40535 26 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E melee 1 890 40535 31 49 12.0 40.0 8.0 8.0 -10.0 10.0
+frame robot1 E melee 2 922 40535 38 48 17.0 39.0 8.0 8.0 -10.0 10.0
+frame robot1 E melee 3 961 40535 50 50 10.0 41.0 8.0 7.0 -10.0 10.0
+frame robot1 E melee 4 0 40587 47 49 11.0 40.0 8.0 7.0 -10.0 10.0
+frame robot1 E melee 5 48 40587 33 49 10.0 40.0 8.0 8.0 -10.0 10.0
+frame robot1 E melee 6 82 40587 26 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E melee 7 109 40587 26 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 NE melee 0 136 40587 38 50 17.0 42.0 4.0 7.0 -3.0 15.0
+frame robot1 NE melee 1 175 40587 35 47 17.0 39.0 3.0 7.0 -3.0 15.0
+frame robot1 NE melee 2 211 40587 35 45 17.0 37.0 3.0 7.0 -3.0 15.0
+frame robot1 NE melee 3 247 40587 51 52 17.0 44.0 7.0 7.0 -3.0 16.0
+frame robot1 NE melee 4 299 40587 46 51 17.0 43.0 6.0 7.0 -3.0 16.0
+frame robot1 NE melee 5 346 40587 43 49 17.0 41.0 5.0 7.0 -3.0 15.0
+frame robot1 NE melee 6 390 40587 35 49 17.0 41.0 4.0 7.0 -3.0 15.0
+frame robot1 NE melee 7 426 40587 38 50 17.0 42.0 4.0 7.0 -3.0 15.0
+frame robot1 N melee 0 465 40587 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 N melee 1 503 40587 37 42 18.0 39.0 2.0 2.0 -17.0 17.0
+frame robot1 N melee 2 541 40587 38 39 18.0 36.0 2.0 2.0 -17.0 17.0
+frame robot1 N melee 3 580 40587 39 49 18.0 46.0 2.0 2.0 -17.0 17.0
+frame robot1 N melee 4 620 40587 38 46 18.0 43.0 2.0 2.0 -17.0 17.0
+frame robot1 N melee 5 659 40587 40 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 N melee 6 700 40587 37 43 18.0 40.0 2.0 2.0 -17.0 17.0
+frame robot1 N melee 7 738 40587 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 NW melee 0 776 40587 38 50 20.0 42.0 7.0 5.0 -15.0 3.0
+frame robot1 NW melee 1 815 40587 35 47 17.0 39.0 7.0 4.0 -15.0 3.0
+frame robot1 NW melee 2 851 40587 35 45 17.0 37.0 7.0 4.0 -15.0 3.0
+frame robot1 NW melee 3 887 40587 51 52 33.0 44.0 7.0 7.0 -16.0 3.0
+frame robot1 NW melee 4 939 40587 46 51 28.0 43.0 7.0 7.0 -16.0 3.0
+frame robot1 NW melee 5 0 40640 43 49 25.0 41.0 7.0 6.0 -15.0 3.0
+frame robot1 NW melee 6 44 40640 35 49 17.0 41.0 7.0 5.0 -15.0 3.0
+frame robot1 NW melee 7 80 40640 38 50 20.0 42.0 7.0 5.0 -15.0 3.0
+frame robot1 W melee 0 119 40640 26 50 15.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 W melee 1 146 40640 31 49 18.0 40.0 8.0 8.0 -10.0 10.0
+frame robot1 W melee 2 178 40640 38 48 20.0 39.0 8.0 8.0 -10.0 10.0
+frame robot1 W melee 3 217 40640 50 50 39.0 41.0 7.0 8.0 -10.0 10.0
+frame robot1 W melee 4 268 40640 47 49 35.0 40.0 7.0 8.0 -10.0 10.0
+frame robot1 W melee 5 316 40640 33 49 22.0 40.0 7.0 8.0 -10.0 10.0
+frame robot1 W melee 6 350 40640 26 50 15.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 W melee 7 377 40640 26 50 15.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 SW melee 0 404 40640 38 49 20.0 41.0 3.0 7.0 -3.0 16.0
+frame robot1 SW melee 1 443 40640 39 49 20.0 41.0 4.0 7.0 -3.0 16.0
+frame robot1 SW melee 2 483 40640 40 49 18.0 41.0 6.0 7.0 -3.0 16.0
+frame robot1 SW melee 3 524 40640 50 46 32.0 38.0 1.0 7.0 -29.0 16.0
+frame robot1 SW melee 4 575 40640 48 46 30.0 38.0 1.0 7.0 -26.0 16.0
+frame robot1 SW melee 5 624 40640 35 47 17.0 39.0 2.0 7.0 -3.0 16.0
+frame robot1 SW melee 6 660 40640 38 50 20.0 42.0 4.0 7.0 -3.0 16.0
+frame robot1 SW melee 7 699 40640 38 49 20.0 41.0 3.0 7.0 -3.0 16.0
+frame robot1 S attack 0 738 40640 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 S attack 1 776 40640 39 41 20.0 38.0 2.0 2.0 -17.0 17.0
+frame robot1 S attack 2 816 40640 39 43 20.0 39.0 2.0 3.0 -17.0 17.0
+frame robot1 S attack 3 856 40640 38 43 18.0 40.0 2.0 2.0 -17.0 17.0
+frame robot1 S attack 4 895 40640 39 44 18.0 39.0 4.0 2.0 -17.0 17.0
+frame robot1 S attack 5 935 40640 39 44 19.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 S attack 6 975 40640 37 43 18.0 40.0 2.0 2.0 -17.0 17.0
+frame robot1 S attack 7 0 40691 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 SE attack 0 38 40691 38 49 17.0 41.0 7.0 4.0 -16.0 3.0
+frame robot1 SE attack 1 77 40691 49 47 17.0 39.0 7.0 2.0 -16.0 3.0
+frame robot1 SE attack 2 127 40691 58 48 17.0 40.0 7.0 0.0 -16.0 3.0
+frame robot1 SE attack 3 186 40691 44 48 17.0 40.0 7.0 3.0 -16.0 3.0
+frame robot1 SE attack 4 231 40691 47 48 17.0 40.0 7.0 1.0 -16.0 22.0
+frame robot1 SE attack 5 279 40691 44 49 17.0 41.0 7.0 4.0 -16.0 3.0
+frame robot1 SE attack 6 324 40691 39 49 17.0 41.0 7.0 4.0 -16.0 3.0
+frame robot1 SE attack 7 364 40691 38 49 17.0 41.0 7.0 4.0 -16.0 3.0
+frame robot1 E attack 0 403 40691 26 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E attack 1 430 40691 41 49 10.0 40.0 8.0 7.0 -10.0 10.0
+frame robot1 E attack 2 472 40691 53 50 10.0 41.0 8.0 7.0 -10.0 10.0
+frame robot1 E attack 3 526 40691 38 49 10.0 40.0 8.0 7.0 -10.0 10.0
+frame robot1 E attack 4 565 40691 53 50 10.0 41.0 8.0 7.0 -10.0 10.0
+frame robot1 E attack 5 619 40691 33 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E attack 6 653 40691 27 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E attack 7 681 40691 26 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 NE attack 0 708 40691 38 50 17.0 42.0 4.0 7.0 -3.0 15.0
+frame robot1 NE attack 1 747 40691 45 49 17.0 41.0 6.0 7.0 -3.0 15.0
+frame robot1 NE attack 2 793 40691 47 55 17.0 47.0 7.0 7.0 -3.0 16.0
+frame robot1 NE attack 3 841 40691 47 52 17.0 44.0 5.0 7.0 -3.0 16.0
+frame robot1 NE attack 4 889 40691 58 51 17.0 43.0 6.0 7.0 -3.0 16.0
+frame robot1 NE attack 5 948 40691 44 48 17.0 40.0 5.0 7.0 -3.0 15.0
+frame robot1 NE attack 6 0 40747 39 50 17.0 42.0 5.0 7.0 -3.0 15.0
+frame robot1 NE attack 7 40 40747 38 50 17.0 42.0 4.0 7.0 -3.0 15.0
+frame robot1 N attack 0 79 40747 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 N attack 1 117 40747 47 45 22.0 42.0 2.0 2.0 -17.0 17.0
+frame robot1 N attack 2 165 40747 46 54 21.0 51.0 2.0 2.0 -18.0 18.0
+frame robot1 N attack 3 212 40747 46 44 23.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 N attack 4 259 40747 46 52 24.0 49.0 2.0 2.0 -18.0 18.0
+frame robot1 N attack 5 306 40747 46 44 22.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 N attack 6 353 40747 37 45 18.0 42.0 2.0 2.0 -17.0 17.0
+frame robot1 N attack 7 391 40747 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 NW attack 0 429 40747 38 50 20.0 42.0 7.0 5.0 -15.0 3.0
+frame robot1 NW attack 1 468 40747 45 49 27.0 41.0 7.0 7.0 -15.0 3.0
+frame robot1 NW attack 2 514 40747 47 55 29.0 47.0 7.0 7.0 -16.0 3.0
+frame robot1 NW attack 3 562 40747 47 52 29.0 44.0 7.0 6.0 -16.0 3.0
+frame robot1 NW attack 4 610 40747 58 51 40.0 43.0 7.0 7.0 -16.0 3.0
+frame robot1 NW attack 5 669 40747 44 48 26.0 40.0 7.0 6.0 -15.0 3.0
+frame robot1 NW attack 6 714 40747 39 50 21.0 42.0 7.0 6.0 -15.0 3.0
+frame robot1 NW attack 7 754 40747 38 50 20.0 42.0 7.0 5.0 -15.0 3.0
+frame robot1 W attack 0 793 40747 26 50 15.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 W attack 1 820 40747 41 49 30.0 40.0 7.0 8.0 -10.0 10.0
+frame robot1 W attack 2 862 40747 53 50 42.0 41.0 6.0 8.0 -10.0 10.0
+frame robot1 W attack 3 916 40747 38 49 27.0 40.0 7.0 8.0 -10.0 10.0
+frame robot1 W attack 4 955 40747 53 50 42.0 41.0 7.0 8.0 -10.0 10.0
+frame robot1 W attack 5 0 40803 33 50 22.0 41.0 7.0 8.0 -10.0 10.0
+frame robot1 W attack 6 34 40803 27 50 16.0 41.0 7.0 8.0 -10.0 10.0
+frame robot1 W attack 7 62 40803 26 50 15.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 SW attack 0 89 40803 38 49 20.0 41.0 3.0 7.0 -3.0 16.0
+frame robot1 SW attack 1 128 40803 49 47 31.0 39.0 0.0 7.0 -3.0 16.0
+frame robot1 SW attack 2 178 40803 58 48 40.0 40.0 -2.0 7.0 -3.0 16.0
+frame robot1 SW attack 3 237 40803 44 48 26.0 40.0 3.0 7.0 -3.0 16.0
+frame robot1 SW attack 4 282 40803 47 48 29.0 40.0 1.0 7.0 -22.0 16.0
+frame robot1 SW attack 5 330 40803 44 49 26.0 41.0 3.0 7.0 -3.0 16.0
+frame robot1 SW attack 6 375 40803 39 49 21.0 41.0 3.0 7.0 -3.0 16.0
+frame robot1 SW attack 7 415 40803 38 49 20.0 41.0 3.0 7.0 -3.0 16.0
+frame robot1 S special 0 454 40803 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 S special 1 492 40803 37 38 18.0 35.0 2.0 2.0 -17.0 17.0
+frame robot1 S special 2 530 40803 47 42 23.0 39.0 2.0 2.0 -17.0 17.0
+frame robot1 S special 3 578 40803 53 56 26.0 53.0 2.0 2.0 -18.0 18.0
+frame robot1 S special 4 632 40803 53 70 26.0 67.0 2.0 2.0 -18.0 18.0
+frame robot1 S special 5 686 40803 53 54 26.0 51.0 2.0 2.0 -18.0 18.0
+frame robot1 S special 6 740 40803 41 42 20.0 39.0 2.0 2.0 -17.0 17.0
+frame robot1 S special 7 782 40803 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 SE special 0 820 40803 38 49 17.0 41.0 7.0 4.0 -16.0 3.0
+frame robot1 SE special 1 859 40803 38 45 17.0 37.0 7.0 3.0 -16.0 3.0
+frame robot1 SE special 2 898 40803 47 48 17.0 40.0 7.0 3.0 -16.0 3.0
+frame robot1 SE special 3 946 40803 44 61 17.0 53.0 7.0 4.0 -16.0 3.0
+frame robot1 SE special 4 0 40874 42 75 17.0 67.0 7.0 4.0 -17.0 12.0
+frame robot1 SE special 5 43 40874 46 60 17.0 52.0 7.0 3.0 -16.0 3.0
+frame robot1 SE special 6 90 40874 43 48 17.0 40.0 7.0 3.0 -16.0 3.0
+frame robot1 SE special 7 134 40874 38 49 17.0 41.0 7.0 4.0 -16.0 3.0
+frame robot1 E special 0 173 40874 26 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E special 1 200 40874 30 48 10.0 39.0 8.0 7.0 -10.0 10.0
+frame robot1 E special 2 231 40874 32 52 10.0 43.0 8.0 7.0 -10.0 10.0
+frame robot1 E special 3 264 40874 25 67 10.0 58.0 8.0 8.0 -10.0 10.0
+frame robot1 E special 4 290 40874 27 76 12.0 67.0 8.0 8.0 -10.0 10.0
+frame robot1 E special 5 318 40874 28 63 10.0 54.0 8.0 8.0 -10.0 10.0
+frame robot1 E special 6 347 40874 29 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E special 7 377 40874 26 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 NE special 0 404 40874 38 50 17.0 42.0 4.0 7.0 -3.0 15.0
+frame robot1 NE special 1 443 40874 38 48 17.0 40.0 6.0 7.0 -3.0 15.0
+frame robot1 NE special 2 482 40874 47 55 17.0 47.0 6.0 7.0 -3.0 16.0
+frame robot1 NE special 3 530 40874 44 67 17.0 59.0 3.0 7.0 -11.0 17.0
+frame robot1 NE special 4 575 40874 42 74 17.0 66.0 3.0 7.0 -12.0 17.0
+frame robot1 NE special 5 618 40874 46 64 17.0 56.0 4.0 7.0 -8.0 16.0
+frame robot1 NE special 6 665 40874 43 49 17.0 41.0 5.0 7.0 -3.0 15.0
+frame robot1 NE special 7 709 40874 38 50 17.0 42.0 4.0 7.0 -3.0 15.0
+frame robot1 N special 0 748 40874 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 N special 1 786 40874 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 N special 2 824 40874 47 45 23.0 42.0 2.0 2.0 -17.0 17.0
+frame robot1 N special 3 872 40874 53 58 26.0 55.0 2.0 2.0 -18.0 18.0
+frame robot1 N special 4 926 40874 53 69 26.0 66.0 2.0 2.0 -18.0 18.0
+frame robot1 N special 5 0 40951 53 58 26.0 55.0 2.0 2.0 -18.0 18.0
+frame robot1 N special 6 54 40951 41 44 20.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 N special 7 96 40951 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 NW special 0 134 40951 38 50 20.0 42.0 7.0 5.0 -15.0 3.0
+frame robot1 NW special 1 173 40951 38 48 20.0 40.0 7.0 6.0 -15.0 3.0
+frame robot1 NW special 2 212 40951 47 55 29.0 47.0 7.0 6.0 -16.0 3.0
+frame robot1 NW special 3 260 40951 44 67 26.0 59.0 7.0 4.0 -17.0 11.0
+frame robot1 NW special 4 305 40951 42 74 24.0 66.0 7.0 4.0 -17.0 12.0
+frame robot1 NW special 5 348 40951 46 64 28.0 56.0 7.0 5.0 -16.0 8.0
+frame robot1 NW special 6 395 40951 43 49 25.0 41.0 7.0 6.0 -15.0 3.0
+frame robot1 NW special 7 439 40951 38 50 20.0 42.0 7.0 5.0 -15.0 3.0
+frame robot1 W special 0 478 40951 26 50 15.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 W special 1 505 40951 30 48 19.0 39.0 7.0 8.0 -10.0 10.0
+frame robot1 W special 2 536 40951 32 52 21.0 43.0 7.0 8.0 -10.0 10.0
+frame robot1 W special 3 569 40951 25 67 14.0 58.0 8.0 8.0 -10.0 10.0
+frame robot1 W special 4 595 40951 27 76 14.0 67.0 8.0 8.0 -10.0 10.0
+frame robot1 W special 5 623 40951 28 63 17.0 54.0 7.0 8.0 -10.0 10.0
+frame robot1 W special 6 652 40951 29 50 18.0 41.0 7.0 8.0 -10.0 10.0
+frame robot1 W special 7 682 40951 26 50 15.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 SW special 0 709 40951 38 49 20.0 41.0 3.0 7.0 -3.0 16.0
+frame robot1 SW special 1 748 40951 38 45 20.0 37.0 2.0 7.0 -3.0 16.0
+frame robot1 SW special 2 787 40951 47 48 29.0 40.0 2.0 7.0 -3.0 16.0
+frame robot1 SW special 3 835 40951 44 61 26.0 53.0 3.0 7.0 -3.0 16.0
+frame robot1 SW special 4 880 40951 42 75 24.0 67.0 3.0 7.0 -12.0 17.0
+frame robot1 SW special 5 923 40951 46 60 28.0 52.0 2.0 7.0 -3.0 16.0
+frame robot1 SW special 6 970 40951 43 48 25.0 40.0 2.0 7.0 -3.0 16.0
+frame robot1 SW special 7 0 41028 38 49 20.0 41.0 3.0 7.0 -3.0 16.0
+frame robot1 S work 0 39 41028 39 40 19.0 36.0 3.0 2.0 -17.0 17.0
+frame robot1 S work 1 79 41028 40 43 20.0 36.0 6.0 3.0 -15.0 15.0
+frame robot1 S work 2 120 41028 40 45 20.0 35.0 9.0 6.0 -14.0 14.0
+frame robot1 S work 3 161 41028 40 44 20.0 31.0 12.0 10.0 -8.0 6.0
+frame robot1 S work 4 202 41028 40 46 19.0 29.0 16.0 15.0 -5.0 7.0
+frame robot1 S work 5 243 41028 40 50 19.0 29.0 20.0 19.0 -5.0 7.0
+frame robot1 S work 6 284 41028 40 40 19.0 32.0 2.0 7.0 -15.0 15.0
+frame robot1 S work 7 325 41028 39 38 19.0 35.0 2.0 2.0 -17.0 17.0
+frame robot1 SE work 0 365 41028 41 46 17.0 38.0 7.0 3.0 -16.0 11.0
+frame robot1 SE work 1 407 41028 42 46 17.0 38.0 7.0 4.0 -16.0 14.0
+frame robot1 SE work 2 450 41028 42 45 17.0 37.0 7.0 6.0 -16.0 18.0
+frame robot1 SE work 3 493 41028 44 42 17.0 34.0 7.0 6.0 -15.0 26.0
+frame robot1 SE work 4 538 41028 47 43 17.0 32.0 7.0 10.0 -13.0 27.0
+frame robot1 SE work 5 586 41028 47 47 17.0 32.0 7.0 14.0 -9.0 27.0
+frame robot1 SE work 6 634 41028 40 42 17.0 34.0 7.0 0.0 -15.0 2.0
+frame robot1 SE work 7 675 41028 41 45 17.0 37.0 7.0 1.0 -16.0 10.0
+frame robot1 E work 0 717 41028 32 49 10.0 40.0 8.0 7.0 -10.0 10.0
+frame robot1 E work 1 750 41028 35 50 10.0 41.0 8.0 7.0 -10.0 10.0
+frame robot1 E work 2 786 41028 36 49 10.0 40.0 8.0 7.0 -10.0 10.0
+frame robot1 E work 3 823 41028 43 47 10.0 38.0 8.0 6.0 -10.0 10.0
+frame robot1 E work 4 867 41028 46 46 10.0 37.0 8.0 6.0 -10.0 23.0
+frame robot1 E work 5 914 41028 46 46 10.0 37.0 8.0 7.0 -10.0 32.0
+frame robot1 E work 6 961 41028 34 47 10.0 38.0 8.0 7.0 -10.0 10.0
+frame robot1 E work 7 0 41079 32 49 10.0 40.0 8.0 7.0 -10.0 10.0
+frame robot1 NE work 0 33 41079 40 50 17.0 42.0 6.0 7.0 -3.0 15.0
+frame robot1 NE work 1 74 41079 40 51 17.0 43.0 6.0 7.0 -3.0 16.0
+frame robot1 NE work 2 115 41079 41 51 17.0 43.0 6.0 7.0 -3.0 16.0
+frame robot1 NE work 3 157 41079 44 50 17.0 42.0 7.0 7.0 -3.0 15.0
+frame robot1 NE work 4 202 41079 47 49 17.0 41.0 7.0 7.0 -3.0 15.0
+frame robot1 NE work 5 250 41079 47 49 17.0 41.0 7.0 7.0 -3.0 15.0
+frame robot1 NE work 6 298 41079 41 50 17.0 42.0 7.0 7.0 -3.0 15.0
+frame robot1 NE work 7 340 41079 41 50 17.0 42.0 6.0 7.0 -3.0 15.0
+frame robot1 N work 0 382 41079 41 46 20.0 43.0 2.0 2.0 -17.0 17.0
+frame robot1 N work 1 424 41079 44 47 21.0 44.0 2.0 2.0 -17.0 17.0
+frame robot1 N work 2 469 41079 47 48 22.0 45.0 2.0 2.0 -17.0 17.0
+frame robot1 N work 3 517 41079 44 46 21.0 43.0 2.0 2.0 -17.0 17.0
+frame robot1 N work 4 562 41079 40 46 20.0 43.0 2.0 2.0 -17.0 17.0
+frame robot1 N work 5 603 41079 38 46 19.0 43.0 2.0 2.0 -17.0 17.0
+frame robot1 N work 6 642 41079 39 46 19.0 43.0 2.0 2.0 -17.0 17.0
+frame robot1 N work 7 682 41079 41 47 20.0 44.0 2.0 2.0 -17.0 17.0
+frame robot1 NW work 0 724 41079 40 50 22.0 42.0 7.0 6.0 -15.0 3.0
+frame robot1 NW work 1 765 41079 40 51 22.0 43.0 7.0 7.0 -16.0 3.0
+frame robot1 NW work 2 806 41079 41 51 23.0 43.0 7.0 7.0 -16.0 3.0
+frame robot1 NW work 3 848 41079 44 50 26.0 42.0 7.0 7.0 -15.0 3.0
+frame robot1 NW work 4 893 41079 47 49 29.0 41.0 7.0 7.0 -15.0 3.0
+frame robot1 NW work 5 941 41079 47 49 29.0 41.0 7.0 7.0 -15.0 3.0
+frame robot1 NW work 6 0 41131 41 50 23.0 42.0 7.0 7.0 -15.0 3.0
+frame robot1 NW work 7 42 41131 41 50 23.0 42.0 7.0 7.0 -15.0 3.0
+frame robot1 W work 0 84 41131 32 49 21.0 40.0 7.0 8.0 -10.0 10.0
+frame robot1 W work 1 117 41131 35 50 24.0 41.0 7.0 8.0 -10.0 10.0
+frame robot1 W work 2 153 41131 36 49 25.0 40.0 6.0 8.0 -10.0 10.0
+frame robot1 W work 3 190 41131 43 47 32.0 38.0 5.0 8.0 -10.0 10.0
+frame robot1 W work 4 234 41131 46 46 35.0 37.0 5.0 8.0 -23.0 10.0
+frame robot1 W work 5 281 41131 46 46 35.0 37.0 6.0 8.0 -32.0 10.0
+frame robot1 W work 6 328 41131 34 47 23.0 38.0 7.0 8.0 -10.0 10.0
+frame robot1 W work 7 363 41131 32 49 21.0 40.0 7.0 8.0 -10.0 10.0
+frame robot1 SW work 0 396 41131 41 46 23.0 38.0 3.0 7.0 -11.0 16.0
+frame robot1 SW work 1 438 41131 42 46 24.0 38.0 4.0 7.0 -14.0 16.0
+frame robot1 SW work 2 481 41131 42 45 24.0 37.0 6.0 7.0 -18.0 16.0
+frame robot1 SW work 3 524 41131 44 42 26.0 34.0 6.0 7.0 -26.0 15.0
+frame robot1 SW work 4 569 41131 47 43 29.0 32.0 10.0 7.0 -27.0 13.0
+frame robot1 SW work 5 617 41131 47 47 29.0 32.0 14.0 7.0 -27.0 9.0
+frame robot1 SW work 6 665 41131 40 42 22.0 34.0 0.0 7.0 -2.0 15.0
+frame robot1 SW work 7 706 41131 41 45 23.0 37.0 1.0 7.0 -10.0 16.0
+frame robot1 S death 0 748 41131 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 S death 1 786 41131 38 44 19.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 S death 2 825 41131 47 48 23.0 45.0 0.0 2.0 -22.0 17.0
+frame robot1 S death 3 873 41131 59 42 29.0 39.0 -2.0 2.0 -12.0 17.0
+frame robot1 S death 4 933 41131 64 41 35.0 38.0 -1.0 2.0 -26.0 26.0
+frame robot1 S death 5 0 41182 66 61 39.0 42.0 18.0 18.0 -13.0 13.0
+frame robot1 S death 6 67 41182 69 61 42.0 46.0 14.0 14.0 -13.0 13.0
+frame robot1 S death 7 137 41182 70 37 43.0 18.0 17.0 18.0 -7.0 7.0
+frame robot1 SE death 0 208 41182 38 49 17.0 41.0 7.0 4.0 -16.0 3.0
+frame robot1 SE death 1 247 41182 38 49 17.0 41.0 7.0 5.0 -16.0 3.0
+frame robot1 SE death 2 286 41182 41 52 20.0 44.0 7.0 4.0 -20.0 -1.0
+frame robot1 SE death 3 328 41182 51 46 25.0 40.0 5.0 -2.0 -25.0 2.0
+frame robot1 SE death 4 380 41182 60 51 30.0 42.0 8.0 1.0 -29.0 2.0
+frame robot1 SE death 5 441 41182 67 60 34.0 45.0 14.0 12.0 -33.0 32.0
+frame robot1 SE death 6 509 41182 69 63 36.0 49.0 13.0 11.0 -36.0 29.0
+frame robot1 SE death 7 579 41182 70 40 37.0 23.0 16.0 12.0 -37.0 28.0
+frame robot1 E death 0 650 41182 26 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E death 1 677 41182 25 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E death 2 703 41182 27 51 15.0 41.0 9.0 9.0 -11.0 9.0
+frame robot1 E death 3 731 41182 27 50 13.0 41.0 8.0 7.0 -12.0 7.0
+frame robot1 E death 4 759 41182 44 57 15.0 43.0 13.0 9.0 -15.0 5.0
+frame robot1 E death 5 804 41182 55 66 17.0 45.0 20.0 11.0 -17.0 12.0
+frame robot1 E death 6 860 41182 57 68 18.0 48.0 19.0 9.0 -18.0 11.0
+frame robot1 E death 7 918 41182 57 48 19.0 24.0 23.0 11.0 -19.0 1.0
+frame robot1 NE death 0 976 41182 38 50 17.0 42.0 4.0 7.0 -3.0 15.0
+frame robot1 NE death 1 0 41251 38 47 17.0 39.0 4.0 7.0 -3.0 15.0
+frame robot1 NE death 2 39 41251 39 47 18.0 38.0 0.0 8.0 0.0 17.0
+frame robot1 NE death 3 79 41251 43 51 17.0 43.0 2.0 7.0 1.0 20.0
+frame robot1 NE death 4 123 41251 47 55 17.0 42.0 10.0 12.0 2.0 21.0
+frame robot1 NE death 5 171 41251 50 63 17.0 43.0 18.0 19.0 2.0 22.0
+frame robot1 NE death 6 222 41251 50 64 17.0 45.0 18.0 18.0 3.0 23.0
+frame robot1 NE death 7 273 41251 50 50 17.0 26.0 22.0 23.0 3.0 23.0
+frame robot1 N death 0 324 41251 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 N death 1 362 41251 42 42 18.0 39.0 2.0 2.0 -17.0 17.0
+frame robot1 N death 2 405 41251 49 39 23.0 36.0 2.0 1.0 -17.0 22.0
+frame robot1 N death 3 455 41251 59 46 29.0 43.0 2.0 -2.0 -17.0 29.0
+frame robot1 N death 4 515 41251 64 48 28.0 45.0 2.0 1.0 -17.0 35.0
+frame robot1 N death 5 580 41251 66 46 26.0 38.0 2.0 7.0 -15.0 39.0
+frame robot1 N death 6 647 41251 69 48 26.0 40.0 2.0 7.0 -15.0 42.0
+frame robot1 N death 7 717 41251 70 42 26.0 31.0 2.0 10.0 23.0 43.0
+frame robot1 NW death 0 788 41251 38 50 20.0 42.0 7.0 5.0 -15.0 3.0
+frame robot1 NW death 1 827 41251 38 47 20.0 39.0 7.0 5.0 -15.0 3.0
+frame robot1 NW death 2 866 41251 39 47 20.0 38.0 8.0 3.0 -17.0 0.0
+frame robot1 NW death 3 906 41251 43 51 25.0 43.0 7.0 3.0 -20.0 -1.0
+frame robot1 NW death 4 950 41251 47 55 29.0 42.0 12.0 11.0 -21.0 -2.0
+frame robot1 NW death 5 0 41316 50 63 32.0 43.0 19.0 19.0 -22.0 -2.0
+frame robot1 NW death 6 51 41316 50 64 32.0 45.0 18.0 18.0 -23.0 -3.0
+frame robot1 NW death 7 102 41316 50 50 32.0 26.0 23.0 22.0 -23.0 -3.0
+frame robot1 W death 0 153 41316 26 50 15.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 W death 1 180 41316 25 50 14.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 W death 2 206 41316 27 51 11.0 41.0 9.0 9.0 -9.0 11.0
+frame robot1 W death 3 234 41316 27 50 13.0 41.0 7.0 8.0 -7.0 12.0
+frame robot1 W death 4 262 41316 44 57 28.0 43.0 8.0 13.0 -5.0 15.0
+frame robot1 W death 5 307 41316 55 66 37.0 45.0 11.0 20.0 -12.0 17.0
+frame robot1 W death 6 363 41316 57 68 38.0 48.0 9.0 19.0 -11.0 18.0
+frame robot1 W death 7 421 41316 57 48 37.0 24.0 11.0 23.0 -1.0 19.0
+frame robot1 SW death 0 479 41316 38 49 20.0 41.0 3.0 7.0 -3.0 16.0
+frame robot1 SW death 1 518 41316 38 49 20.0 41.0 4.0 7.0 -3.0 16.0
+frame robot1 SW death 2 557 41316 41 52 20.0 44.0 3.0 7.0 1.0 20.0
+frame robot1 SW death 3 599 41316 51 46 25.0 40.0 -2.0 5.0 -2.0 25.0
+frame robot1 SW death 4 651 41316 60 51 29.0 42.0 0.0 8.0 -2.0 29.0
+frame robot1 SW death 5 712 41316 67 60 32.0 45.0 12.0 14.0 -32.0 33.0
+frame robot1 SW death 6 780 41316 69 63 32.0 49.0 11.0 13.0 -29.0 36.0
+frame robot1 SW death 7 850 41316 70 40 32.0 23.0 12.0 16.0 -28.0 37.0
+frame robot1 S transform 0 921 41316 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 S transform 1 959 41316 37 39 18.0 36.0 2.0 2.0 -17.0 17.0
+frame robot1 S transform 2 0 41385 55 44 27.0 36.0 7.0 7.0 -26.0 26.0
+frame robot1 S transform 3 56 41385 73 57 36.0 45.0 11.0 11.0 -35.0 35.0
+frame robot1 S transform 4 130 41385 73 59 36.0 43.0 15.0 15.0 -35.0 35.0
+frame robot1 S transform 5 204 41385 73 59 36.0 43.0 15.0 15.0 -35.0 35.0
+frame robot1 S transform 6 278 41385 73 65 36.0 49.0 15.0 15.0 -35.0 35.0
+frame robot1 S transform 7 352 41385 73 71 36.0 55.0 15.0 15.0 -35.0 35.0
+frame robot1 S transform 8 426 41385 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot1 S transform 9 500 41385 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot1 S transform 10 574 41385 73 71 36.0 55.0 15.0 15.0 -35.0 35.0
+frame robot1 S transform 11 648 41385 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot1 SE transform 0 722 41385 38 49 17.0 41.0 7.0 4.0 -16.0 3.0
+frame robot1 SE transform 1 761 41385 40 45 17.0 37.0 7.0 4.0 -16.0 3.0
+frame robot1 SE transform 2 802 41385 59 56 29.0 41.0 14.0 12.0 -24.0 7.0
+frame robot1 SE transform 3 862 41385 83 74 41.0 53.0 20.0 20.0 -33.0 10.0
+frame robot1 SE transform 4 0 41460 95 74 47.0 50.0 22.0 23.0 -26.0 16.0
+frame robot1 SE transform 5 96 41460 95 70 47.0 46.0 22.0 23.0 -23.0 16.0
+frame robot1 SE transform 6 192 41460 95 73 47.0 49.0 22.0 23.0 -26.0 16.0
+frame robot1 SE transform 7 288 41460 95 77 47.0 53.0 22.0 23.0 -26.0 16.0
+frame robot1 SE transform 8 384 41460 95 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot1 SE transform 9 480 41460 95 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot1 SE transform 10 576 41460 101 77 47.0 53.0 22.0 23.0 -26.0 16.0
+frame robot1 SE transform 11 678 41460 101 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot1 E transform 0 780 41460 26 50 10.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 E transform 1 807 41460 28 46 10.0 37.0 8.0 8.0 -10.0 10.0
+frame robot1 E transform 2 836 41460 39 53 19.0 39.0 13.0 13.0 -19.0 19.0
+frame robot1 E transform 3 876 41460 55 68 27.0 49.0 18.0 18.0 -26.0 27.0
+frame robot1 E transform 4 932 41460 71 63 35.0 44.0 18.0 18.0 -34.0 34.0
+frame robot1 E transform 5 0 41539 71 60 34.0 41.0 18.0 18.0 -34.0 34.0
+frame robot1 E transform 6 72 41539 71 64 34.0 45.0 18.0 18.0 -34.0 34.0
+frame robot1 E transform 7 144 41539 71 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot1 E transform 8 216 41539 71 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot1 E transform 9 288 41539 77 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot1 E transform 10 366 41539 98 68 34.0 49.0 18.0 18.0 -34.0 34.0
+frame robot1 E transform 11 465 41539 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot1 NE transform 0 564 41539 38 50 17.0 42.0 4.0 7.0 -3.0 15.0
+frame robot1 NE transform 1 603 41539 40 45 17.0 37.0 5.0 7.0 -3.0 15.0
+frame robot1 NE transform 2 644 41539 59 56 29.0 41.0 12.0 14.0 -7.0 24.0
+frame robot1 NE transform 3 704 41539 83 74 41.0 53.0 20.0 20.0 -10.0 33.0
+frame robot1 NE transform 4 788 41539 95 74 47.0 50.0 23.0 22.0 -16.0 26.0
+frame robot1 NE transform 5 884 41539 95 69 47.0 45.0 23.0 22.0 -16.0 23.0
+frame robot1 NE transform 6 0 41614 95 69 47.0 45.0 23.0 22.0 -16.0 23.0
+frame robot1 NE transform 7 96 41614 95 73 47.0 49.0 23.0 23.0 -16.0 26.0
+frame robot1 NE transform 8 192 41614 95 73 47.0 49.0 23.0 22.0 -16.0 26.0
+frame robot1 NE transform 9 288 41614 95 79 47.0 55.0 23.0 22.0 -16.0 28.0
+frame robot1 NE transform 10 384 41614 101 84 47.0 60.0 23.0 21.0 -16.0 28.0
+frame robot1 NE transform 11 486 41614 101 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot1 N transform 0 588 41614 37 44 18.0 41.0 2.0 2.0 -17.0 17.0
+frame robot1 N transform 1 626 41614 37 40 18.0 37.0 2.0 2.0 -17.0 17.0
+frame robot1 N transform 2 664 41614 55 45 27.0 37.0 7.0 7.0 -26.0 26.0
+frame robot1 N transform 3 720 41614 73 58 36.0 46.0 11.0 11.0 -35.0 35.0
+frame robot1 N transform 4 794 41614 73 60 36.0 44.0 15.0 15.0 -35.0 35.0
+frame robot1 N transform 5 868 41614 73 55 36.0 39.0 15.0 15.0 -35.0 35.0
+frame robot1 N transform 6 942 41614 73 57 36.0 41.0 15.0 15.0 -35.0 35.0
+frame robot1 N transform 7 0 41701 73 61 36.0 45.0 15.0 15.0 -35.0 35.0
+frame robot1 N transform 8 74 41701 73 69 36.0 53.0 15.0 15.0 -36.0 36.0
+frame robot1 N transform 9 148 41701 73 78 36.0 62.0 15.0 15.0 -36.0 36.0
+frame robot1 N transform 10 222 41701 73 88 36.0 72.0 15.0 15.0 -36.0 36.0
+frame robot1 N transform 11 296 41701 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot1 NW transform 0 370 41701 38 50 20.0 42.0 7.0 5.0 -15.0 3.0
+frame robot1 NW transform 1 409 41701 40 45 22.0 37.0 7.0 6.0 -15.0 3.0
+frame robot1 NW transform 2 450 41701 59 56 29.0 41.0 14.0 13.0 -24.0 7.0
+frame robot1 NW transform 3 510 41701 83 74 41.0 53.0 20.0 20.0 -33.0 10.0
+frame robot1 NW transform 4 594 41701 95 74 47.0 50.0 22.0 23.0 -26.0 16.0
+frame robot1 NW transform 5 690 41701 95 69 47.0 45.0 22.0 23.0 -23.0 16.0
+frame robot1 NW transform 6 786 41701 95 69 47.0 45.0 22.0 23.0 -23.0 16.0
+frame robot1 NW transform 7 882 41701 95 73 47.0 49.0 22.0 23.0 -26.0 16.0
+frame robot1 NW transform 8 0 41792 95 73 47.0 49.0 22.0 23.0 -26.0 16.0
+frame robot1 NW transform 9 96 41792 95 79 47.0 55.0 22.0 23.0 -28.0 16.0
+frame robot1 NW transform 10 192 41792 101 84 53.0 60.0 21.0 23.0 -28.0 16.0
+frame robot1 NW transform 11 294 41792 101 86 53.0 62.0 21.0 23.0 -31.0 16.0
+frame robot1 W transform 0 396 41792 26 50 15.0 41.0 8.0 8.0 -10.0 10.0
+frame robot1 W transform 1 423 41792 28 46 17.0 37.0 7.0 8.0 -10.0 10.0
+frame robot1 W transform 2 452 41792 39 53 19.0 39.0 13.0 13.0 -19.0 19.0
+frame robot1 W transform 3 492 41792 55 68 27.0 49.0 18.0 18.0 -27.0 26.0
+frame robot1 W transform 4 548 41792 71 63 35.0 44.0 18.0 18.0 -34.0 34.0
+frame robot1 W transform 5 620 41792 71 60 36.0 41.0 18.0 18.0 -34.0 34.0
+frame robot1 W transform 6 692 41792 71 64 36.0 45.0 18.0 18.0 -34.0 34.0
+frame robot1 W transform 7 764 41792 71 69 36.0 50.0 18.0 18.0 -34.0 34.0
+frame robot1 W transform 8 836 41792 71 69 36.0 50.0 18.0 18.0 -34.0 34.0
+frame robot1 W transform 9 908 41792 77 69 42.0 50.0 18.0 18.0 -34.0 34.0
+frame robot1 W transform 10 0 41879 98 68 63.0 49.0 18.0 18.0 -34.0 34.0
+frame robot1 W transform 11 99 41879 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot1 SW transform 0 198 41879 38 49 20.0 41.0 3.0 7.0 -3.0 16.0
+frame robot1 SW transform 1 237 41879 40 45 22.0 37.0 3.0 7.0 -3.0 16.0
+frame robot1 SW transform 2 278 41879 59 56 29.0 41.0 11.0 14.0 -7.0 24.0
+frame robot1 SW transform 3 338 41879 83 74 41.0 53.0 19.0 20.0 -10.0 33.0
+frame robot1 SW transform 4 422 41879 95 74 47.0 50.0 23.0 22.0 -16.0 26.0
+frame robot1 SW transform 5 518 41879 95 70 47.0 46.0 23.0 22.0 -16.0 23.0
+frame robot1 SW transform 6 614 41879 95 73 47.0 49.0 23.0 22.0 -16.0 26.0
+frame robot1 SW transform 7 710 41879 95 77 47.0 53.0 23.0 22.0 -16.0 26.0
+frame robot1 SW transform 8 806 41879 95 78 47.0 54.0 23.0 22.0 -16.0 28.0
+frame robot1 SW transform 9 902 41879 95 78 47.0 54.0 23.0 22.0 -16.0 28.0
+frame robot1 SW transform 10 0 41958 101 77 53.0 53.0 23.0 22.0 -16.0 26.0
+frame robot1 SW transform 11 102 41958 101 78 53.0 54.0 23.0 22.0 -16.0 28.0
+icon robot1 ground 204 41958 48 48
+frame robot3 S stand 0 253 41958 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 SE stand 0 327 41958 101 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 E stand 0 429 41958 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 NE stand 0 528 41958 101 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot3 N stand 0 630 41958 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 NW stand 0 704 41958 101 86 53.0 62.0 21.0 23.0 -31.0 16.0
+frame robot3 W stand 0 806 41958 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 SW stand 0 905 41958 101 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 S walk 0 0 42049 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S walk 1 74 42049 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S walk 2 148 42049 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S walk 3 222 42049 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S walk 4 296 42049 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S walk 5 370 42049 73 73 36.0 57.0 15.0 15.0 -35.0 35.0
+frame robot3 S walk 6 444 42049 73 73 36.0 57.0 15.0 15.0 -35.0 35.0
+frame robot3 S walk 7 518 42049 73 73 36.0 57.0 15.0 15.0 -35.0 35.0
+frame robot3 SE walk 0 592 42049 100 78 46.0 54.0 21.0 23.0 -28.0 16.0
+frame robot3 SE walk 1 693 42049 100 78 46.0 54.0 21.0 23.0 -28.0 16.0
+frame robot3 SE walk 2 794 42049 100 78 46.0 54.0 21.0 23.0 -28.0 16.0
+frame robot3 SE walk 3 895 42049 100 78 46.0 54.0 21.0 23.0 -28.0 16.0
+frame robot3 SE walk 4 0 42128 100 78 46.0 54.0 21.0 23.0 -28.0 16.0
+frame robot3 SE walk 5 101 42128 100 79 46.0 55.0 21.0 23.0 -28.0 16.0
+frame robot3 SE walk 6 202 42128 100 79 46.0 55.0 21.0 23.0 -28.0 16.0
+frame robot3 SE walk 7 303 42128 100 79 46.0 55.0 21.0 23.0 -28.0 16.0
+frame robot3 E walk 0 404 42128 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E walk 1 503 42128 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E walk 2 602 42128 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E walk 3 701 42128 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E walk 4 800 42128 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E walk 5 899 42128 98 70 34.0 51.0 18.0 18.0 -34.0 34.0
+frame robot3 E walk 6 0 42208 98 70 34.0 51.0 18.0 18.0 -34.0 34.0
+frame robot3 E walk 7 99 42208 98 70 34.0 51.0 18.0 18.0 -34.0 34.0
+frame robot3 NE walk 0 198 42208 100 86 46.0 62.0 23.0 21.0 -16.0 30.0
+frame robot3 NE walk 1 299 42208 100 86 46.0 62.0 23.0 21.0 -16.0 30.0
+frame robot3 NE walk 2 400 42208 100 86 46.0 62.0 23.0 21.0 -16.0 30.0
+frame robot3 NE walk 3 501 42208 100 86 46.0 62.0 23.0 21.0 -16.0 30.0
+frame robot3 NE walk 4 602 42208 100 86 46.0 62.0 23.0 21.0 -16.0 30.0
+frame robot3 NE walk 5 703 42208 100 87 46.0 63.0 23.0 21.0 -16.0 30.0
+frame robot3 NE walk 6 804 42208 100 87 46.0 63.0 23.0 21.0 -16.0 30.0
+frame robot3 NE walk 7 905 42208 100 87 46.0 63.0 23.0 21.0 -16.0 30.0
+frame robot3 N walk 0 0 42296 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 N walk 1 74 42296 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 N walk 2 148 42296 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 N walk 3 222 42296 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 N walk 4 296 42296 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 N walk 5 370 42296 73 91 36.0 75.0 15.0 15.0 -36.0 36.0
+frame robot3 N walk 6 444 42296 73 91 36.0 75.0 15.0 15.0 -36.0 36.0
+frame robot3 N walk 7 518 42296 73 91 36.0 75.0 15.0 15.0 -36.0 36.0
+frame robot3 NW walk 0 592 42296 100 86 53.0 62.0 21.0 23.0 -30.0 16.0
+frame robot3 NW walk 1 693 42296 100 86 53.0 62.0 21.0 23.0 -30.0 16.0
+frame robot3 NW walk 2 794 42296 100 86 53.0 62.0 21.0 23.0 -30.0 16.0
+frame robot3 NW walk 3 895 42296 100 86 53.0 62.0 21.0 23.0 -30.0 16.0
+frame robot3 NW walk 4 0 42388 100 86 53.0 62.0 21.0 23.0 -30.0 16.0
+frame robot3 NW walk 5 101 42388 100 87 53.0 63.0 21.0 23.0 -30.0 16.0
+frame robot3 NW walk 6 202 42388 100 87 53.0 63.0 21.0 23.0 -30.0 16.0
+frame robot3 NW walk 7 303 42388 100 87 53.0 63.0 21.0 23.0 -30.0 16.0
+frame robot3 W walk 0 404 42388 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W walk 1 503 42388 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W walk 2 602 42388 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W walk 3 701 42388 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W walk 4 800 42388 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W walk 5 899 42388 98 70 63.0 51.0 18.0 18.0 -34.0 34.0
+frame robot3 W walk 6 0 42476 98 70 63.0 51.0 18.0 18.0 -34.0 34.0
+frame robot3 W walk 7 99 42476 98 70 63.0 51.0 18.0 18.0 -34.0 34.0
+frame robot3 SW walk 0 198 42476 100 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW walk 1 299 42476 100 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW walk 2 400 42476 100 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW walk 3 501 42476 100 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW walk 4 602 42476 100 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW walk 5 703 42476 100 79 53.0 55.0 23.0 22.0 -16.0 28.0
+frame robot3 SW walk 6 804 42476 100 79 53.0 55.0 23.0 22.0 -16.0 28.0
+frame robot3 SW walk 7 905 42476 100 79 53.0 55.0 23.0 22.0 -16.0 28.0
+frame robot3 S jump 0 0 42556 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S jump 1 74 42556 79 69 39.0 53.0 15.0 15.0 -35.0 36.0
+frame robot3 S jump 2 154 42556 87 72 43.0 91.0 -20.0 -20.0 -40.0 41.0
+frame robot3 S jump 3 242 42556 87 78 43.0 103.0 -26.0 -26.0 -40.0 40.0
+frame robot3 S jump 4 330 42556 87 75 43.0 102.0 -28.0 -28.0 -41.0 40.0
+frame robot3 S jump 5 418 42556 87 74 43.0 88.0 -15.0 -15.0 -40.0 40.0
+frame robot3 S jump 6 506 42556 79 69 39.0 53.0 15.0 15.0 -36.0 36.0
+frame robot3 S jump 7 586 42556 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 SE jump 0 660 42556 101 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 SE jump 1 762 42556 99 76 47.0 52.0 22.0 23.0 -26.0 16.0
+frame robot3 SE jump 2 862 42556 93 81 46.0 88.0 -8.0 -12.0 -36.0 14.0
+frame robot3 SE jump 3 0 42638 95 89 47.0 101.0 -13.0 -25.0 -36.0 6.0
+frame robot3 SE jump 4 96 42638 98 86 47.0 100.0 -15.0 -22.0 -37.0 12.0
+frame robot3 SE jump 5 195 42638 100 82 47.0 87.0 -6.0 -7.0 -21.0 16.0
+frame robot3 SE jump 6 296 42638 101 75 47.0 51.0 22.0 23.0 -26.0 16.0
+frame robot3 SE jump 7 398 42638 101 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 E jump 0 500 42638 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E jump 1 599 42638 95 67 34.0 48.0 18.0 18.0 -34.0 34.0
+frame robot3 E jump 2 695 42638 89 79 34.0 83.0 -5.0 -8.0 -32.0 24.0
+frame robot3 E jump 3 785 42638 91 86 34.0 96.0 -11.0 -14.0 -18.0 18.0
+frame robot3 E jump 4 877 42638 94 82 34.0 97.0 -17.0 -16.0 -22.0 28.0
+frame robot3 E jump 5 0 42728 98 78 34.0 84.0 -9.0 -7.0 -31.0 34.0
+frame robot3 E jump 6 99 42728 98 67 34.0 48.0 18.0 18.0 -34.0 34.0
+frame robot3 E jump 7 198 42728 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 NE jump 0 297 42728 101 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot3 NE jump 1 399 42728 98 81 47.0 57.0 23.0 22.0 -17.0 28.0
+frame robot3 NE jump 2 498 42728 93 94 46.0 97.0 -8.0 -4.0 -16.0 34.0
+frame robot3 NE jump 3 592 42728 95 99 47.0 109.0 -21.0 -11.0 -10.0 36.0
+frame robot3 NE jump 4 688 42728 98 93 47.0 108.0 -24.0 -16.0 -13.0 37.0
+frame robot3 NE jump 5 787 42728 100 88 47.0 96.0 -11.0 -9.0 -16.0 38.0
+frame robot3 NE jump 6 888 42728 101 81 47.0 57.0 23.0 22.0 -17.0 28.0
+frame robot3 NE jump 7 0 42828 101 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot3 N jump 0 102 42828 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 N jump 1 176 42828 79 84 39.0 68.0 15.0 15.0 -38.0 38.0
+frame robot3 N jump 2 256 42828 87 92 43.0 107.0 -16.0 -16.0 -41.0 41.0
+frame robot3 N jump 3 344 42828 87 96 43.0 119.0 -24.0 -24.0 -40.0 40.0
+frame robot3 N jump 4 432 42828 87 91 43.0 119.0 -29.0 -29.0 -41.0 41.0
+frame robot3 N jump 5 520 42828 87 89 43.0 107.0 -19.0 -19.0 -42.0 42.0
+frame robot3 N jump 6 608 42828 79 85 39.0 69.0 15.0 15.0 -39.0 39.0
+frame robot3 N jump 7 688 42828 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 NW jump 0 762 42828 101 86 53.0 62.0 21.0 23.0 -31.0 16.0
+frame robot3 NW jump 1 864 42828 98 81 50.0 57.0 21.0 23.0 -28.0 17.0
+frame robot3 NW jump 2 0 42925 93 94 46.0 97.0 -4.0 -8.0 -34.0 16.0
+frame robot3 NW jump 3 94 42925 95 99 47.0 109.0 -11.0 -21.0 -36.0 10.0
+frame robot3 NW jump 4 190 42925 98 93 50.0 108.0 -16.0 -24.0 -37.0 13.0
+frame robot3 NW jump 5 289 42925 100 88 52.0 96.0 -9.0 -11.0 -38.0 16.0
+frame robot3 NW jump 6 390 42925 101 81 53.0 57.0 21.0 23.0 -28.0 17.0
+frame robot3 NW jump 7 492 42925 101 86 53.0 62.0 21.0 23.0 -31.0 16.0
+frame robot3 W jump 0 594 42925 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W jump 1 693 42925 95 67 60.0 48.0 18.0 18.0 -34.0 34.0
+frame robot3 W jump 2 789 42925 89 79 54.0 83.0 -8.0 -5.0 -24.0 32.0
+frame robot3 W jump 3 879 42925 91 86 56.0 96.0 -14.0 -11.0 -18.0 18.0
+frame robot3 W jump 4 0 43025 94 82 59.0 97.0 -16.0 -17.0 -28.0 22.0
+frame robot3 W jump 5 95 43025 98 78 63.0 84.0 -7.0 -9.0 -34.0 31.0
+frame robot3 W jump 6 194 43025 98 67 63.0 48.0 18.0 18.0 -34.0 34.0
+frame robot3 W jump 7 293 43025 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 SW jump 0 392 43025 101 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW jump 1 494 43025 99 76 51.0 52.0 23.0 22.0 -16.0 26.0
+frame robot3 SW jump 2 594 43025 93 81 46.0 88.0 -12.0 -8.0 -14.0 36.0
+frame robot3 SW jump 3 688 43025 95 89 47.0 101.0 -25.0 -13.0 -6.0 36.0
+frame robot3 SW jump 4 784 43025 98 86 50.0 100.0 -22.0 -15.0 -12.0 37.0
+frame robot3 SW jump 5 883 43025 100 82 52.0 87.0 -7.0 -6.0 -16.0 21.0
+frame robot3 SW jump 6 0 43115 101 75 53.0 51.0 23.0 22.0 -16.0 26.0
+frame robot3 SW jump 7 102 43115 101 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 S melee 0 204 43115 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S melee 1 278 43115 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S melee 2 352 43115 73 73 36.0 57.0 15.0 15.0 -35.0 35.0
+frame robot3 S melee 3 426 43115 73 77 36.0 58.0 18.0 18.0 -35.0 35.0
+frame robot3 S melee 4 500 43115 73 86 36.0 56.0 29.0 29.0 -17.0 17.0
+frame robot3 S melee 5 574 43115 73 86 36.0 53.0 32.0 32.0 -17.0 17.0
+frame robot3 S melee 6 648 43115 73 75 36.0 56.0 18.0 18.0 -35.0 35.0
+frame robot3 S melee 7 722 43115 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 SE melee 0 796 43115 101 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 SE melee 1 898 43115 96 77 47.0 53.0 22.0 23.0 -26.0 20.0
+frame robot3 SE melee 2 0 43202 95 78 47.0 54.0 21.0 23.0 -28.0 19.0
+frame robot3 SE melee 3 96 43202 95 79 47.0 55.0 22.0 23.0 -28.0 29.0
+frame robot3 SE melee 4 192 43202 116 78 47.0 54.0 23.0 22.0 -28.0 60.0
+frame robot3 SE melee 5 309 43202 110 78 47.0 51.0 23.0 26.0 -21.0 57.0
+frame robot3 SE melee 6 420 43202 95 78 47.0 54.0 22.0 23.0 -28.0 30.0
+frame robot3 SE melee 7 516 43202 101 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 E melee 0 618 43202 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E melee 1 717 43202 92 68 34.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 E melee 2 810 43202 79 68 35.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 E melee 3 890 43202 79 68 34.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 E melee 4 0 43282 110 70 34.0 51.0 18.0 18.0 -34.0 34.0
+frame robot3 E melee 5 111 43282 103 68 34.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 E melee 6 215 43282 90 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E melee 7 306 43282 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 NE melee 0 405 43282 101 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot3 NE melee 1 507 43282 96 83 47.0 59.0 23.0 22.0 -16.0 28.0
+frame robot3 NE melee 2 604 43282 95 77 47.0 53.0 23.0 22.0 -17.0 26.0
+frame robot3 NE melee 3 700 43282 95 78 47.0 54.0 23.0 22.0 -17.0 28.0
+frame robot3 NE melee 4 796 43282 117 83 47.0 59.0 23.0 19.0 -16.0 28.0
+frame robot3 NE melee 5 0 43369 112 78 47.0 54.0 23.0 19.0 -16.0 28.0
+frame robot3 NE melee 6 113 43369 95 82 47.0 58.0 23.0 21.0 -16.0 28.0
+frame robot3 NE melee 7 209 43369 101 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot3 N melee 0 311 43369 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 N melee 1 385 43369 73 85 36.0 69.0 15.0 15.0 -36.0 36.0
+frame robot3 N melee 2 459 43369 73 76 36.0 60.0 15.0 15.0 -36.0 36.0
+frame robot3 N melee 3 533 43369 73 77 36.0 61.0 15.0 15.0 -36.0 36.0
+frame robot3 N melee 4 607 43369 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 N melee 5 681 43369 73 82 36.0 66.0 15.0 15.0 -36.0 36.0
+frame robot3 N melee 6 755 43369 73 84 36.0 68.0 15.0 15.0 -36.0 36.0
+frame robot3 N melee 7 829 43369 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 NW melee 0 903 43369 101 86 53.0 62.0 21.0 23.0 -31.0 16.0
+frame robot3 NW melee 1 0 43460 96 83 48.0 59.0 21.0 23.0 -28.0 16.0
+frame robot3 NW melee 2 97 43460 95 77 47.0 53.0 22.0 23.0 -26.0 17.0
+frame robot3 NW melee 3 193 43460 95 78 47.0 54.0 21.0 23.0 -28.0 17.0
+frame robot3 NW melee 4 289 43460 117 83 69.0 59.0 18.0 23.0 -28.0 16.0
+frame robot3 NW melee 5 407 43460 112 78 64.0 54.0 19.0 23.0 -28.0 16.0
+frame robot3 NW melee 6 520 43460 95 82 47.0 58.0 21.0 23.0 -28.0 16.0
+frame robot3 NW melee 7 616 43460 101 86 53.0 62.0 21.0 23.0 -31.0 16.0
+frame robot3 W melee 0 718 43460 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W melee 1 817 43460 92 68 57.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 W melee 2 910 43460 79 68 43.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 W melee 3 0 43547 79 68 44.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 W melee 4 80 43547 110 70 75.0 51.0 18.0 18.0 -34.0 34.0
+frame robot3 W melee 5 191 43547 103 68 68.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 W melee 6 295 43547 90 69 55.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W melee 7 386 43547 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 SW melee 0 485 43547 101 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW melee 1 587 43547 96 77 48.0 53.0 23.0 22.0 -20.0 26.0
+frame robot3 SW melee 2 684 43547 95 78 47.0 54.0 23.0 21.0 -19.0 28.0
+frame robot3 SW melee 3 780 43547 95 79 47.0 55.0 23.0 22.0 -29.0 28.0
+frame robot3 SW melee 4 876 43547 116 78 68.0 54.0 22.0 23.0 -60.0 28.0
+frame robot3 SW melee 5 0 43627 110 78 62.0 51.0 26.0 23.0 -57.0 21.0
+frame robot3 SW melee 6 111 43627 95 78 47.0 54.0 23.0 22.0 -30.0 28.0
+frame robot3 SW melee 7 207 43627 101 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 S attack 0 309 43627 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S attack 1 383 43627 73 71 36.0 55.0 15.0 15.0 -35.0 35.0
+frame robot3 S attack 2 457 43627 73 70 36.0 54.0 15.0 15.0 -35.0 35.0
+frame robot3 S attack 3 531 43627 73 71 36.0 55.0 15.0 15.0 -35.0 35.0
+frame robot3 S attack 4 605 43627 73 73 36.0 57.0 15.0 15.0 -35.0 35.0
+frame robot3 S attack 5 679 43627 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S attack 6 753 43627 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S attack 7 827 43627 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 SE attack 0 901 43627 101 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 SE attack 1 0 43706 101 77 47.0 53.0 22.0 23.0 -26.0 16.0
+frame robot3 SE attack 2 102 43706 100 76 47.0 52.0 22.0 23.0 -26.0 16.0
+frame robot3 SE attack 3 203 43706 112 77 47.0 53.0 22.0 23.0 -26.0 16.0
+frame robot3 SE attack 4 316 43706 95 78 47.0 54.0 21.0 23.0 -28.0 16.0
+frame robot3 SE attack 5 412 43706 95 77 47.0 53.0 21.0 23.0 -26.0 16.0
+frame robot3 SE attack 6 508 43706 98 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 SE attack 7 607 43706 101 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 E attack 0 709 43706 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E attack 1 808 43706 98 68 34.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 E attack 2 907 43706 100 67 34.0 48.0 18.0 18.0 -34.0 34.0
+frame robot3 E attack 3 0 43785 111 76 34.0 57.0 18.0 18.0 -34.0 34.0
+frame robot3 E attack 4 112 43785 76 66 35.0 47.0 18.0 18.0 -34.0 34.0
+frame robot3 E attack 5 189 43785 86 68 34.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 E attack 6 276 43785 95 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E attack 7 372 43785 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 NE attack 0 471 43785 101 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot3 NE attack 1 573 43785 101 87 47.0 63.0 23.0 21.0 -17.0 31.0
+frame robot3 NE attack 2 675 43785 100 89 47.0 65.0 23.0 21.0 -18.0 31.0
+frame robot3 NE attack 3 776 43785 112 101 47.0 77.0 23.0 20.0 -21.0 35.0
+frame robot3 NE attack 4 889 43785 95 79 47.0 55.0 23.0 22.0 -19.0 28.0
+frame robot3 NE attack 5 0 43887 95 81 47.0 57.0 23.0 22.0 -16.0 28.0
+frame robot3 NE attack 6 96 43887 98 85 47.0 61.0 23.0 22.0 -16.0 31.0
+frame robot3 NE attack 7 195 43887 101 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot3 N attack 0 297 43887 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 N attack 1 371 43887 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 N attack 2 445 43887 73 93 36.0 77.0 15.0 15.0 -36.0 36.0
+frame robot3 N attack 3 519 43887 73 106 36.0 90.0 15.0 15.0 -36.0 36.0
+frame robot3 N attack 4 593 43887 73 78 36.0 62.0 15.0 15.0 -36.0 36.0
+frame robot3 N attack 5 667 43887 73 82 36.0 66.0 15.0 15.0 -36.0 36.0
+frame robot3 N attack 6 741 43887 73 88 36.0 72.0 15.0 15.0 -36.0 36.0
+frame robot3 N attack 7 815 43887 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 NW attack 0 889 43887 101 86 53.0 62.0 21.0 23.0 -31.0 16.0
+frame robot3 NW attack 1 0 43994 101 87 53.0 63.0 21.0 23.0 -31.0 17.0
+frame robot3 NW attack 2 102 43994 100 89 52.0 65.0 21.0 23.0 -31.0 18.0
+frame robot3 NW attack 3 203 43994 112 101 64.0 77.0 20.0 23.0 -35.0 21.0
+frame robot3 NW attack 4 316 43994 95 79 47.0 55.0 22.0 23.0 -28.0 19.0
+frame robot3 NW attack 5 412 43994 95 81 47.0 57.0 21.0 23.0 -28.0 16.0
+frame robot3 NW attack 6 508 43994 98 85 50.0 61.0 21.0 23.0 -31.0 16.0
+frame robot3 NW attack 7 607 43994 101 86 53.0 62.0 21.0 23.0 -31.0 16.0
+frame robot3 W attack 0 709 43994 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W attack 1 808 43994 98 68 63.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 W attack 2 907 43994 100 67 65.0 48.0 18.0 18.0 -34.0 34.0
+frame robot3 W attack 3 0 44096 111 76 76.0 57.0 18.0 18.0 -34.0 34.0
+frame robot3 W attack 4 112 44096 76 66 40.0 47.0 18.0 18.0 -34.0 34.0
+frame robot3 W attack 5 189 44096 86 68 51.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 W attack 6 276 44096 95 69 60.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W attack 7 372 44096 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 SW attack 0 471 44096 101 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW attack 1 573 44096 101 77 53.0 53.0 23.0 22.0 -16.0 26.0
+frame robot3 SW attack 2 675 44096 100 76 52.0 52.0 23.0 22.0 -16.0 26.0
+frame robot3 SW attack 3 776 44096 112 77 64.0 53.0 23.0 22.0 -16.0 26.0
+frame robot3 SW attack 4 889 44096 95 78 47.0 54.0 23.0 21.0 -16.0 28.0
+frame robot3 SW attack 5 0 44175 95 77 47.0 53.0 23.0 22.0 -16.0 26.0
+frame robot3 SW attack 6 96 44175 98 78 50.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW attack 7 195 44175 101 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 S special 0 297 44175 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S special 1 371 44175 73 71 36.0 55.0 15.0 15.0 -35.0 35.0
+frame robot3 S special 2 445 44175 73 75 36.0 59.0 15.0 15.0 -35.0 35.0
+frame robot3 S special 3 519 44175 73 89 36.0 73.0 15.0 15.0 -35.0 35.0
+frame robot3 S special 4 593 44175 73 94 36.0 78.0 15.0 15.0 -35.0 35.0
+frame robot3 S special 5 667 44175 73 86 36.0 70.0 15.0 15.0 -35.0 35.0
+frame robot3 S special 6 741 44175 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S special 7 815 44175 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 SE special 0 889 44175 101 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 SE special 1 0 44270 98 77 47.0 53.0 22.0 23.0 -26.0 16.0
+frame robot3 SE special 2 99 44270 95 89 47.0 65.0 21.0 23.0 -31.0 18.0
+frame robot3 SE special 3 195 44270 95 99 47.0 75.0 21.0 23.0 -34.0 19.0
+frame robot3 SE special 4 291 44270 95 106 47.0 82.0 21.0 23.0 -38.0 20.0
+frame robot3 SE special 5 387 44270 95 97 47.0 73.0 21.0 23.0 -33.0 18.0
+frame robot3 SE special 6 483 44270 98 82 47.0 58.0 22.0 23.0 -28.0 16.0
+frame robot3 SE special 7 582 44270 101 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 E special 0 684 44270 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E special 1 783 44270 95 68 34.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 E special 2 879 44270 89 80 34.0 61.0 18.0 18.0 -34.0 34.0
+frame robot3 E special 3 0 44377 86 90 34.0 71.0 18.0 18.0 -34.0 34.0
+frame robot3 E special 4 87 44377 86 96 34.0 77.0 18.0 18.0 -34.0 34.0
+frame robot3 E special 5 174 44377 89 87 34.0 68.0 18.0 18.0 -34.0 34.0
+frame robot3 E special 6 264 44377 95 73 34.0 54.0 18.0 18.0 -34.0 34.0
+frame robot3 E special 7 360 44377 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 NE special 0 459 44377 101 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot3 NE special 1 561 44377 98 84 47.0 60.0 23.0 22.0 -16.0 28.0
+frame robot3 NE special 2 660 44377 95 81 47.0 57.0 23.0 22.0 -16.0 28.0
+frame robot3 NE special 3 756 44377 95 88 47.0 64.0 23.0 22.0 -17.0 31.0
+frame robot3 NE special 4 852 44377 95 95 47.0 71.0 23.0 23.0 -17.0 33.0
+frame robot3 NE special 5 0 44474 95 85 47.0 61.0 23.0 22.0 -17.0 31.0
+frame robot3 NE special 6 96 44474 98 85 47.0 61.0 23.0 22.0 -16.0 31.0
+frame robot3 NE special 7 195 44474 101 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot3 N special 0 297 44474 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 N special 1 371 44474 73 87 36.0 71.0 15.0 15.0 -36.0 36.0
+frame robot3 N special 2 445 44474 73 82 36.0 66.0 15.0 15.0 -36.0 36.0
+frame robot3 N special 3 519 44474 73 81 36.0 65.0 15.0 15.0 -36.0 36.0
+frame robot3 N special 4 593 44474 73 86 36.0 70.0 15.0 15.0 -36.0 36.0
+frame robot3 N special 5 667 44474 73 83 36.0 67.0 15.0 15.0 -36.0 36.0
+frame robot3 N special 6 741 44474 73 88 36.0 72.0 15.0 15.0 -36.0 36.0
+frame robot3 N special 7 815 44474 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 NW special 0 889 44474 101 86 53.0 62.0 21.0 23.0 -31.0 16.0
+frame robot3 NW special 1 0 44565 98 84 50.0 60.0 21.0 23.0 -28.0 16.0
+frame robot3 NW special 2 99 44565 95 81 47.0 57.0 22.0 23.0 -28.0 16.0
+frame robot3 NW special 3 195 44565 95 88 47.0 64.0 22.0 23.0 -31.0 17.0
+frame robot3 NW special 4 291 44565 95 95 47.0 71.0 22.0 23.0 -33.0 17.0
+frame robot3 NW special 5 387 44565 95 85 47.0 61.0 22.0 23.0 -31.0 17.0
+frame robot3 NW special 6 483 44565 98 85 50.0 61.0 21.0 23.0 -31.0 16.0
+frame robot3 NW special 7 582 44565 101 86 53.0 62.0 21.0 23.0 -31.0 16.0
+frame robot3 W special 0 684 44565 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W special 1 783 44565 95 68 60.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 W special 2 879 44565 89 80 54.0 61.0 18.0 18.0 -34.0 34.0
+frame robot3 W special 3 0 44661 86 90 51.0 71.0 18.0 18.0 -34.0 34.0
+frame robot3 W special 4 87 44661 86 96 51.0 77.0 18.0 18.0 -34.0 34.0
+frame robot3 W special 5 174 44661 89 87 54.0 68.0 18.0 18.0 -34.0 34.0
+frame robot3 W special 6 264 44661 95 73 60.0 54.0 18.0 18.0 -34.0 34.0
+frame robot3 W special 7 360 44661 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 SW special 0 459 44661 101 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW special 1 561 44661 98 77 50.0 53.0 23.0 22.0 -16.0 26.0
+frame robot3 SW special 2 660 44661 95 89 47.0 65.0 23.0 22.0 -18.0 31.0
+frame robot3 SW special 3 756 44661 95 99 47.0 75.0 23.0 21.0 -19.0 34.0
+frame robot3 SW special 4 852 44661 95 106 47.0 82.0 23.0 21.0 -20.0 38.0
+frame robot3 SW special 5 0 44768 95 97 47.0 73.0 23.0 21.0 -18.0 33.0
+frame robot3 SW special 6 96 44768 98 82 50.0 58.0 23.0 22.0 -16.0 28.0
+frame robot3 SW special 7 195 44768 101 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 S work 0 297 44768 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S work 1 371 44768 75 72 37.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S work 2 447 44768 95 73 47.0 57.0 15.0 15.0 -36.0 36.0
+frame robot3 S work 3 543 44768 81 72 40.0 56.0 15.0 15.0 -40.0 40.0
+frame robot3 S work 4 625 44768 73 81 36.0 53.0 27.0 27.0 -32.0 32.0
+frame robot3 S work 5 699 44768 73 77 36.0 55.0 21.0 21.0 -34.0 34.0
+frame robot3 S work 6 773 44768 73 73 36.0 57.0 15.0 15.0 -35.0 35.0
+frame robot3 S work 7 847 44768 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 SE work 0 921 44768 101 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 SE work 1 0 44866 95 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 SE work 2 96 44866 104 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 SE work 3 201 44866 113 78 47.0 54.0 22.0 23.0 -28.0 27.0
+frame robot3 SE work 4 315 44866 109 75 47.0 51.0 23.0 22.0 -26.0 44.0
+frame robot3 SE work 5 425 44866 108 77 47.0 53.0 23.0 23.0 -26.0 39.0
+frame robot3 SE work 6 534 44866 99 79 47.0 55.0 22.0 23.0 -28.0 16.0
+frame robot3 SE work 7 634 44866 101 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 E work 0 736 44866 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E work 1 835 44866 92 68 34.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 E work 2 928 44866 78 69 35.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E work 3 0 44946 89 68 34.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 E work 4 90 44946 100 68 34.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 E work 5 191 44946 96 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E work 6 288 44946 93 70 34.0 51.0 18.0 18.0 -34.0 34.0
+frame robot3 E work 7 382 44946 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 NE work 0 481 44946 101 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot3 NE work 1 583 44946 95 86 47.0 62.0 23.0 22.0 -18.0 31.0
+frame robot3 NE work 2 679 44946 104 81 47.0 57.0 23.0 22.0 -20.0 28.0
+frame robot3 NE work 3 784 44946 114 82 47.0 58.0 23.0 20.0 -16.0 28.0
+frame robot3 NE work 4 899 44946 111 80 47.0 56.0 23.0 19.0 -16.0 28.0
+frame robot3 NE work 5 0 45033 109 84 47.0 60.0 23.0 20.0 -16.0 28.0
+frame robot3 NE work 6 110 45033 99 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot3 NE work 7 210 45033 101 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot3 N work 0 312 45033 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 N work 1 386 45033 75 88 37.0 72.0 15.0 15.0 -36.0 36.0
+frame robot3 N work 2 462 45033 95 79 47.0 63.0 15.0 15.0 -36.0 36.0
+frame robot3 N work 3 558 45033 81 80 40.0 64.0 15.0 15.0 -36.0 36.0
+frame robot3 N work 4 640 45033 73 83 36.0 67.0 15.0 15.0 -36.0 36.0
+frame robot3 N work 5 714 45033 73 85 36.0 69.0 15.0 15.0 -36.0 36.0
+frame robot3 N work 6 788 45033 73 88 36.0 72.0 15.0 15.0 -36.0 36.0
+frame robot3 N work 7 862 45033 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 NW work 0 0 45124 101 86 53.0 62.0 21.0 23.0 -31.0 16.0
+frame robot3 NW work 1 102 45124 95 86 47.0 62.0 21.0 23.0 -31.0 18.0
+frame robot3 NW work 2 198 45124 104 81 56.0 57.0 21.0 23.0 -28.0 20.0
+frame robot3 NW work 3 303 45124 114 82 66.0 58.0 20.0 23.0 -28.0 16.0
+frame robot3 NW work 4 418 45124 111 80 63.0 56.0 19.0 23.0 -28.0 16.0
+frame robot3 NW work 5 530 45124 109 84 61.0 60.0 19.0 23.0 -28.0 16.0
+frame robot3 NW work 6 640 45124 99 86 51.0 62.0 20.0 23.0 -31.0 16.0
+frame robot3 NW work 7 740 45124 101 86 53.0 62.0 21.0 23.0 -31.0 16.0
+frame robot3 W work 0 842 45124 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W work 1 0 45211 92 68 57.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 W work 2 93 45211 78 69 42.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W work 3 172 45211 89 68 54.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 W work 4 262 45211 100 68 65.0 49.0 18.0 18.0 -34.0 34.0
+frame robot3 W work 5 363 45211 96 69 61.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W work 6 460 45211 93 70 58.0 51.0 18.0 18.0 -34.0 34.0
+frame robot3 W work 7 554 45211 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 SW work 0 653 45211 101 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW work 1 755 45211 95 78 47.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW work 2 851 45211 104 78 56.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW work 3 0 45290 113 78 65.0 54.0 23.0 22.0 -27.0 28.0
+frame robot3 SW work 4 114 45290 109 75 61.0 51.0 22.0 23.0 -44.0 26.0
+frame robot3 SW work 5 224 45290 108 77 60.0 53.0 23.0 23.0 -39.0 26.0
+frame robot3 SW work 6 333 45290 99 79 51.0 55.0 23.0 22.0 -16.0 28.0
+frame robot3 SW work 7 433 45290 101 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 S death 0 535 45290 73 72 36.0 56.0 15.0 15.0 -35.0 35.0
+frame robot3 S death 1 609 45290 73 71 36.0 55.0 15.0 15.0 -35.0 35.0
+frame robot3 S death 2 683 45290 73 78 36.0 62.0 15.0 15.0 -35.0 35.0
+frame robot3 S death 3 757 45290 78 87 41.0 70.0 16.0 15.0 -41.0 35.0
+frame robot3 S death 4 836 45290 82 95 45.0 76.0 18.0 15.0 -45.0 35.0
+frame robot3 S death 5 919 45290 84 99 47.0 76.0 22.0 15.0 -47.0 35.0
+frame robot3 S death 6 0 45390 84 111 47.0 76.0 34.0 15.0 -44.0 -17.0
+frame robot3 S death 7 85 45390 84 97 47.0 60.0 36.0 15.0 -44.0 -15.0
+frame robot3 SE death 0 170 45390 101 78 47.0 54.0 22.0 23.0 -28.0 16.0
+frame robot3 SE death 1 272 45390 100 77 47.0 53.0 22.0 23.0 -26.0 16.0
+frame robot3 SE death 2 373 45390 98 84 47.0 60.0 21.0 23.0 -28.0 17.0
+frame robot3 SE death 3 472 45390 95 96 47.0 69.0 23.0 26.0 -31.0 15.0
+frame robot3 SE death 4 568 45390 94 103 46.0 74.0 26.0 28.0 -33.0 14.0
+frame robot3 SE death 5 663 45390 92 105 44.0 74.0 29.0 30.0 -30.0 34.0
+frame robot3 SE death 6 756 45390 93 110 45.0 74.0 30.0 35.0 -23.0 35.0
+frame robot3 SE death 7 850 45390 93 100 45.0 61.0 30.0 38.0 -16.0 32.0
+frame robot3 E death 0 0 45502 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E death 1 99 45502 98 69 34.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 E death 2 198 45502 102 76 37.0 57.0 18.0 18.0 -34.0 34.0
+frame robot3 E death 3 301 45502 97 87 37.0 65.0 20.0 21.0 -32.0 36.0
+frame robot3 E death 4 399 45502 91 94 35.0 70.0 22.0 23.0 -30.0 38.0
+frame robot3 E death 5 491 45502 95 93 35.0 68.0 22.0 24.0 -29.0 40.0
+frame robot3 E death 6 587 45502 104 94 35.0 68.0 23.0 25.0 -28.0 67.0
+frame robot3 E death 7 692 45502 104 81 35.0 55.0 23.0 25.0 -28.0 68.0
+frame robot3 NE death 0 797 45502 101 86 47.0 62.0 23.0 21.0 -16.0 31.0
+frame robot3 NE death 1 899 45502 101 85 47.0 61.0 23.0 21.0 -17.0 31.0
+frame robot3 NE death 2 0 45597 104 85 47.0 61.0 23.0 22.0 -17.0 31.0
+frame robot3 NE death 3 105 45597 104 94 47.0 69.0 24.0 23.0 -15.0 39.0
+frame robot3 NE death 4 210 45597 105 89 47.0 64.0 23.0 24.0 -16.0 42.0
+frame robot3 NE death 5 316 45597 111 86 47.0 62.0 23.0 23.0 -18.0 49.0
+frame robot3 NE death 6 428 45597 121 85 47.0 61.0 23.0 23.0 -17.0 50.0
+frame robot3 NE death 7 550 45597 123 70 47.0 46.0 23.0 23.0 -11.0 41.0
+frame robot3 N death 0 674 45597 73 90 36.0 74.0 15.0 15.0 -36.0 36.0
+frame robot3 N death 1 748 45597 74 89 36.0 73.0 15.0 15.0 -36.0 36.0
+frame robot3 N death 2 823 45597 77 91 36.0 75.0 15.0 15.0 -36.0 36.0
+frame robot3 N death 3 901 45597 78 101 36.0 85.0 15.0 14.0 -36.0 39.0
+frame robot3 N death 4 0 45699 82 90 36.0 74.0 15.0 13.0 -36.0 41.0
+frame robot3 N death 5 83 45699 84 77 36.0 61.0 15.0 12.0 -36.0 40.0
+frame robot3 N death 6 168 45699 84 76 36.0 60.0 15.0 12.0 -36.0 41.0
+frame robot3 N death 7 253 45699 84 62 36.0 46.0 15.0 12.0 -35.0 40.0
+frame robot3 NW death 0 338 45699 101 86 53.0 62.0 21.0 23.0 -31.0 16.0
+frame robot3 NW death 1 440 45699 101 85 53.0 61.0 21.0 23.0 -31.0 17.0
+frame robot3 NW death 2 542 45699 104 85 56.0 61.0 21.0 23.0 -31.0 17.0
+frame robot3 NW death 3 647 45699 104 94 56.0 69.0 23.0 24.0 -39.0 15.0
+frame robot3 NW death 4 752 45699 105 89 57.0 64.0 24.0 24.0 -42.0 16.0
+frame robot3 NW death 5 858 45699 111 86 63.0 62.0 23.0 23.0 -49.0 18.0
+frame robot3 NW death 6 0 45794 121 85 73.0 61.0 23.0 23.0 -50.0 17.0
+frame robot3 NW death 7 122 45794 123 70 75.0 46.0 23.0 23.0 -41.0 11.0
+frame robot3 W death 0 246 45794 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W death 1 345 45794 98 69 63.0 50.0 18.0 18.0 -34.0 34.0
+frame robot3 W death 2 444 45794 102 76 64.0 57.0 18.0 18.0 -34.0 34.0
+frame robot3 W death 3 547 45794 97 87 59.0 65.0 21.0 20.0 -36.0 32.0
+frame robot3 W death 4 645 45794 91 94 55.0 70.0 23.0 22.0 -38.0 30.0
+frame robot3 W death 5 737 45794 95 93 59.0 68.0 24.0 22.0 -40.0 29.0
+frame robot3 W death 6 833 45794 104 94 68.0 68.0 25.0 23.0 -67.0 28.0
+frame robot3 W death 7 0 45889 104 81 68.0 55.0 25.0 23.0 -68.0 28.0
+frame robot3 SW death 0 105 45889 101 78 53.0 54.0 23.0 22.0 -16.0 28.0
+frame robot3 SW death 1 207 45889 100 77 52.0 53.0 23.0 22.0 -16.0 26.0
+frame robot3 SW death 2 308 45889 98 84 50.0 60.0 23.0 21.0 -17.0 28.0
+frame robot3 SW death 3 407 45889 95 96 47.0 69.0 26.0 24.0 -15.0 31.0
+frame robot3 SW death 4 503 45889 94 103 47.0 74.0 28.0 27.0 -14.0 33.0
+frame robot3 SW death 5 598 45889 92 105 47.0 74.0 30.0 29.0 -34.0 30.0
+frame robot3 SW death 6 691 45889 93 110 47.0 74.0 35.0 30.0 -35.0 23.0
+frame robot3 SW death 7 785 45889 93 100 47.0 61.0 38.0 30.0 -32.0 16.0
+icon robot3 ground 879 45889 48 48
+prop patch 928 45889 28 30 14.0 31.0
+effect toad shot 0 957 45889 14 7 8.0 3.0
+effect toad shot 1 972 45889 13 9 7.0 4.0
+effect toad shot 2 986 45889 11 11 6.0 6.0
+effect toad shot 3 998 45889 9 13 4.0 7.0
+effect toad shot 4 1008 45889 7 14 3.0 8.0
+effect toad shot 5 0 46000 9 13 4.0 7.0
+effect toad shot 6 10 46000 11 11 4.0 6.0
+effect toad shot 7 22 46000 13 9 5.0 4.0
+effect toad shot 8 36 46000 14 7 5.0 3.0
+effect toad shot 9 51 46000 13 9 5.0 4.0
+effect toad shot 10 65 46000 11 11 4.0 4.0
+effect toad shot 11 77 46000 9 13 4.0 5.0
+effect toad shot 12 87 46000 7 14 3.0 5.0
+effect toad shot 13 95 46000 9 13 4.0 5.0
+effect toad shot 14 105 46000 11 11 6.0 4.0
+effect toad shot 15 117 46000 13 9 7.0 4.0
+effect toad hit 0 131 46000 11 11 5.0 23.0
+effect toad hit 1 143 46000 17 14 9.0 25.0
+effect toad hit 2 161 46000 22 20 12.0 28.0
+effect toad hit 3 184 46000 26 22 14.0 26.0
+effect axolotl shot 0 211 46000 14 11 8.0 5.0
+effect axolotl shot 1 226 46000 14 12 8.0 6.0
+effect axolotl shot 2 241 46000 12 13 6.0 7.0
+effect axolotl shot 3 254 46000 11 14 5.0 8.0
+effect axolotl shot 4 266 46000 11 14 5.0 8.0
+effect axolotl shot 5 278 46000 12 14 5.0 8.0
+effect axolotl shot 6 291 46000 13 12 5.0 6.0
+effect axolotl shot 7 305 46000 14 11 5.0 5.0
+effect axolotl shot 8 320 46000 14 11 5.0 5.0
+effect axolotl shot 9 335 46000 14 12 5.0 5.0
+effect axolotl shot 10 350 46000 12 13 5.0 5.0
+effect axolotl shot 11 363 46000 11 14 5.0 5.0
+effect axolotl shot 12 375 46000 11 14 5.0 5.0
+effect axolotl shot 13 387 46000 12 14 6.0 5.0
+effect axolotl shot 14 400 46000 13 12 7.0 5.0
+effect axolotl shot 15 414 46000 14 11 8.0 5.0
+effect axolotl hit 0 429 46000 11 11 5.0 24.0
+effect axolotl hit 1 441 46000 19 19 9.0 28.0
+effect axolotl hit 2 461 46000 25 25 12.0 31.0
+effect axolotl hit 3 487 46000 23 24 11.0 30.0
+effect axolotl hit 4 511 46000 24 25 12.0 30.0
+effect axolotl hit 5 536 46000 24 26 12.0 31.0
+effect axolotl hit 6 561 46000 26 23 13.0 27.0
+effect bullfrog shot 0 588 46000 20 23 8.0 11.0
+effect bullfrog shot 1 609 46000 22 21 8.0 7.0
+effect bullfrog shot 2 632 46000 22 22 7.0 7.0
+effect bullfrog shot 3 655 46000 21 22 7.0 8.0
+effect bullfrog shot 4 677 46000 23 20 11.0 8.0
+effect bullfrog shot 5 701 46000 21 22 13.0 8.0
+effect bullfrog shot 6 723 46000 22 22 14.0 7.0
+effect bullfrog shot 7 746 46000 22 21 13.0 7.0
+effect bullfrog shot 8 769 46000 20 23 11.0 11.0
+effect bullfrog shot 9 790 46000 22 21 13.0 13.0
+effect bullfrog shot 10 813 46000 22 22 14.0 14.0
+effect bullfrog shot 11 836 46000 21 22 13.0 13.0
+effect bullfrog shot 12 858 46000 23 20 11.0 11.0
+effect bullfrog shot 13 882 46000 21 22 7.0 13.0
+effect bullfrog shot 14 904 46000 22 22 7.0 14.0
+effect bullfrog shot 15 927 46000 22 21 8.0 13.0
+effect bullfrog hit 0 950 46000 11 11 5.0 24.0
+effect bullfrog hit 1 962 46000 19 19 9.0 28.0
+effect bullfrog hit 2 982 46000 25 23 12.0 30.0
+effect bullfrog hit 3 0 46027 31 29 15.0 33.0
+effect bullfrog hit 4 32 46027 29 29 14.0 33.0
+effect bullfrog hit 5 62 46027 25 27 15.0 31.0
+effect treefrog shot 0 88 46027 12 15 6.0 7.0
+effect treefrog shot 1 101 46027 13 15 6.0 6.0
+effect treefrog shot 2 115 46027 14 15 6.0 7.0
+effect treefrog shot 3 130 46027 15 14 6.0 7.0
+effect treefrog shot 4 146 46027 15 12 7.0 6.0
+effect treefrog shot 5 162 46027 15 13 8.0 6.0
+effect treefrog shot 6 178 46027 15 14 7.0 6.0
+effect treefrog shot 7 194 46027 14 15 6.0 6.0
+effect treefrog shot 8 209 46027 12 15 5.0 7.0
+effect treefrog shot 9 222 46027 13 15 6.0 8.0
+effect treefrog shot 10 236 46027 14 15 7.0 7.0
+effect treefrog shot 11 251 46027 15 14 8.0 6.0
+effect treefrog shot 12 267 46027 15 12 7.0 5.0
+effect treefrog shot 13 283 46027 15 13 6.0 6.0
+effect treefrog shot 14 299 46027 15 14 7.0 7.0
+effect treefrog shot 15 315 46027 14 15 7.0 8.0
+effect treefrog hit 0 330 46027 9 9 4.0 23.0
+effect treefrog hit 1 340 46027 12 13 6.0 25.0
+effect treefrog hit 2 353 46027 16 16 7.0 27.0
+effect treefrog hit 3 370 46027 20 19 10.0 28.0
+effect treefrog hit 4 391 46027 22 21 10.0 29.0
+effect treefrog hit 5 414 46027 19 20 7.0 29.0
+effect salamander shot 0 434 46027 8 1 0.0 0.0
+effect salamander hit 0 443 46027 12 11 5.0 25.0
+effect salamander hit 1 456 46027 19 17 9.0 29.0
+effect salamander hit 2 476 46027 25 23 12.0 33.0
+effect salamander hit 3 502 46027 31 26 15.0 35.0
+effect salamander hit 4 534 46027 33 27 16.0 38.0
+effect salamander hit 5 568 46027 33 26 16.0 38.0
+effect salamander hit 6 602 46027 33 26 16.0 38.0
+effect salamander hit 7 636 46027 30 17 17.0 38.0
+effect robot2 shot 0 667 46027 24 11 15.0 5.0
+effect robot2 shot 1 692 46027 24 12 15.0 6.0
+effect robot2 shot 2 717 46027 23 13 14.0 7.0
+effect robot2 shot 3 741 46027 20 16 12.0 9.0
+effect robot2 shot 4 762 46027 19 19 11.0 11.0
+effect robot2 shot 5 782 46027 15 20 8.0 12.0
+effect robot2 shot 6 798 46027 13 23 7.0 14.0
+effect robot2 shot 7 812 46027 12 24 6.0 15.0
+effect robot2 shot 8 825 46027 11 24 5.0 15.0
+effect robot2 shot 9 837 46027 12 24 5.0 15.0
+effect robot2 shot 10 850 46027 13 23 5.0 14.0
+effect robot2 shot 11 864 46027 16 20 6.0 12.0
+effect robot2 shot 12 881 46027 19 19 7.0 11.0
+effect robot2 shot 13 901 46027 20 15 7.0 8.0
+effect robot2 shot 14 922 46027 23 13 8.0 7.0
+effect robot2 shot 15 946 46027 24 12 8.0 6.0
+effect robot2 shot 16 971 46027 24 11 8.0 5.0
+effect robot2 shot 17 996 46027 24 12 8.0 5.0
+effect robot2 shot 18 0 46057 23 13 8.0 5.0
+effect robot2 shot 19 24 46057 20 16 7.0 6.0
+effect robot2 shot 20 45 46057 19 19 7.0 7.0
+effect robot2 shot 21 65 46057 15 20 6.0 7.0
+effect robot2 shot 22 81 46057 13 23 5.0 8.0
+effect robot2 shot 23 95 46057 12 24 5.0 8.0
+effect robot2 shot 24 108 46057 11 24 5.0 8.0
+effect robot2 shot 25 120 46057 12 24 6.0 8.0
+effect robot2 shot 26 133 46057 13 23 7.0 8.0
+effect robot2 shot 27 147 46057 16 20 9.0 7.0
+effect robot2 shot 28 164 46057 19 19 11.0 7.0
+effect robot2 shot 29 184 46057 20 15 12.0 6.0
+effect robot2 shot 30 205 46057 23 13 14.0 5.0
+effect robot2 shot 31 229 46057 24 12 15.0 5.0
+effect robot2 hit 0 254 46057 10 10 4.0 23.0
+effect robot2 hit 1 265 46057 17 16 7.0 26.0
+effect robot2 hit 2 283 46057 24 23 10.0 29.0
+effect robot2 hit 3 308 46057 28 26 12.0 30.0
+effect robot2 hit 4 337 46057 30 25 13.0 29.0
+effect robot2 hit 5 368 46057 19 25 12.0 32.0
+effect robot2_buggy shot 0 388 46057 24 11 15.0 5.0
+effect robot2_buggy shot 1 413 46057 24 12 15.0 6.0
+effect robot2_buggy shot 2 438 46057 23 13 14.0 7.0
+effect robot2_buggy shot 3 462 46057 20 16 12.0 9.0
+effect robot2_buggy shot 4 483 46057 19 19 11.0 11.0
+effect robot2_buggy shot 5 503 46057 15 20 8.0 12.0
+effect robot2_buggy shot 6 519 46057 13 23 7.0 14.0
+effect robot2_buggy shot 7 533 46057 12 24 6.0 15.0
+effect robot2_buggy shot 8 546 46057 11 24 5.0 15.0
+effect robot2_buggy shot 9 558 46057 12 24 5.0 15.0
+effect robot2_buggy shot 10 571 46057 13 23 5.0 14.0
+effect robot2_buggy shot 11 585 46057 16 20 6.0 12.0
+effect robot2_buggy shot 12 602 46057 19 19 7.0 11.0
+effect robot2_buggy shot 13 622 46057 20 15 7.0 8.0
+effect robot2_buggy shot 14 643 46057 23 13 8.0 7.0
+effect robot2_buggy shot 15 667 46057 24 12 8.0 6.0
+effect robot2_buggy shot 16 692 46057 24 11 8.0 5.0
+effect robot2_buggy shot 17 717 46057 24 12 8.0 5.0
+effect robot2_buggy shot 18 742 46057 23 13 8.0 5.0
+effect robot2_buggy shot 19 766 46057 20 16 7.0 6.0
+effect robot2_buggy shot 20 787 46057 19 19 7.0 7.0
+effect robot2_buggy shot 21 807 46057 15 20 6.0 7.0
+effect robot2_buggy shot 22 823 46057 13 23 5.0 8.0
+effect robot2_buggy shot 23 837 46057 12 24 5.0 8.0
+effect robot2_buggy shot 24 850 46057 11 24 5.0 8.0
+effect robot2_buggy shot 25 862 46057 12 24 6.0 8.0
+effect robot2_buggy shot 26 875 46057 13 23 7.0 8.0
+effect robot2_buggy shot 27 889 46057 16 20 9.0 7.0
+effect robot2_buggy shot 28 906 46057 19 19 11.0 7.0
+effect robot2_buggy shot 29 926 46057 20 15 12.0 6.0
+effect robot2_buggy shot 30 947 46057 23 13 14.0 5.0
+effect robot2_buggy shot 31 971 46057 24 12 15.0 5.0
+effect robot2_buggy hit 0 996 46057 10 10 4.0 23.0
+effect robot2_buggy hit 1 1007 46057 17 16 7.0 26.0
+effect robot2_buggy hit 2 0 46084 24 23 10.0 29.0
+effect robot2_buggy hit 3 25 46084 28 26 12.0 30.0
+effect robot2_buggy hit 4 54 46084 30 25 13.0 29.0
+effect robot2_buggy hit 5 85 46084 19 25 12.0 32.0
+effect robot1 shot 0 105 46084 24 11 15.0 5.0
+effect robot1 shot 1 130 46084 24 12 15.0 6.0
+effect robot1 shot 2 155 46084 23 13 14.0 7.0
+effect robot1 shot 3 179 46084 20 16 12.0 9.0
+effect robot1 shot 4 200 46084 19 19 11.0 11.0
+effect robot1 shot 5 220 46084 15 20 8.0 12.0
+effect robot1 shot 6 236 46084 13 23 7.0 14.0
+effect robot1 shot 7 250 46084 12 24 6.0 15.0
+effect robot1 shot 8 263 46084 11 24 5.0 15.0
+effect robot1 shot 9 275 46084 12 24 5.0 15.0
+effect robot1 shot 10 288 46084 13 23 5.0 14.0
+effect robot1 shot 11 302 46084 16 20 6.0 12.0
+effect robot1 shot 12 319 46084 19 19 7.0 11.0
+effect robot1 shot 13 339 46084 20 15 7.0 8.0
+effect robot1 shot 14 360 46084 23 13 8.0 7.0
+effect robot1 shot 15 384 46084 24 12 8.0 6.0
+effect robot1 shot 16 409 46084 24 11 8.0 5.0
+effect robot1 shot 17 434 46084 24 12 8.0 5.0
+effect robot1 shot 18 459 46084 23 13 8.0 5.0
+effect robot1 shot 19 483 46084 20 16 7.0 6.0
+effect robot1 shot 20 504 46084 19 19 7.0 7.0
+effect robot1 shot 21 524 46084 15 20 6.0 7.0
+effect robot1 shot 22 540 46084 13 23 5.0 8.0
+effect robot1 shot 23 554 46084 12 24 5.0 8.0
+effect robot1 shot 24 567 46084 11 24 5.0 8.0
+effect robot1 shot 25 579 46084 12 24 6.0 8.0
+effect robot1 shot 26 592 46084 13 23 7.0 8.0
+effect robot1 shot 27 606 46084 16 20 9.0 7.0
+effect robot1 shot 28 623 46084 19 19 11.0 7.0
+effect robot1 shot 29 643 46084 20 15 12.0 6.0
+effect robot1 shot 30 664 46084 23 13 14.0 5.0
+effect robot1 shot 31 688 46084 24 12 15.0 5.0
+effect robot1 hit 0 713 46084 10 10 4.0 23.0
+effect robot1 hit 1 724 46084 17 16 7.0 26.0
+effect robot1 hit 2 742 46084 24 23 10.0 29.0
+effect robot1 hit 3 767 46084 28 26 12.0 30.0
+effect robot1 hit 4 796 46084 30 25 13.0 29.0
+effect robot1 hit 5 827 46084 19 25 12.0 32.0
+effect robot3 shot 0 847 46084 24 11 15.0 5.0
+effect robot3 shot 1 872 46084 24 12 15.0 6.0
+effect robot3 shot 2 897 46084 23 13 14.0 7.0
+effect robot3 shot 3 921 46084 20 16 12.0 9.0
+effect robot3 shot 4 942 46084 19 19 11.0 11.0
+effect robot3 shot 5 962 46084 15 20 8.0 12.0
+effect robot3 shot 6 978 46084 13 23 7.0 14.0
+effect robot3 shot 7 992 46084 12 24 6.0 15.0
+effect robot3 shot 8 1005 46084 11 24 5.0 15.0
+effect robot3 shot 9 0 46111 12 24 5.0 15.0
+effect robot3 shot 10 13 46111 13 23 5.0 14.0
+effect robot3 shot 11 27 46111 16 20 6.0 12.0
+effect robot3 shot 12 44 46111 19 19 7.0 11.0
+effect robot3 shot 13 64 46111 20 15 7.0 8.0
+effect robot3 shot 14 85 46111 23 13 8.0 7.0
+effect robot3 shot 15 109 46111 24 12 8.0 6.0
+effect robot3 shot 16 134 46111 24 11 8.0 5.0
+effect robot3 shot 17 159 46111 24 12 8.0 5.0
+effect robot3 shot 18 184 46111 23 13 8.0 5.0
+effect robot3 shot 19 208 46111 20 16 7.0 6.0
+effect robot3 shot 20 229 46111 19 19 7.0 7.0
+effect robot3 shot 21 249 46111 15 20 6.0 7.0
+effect robot3 shot 22 265 46111 13 23 5.0 8.0
+effect robot3 shot 23 279 46111 12 24 5.0 8.0
+effect robot3 shot 24 292 46111 11 24 5.0 8.0
+effect robot3 shot 25 304 46111 12 24 6.0 8.0
+effect robot3 shot 26 317 46111 13 23 7.0 8.0
+effect robot3 shot 27 331 46111 16 20 9.0 7.0
+effect robot3 shot 28 348 46111 19 19 11.0 7.0
+effect robot3 shot 29 368 46111 20 15 12.0 6.0
+effect robot3 shot 30 389 46111 23 13 14.0 5.0
+effect robot3 shot 31 413 46111 24 12 15.0 5.0
+effect robot3 hit 0 438 46111 10 10 4.0 23.0
+effect robot3 hit 1 449 46111 17 16 7.0 26.0
+effect robot3 hit 2 467 46111 24 23 10.0 29.0
+effect robot3 hit 3 492 46111 28 26 12.0 30.0
+effect robot3 hit 4 521 46111 30 25 13.0 29.0
+effect robot3 hit 5 552 46111 19 25 12.0 32.0

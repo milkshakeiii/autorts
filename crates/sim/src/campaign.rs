@@ -138,6 +138,9 @@ pub struct Level {
     pub enemy: String,
     #[serde(default)]
     pub enemy_uses: Vec<String>,
+    /// The enemy forms this level was balanced with. Empty means the whole set.
+    #[serde(default)]
+    pub enemy_sprites: Vec<String>,
     #[serde(default)]
     pub bot: Option<String>,
     #[serde(default)]
@@ -534,9 +537,16 @@ fn named(name: &str) -> Result<Faction, String> {
 /// Where the set has several forms of that size, the units take them in turn,
 /// frailest first. With no such set, they're left as they are.
 pub fn reskin(f: &mut Faction, set: &str) {
+    reskin_from(f, set, &[]);
+}
+
+fn reskin_from(f: &mut Faction, set: &str, sprites: &[String]) {
     let flies = |u: &crate::data::Unit| u.movement.contains(&crate::data::Movement::Fly);
     for flying in [false, true] {
-        let mut forms: Vec<&art::Form> = art::forms().iter().filter(|x| x.set == set && x.air == flying).collect();
+        let mut forms: Vec<&art::Form> = art::forms()
+            .iter()
+            .filter(|x| x.set == set && x.air == flying && (sprites.is_empty() || sprites.contains(&x.name)))
+            .collect();
         if forms.is_empty() {
             continue;
         }
@@ -680,7 +690,7 @@ pub fn start(level: &Level, team: &Faction, seed: u64) -> Result<Run, String> {
         }
         name => named(name)?,
     };
-    reskin(&mut theirs, &level.set);
+    reskin_from(&mut theirs, &level.set, &level.enemy_sprites);
     let (text, resources) = map_of(&level.map)?;
     let mut g = Game::on_map_with(text, resources, vec![mine, theirs], &[0, 1])?;
     if let Some(m) = level.matter {
@@ -1497,6 +1507,9 @@ mod tests {
         });
         let mut opened = BTreeSet::new();
         for l in ls {
+            for name in &l.enemy_sprites {
+                assert!(art::forms().iter().any(|f| &f.name == name && f.set == l.set), "level {}: {name}", l.id);
+            }
             for id in l.opens.iter().chain(&l.needs).chain(&l.uses).chain(&l.enemy_uses).chain(&l.heroes).chain(&l.fixed_price) {
                 assert!(ids.contains(id), "level {}: no socket called {id}", l.id);
             }
@@ -1541,6 +1554,17 @@ mod tests {
         assert_eq!(starts("2"), (12, 0), "a hall, and runners from a corner");
         assert_eq!(starts("3"), (12, 12), "two bases");
         assert_eq!(starts("6"), (12, 12), "a hall and a nest");
+    }
+
+    #[test]
+    fn the_machine_world_keeps_its_original_enemy_forms() {
+        for id in ["10", "11", "12"] {
+            let r = run(id);
+            for u in &r.game.factions[1].units {
+                assert!(matches!(u.sprite.as_str(), "robot2" | "robot2_buggy" | "robot2_air"),
+                    "level {id}: {} drew {}", u.id, u.sprite);
+            }
+        }
     }
 
     #[test]

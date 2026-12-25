@@ -1,7 +1,9 @@
 //! Match effects. All geometry is in world pixels until the last write. Clouds
 //! affect a group once, so their footprints fade while marks follow the victims.
 
-use super::{Look, MatchArt, colours, spot};
+use super::colours::Colours;
+use super::{Look, MatchArt, spot};
+use crate::colors::Rgb;
 use crate::palette::{self, Index};
 use crate::present::Framebuffer;
 use crate::sprites::Frame;
@@ -14,7 +16,6 @@ use autorts_sim::map::TILE_PX;
 use autorts_sim::terrain::{Pos, SUB};
 use autorts_sim::world::Unit;
 use std::f32::consts::TAU;
-use std::sync::OnceLock;
 
 type Point = (i32, i32);
 type Ink = [Index; 4];
@@ -64,37 +65,47 @@ enum Hue {
     Void,
 }
 
-impl Hue {
-    fn ink(self) -> Ink {
-        // Use the same colour matching as unit skins. No extra palette slots or
-        // team-coloured entries, so a poison mark stays green on either side.
-        static INKS: OnceLock<[Ink; 11]> = OnceLock::new();
-        INKS.get_or_init(|| {
-            let c = colours();
-            [
-                [126, 218, 40],
-                [68, 203, 255],
-                [221, 105, 232],
-                [255, 83, 36],
-                [56, 128, 255],
-                [255, 185, 25],
-                [46, 230, 153],
-                [246, 223, 76],
-                [124, 158, 255],
-                [254, 145, 43],
-                [187, 83, 236],
-            ]
-            .map(|rgb: [u8; 3]| {
-                let light = rgb.map(|v| 255 - (255 - v) / 3);
-                [palette::UNIT_OUTLINE, c.nearest(rgb), c.nearest(light), palette::WHITE]
-            })
-        })[self as usize]
-    }
+/// Each hue's colour, and its lit edge's.
+const HUES: [Rgb; 11] = [
+    [126, 218, 40],
+    [68, 203, 255],
+    [221, 105, 232],
+    [255, 83, 36],
+    [56, 128, 255],
+    [255, 185, 25],
+    [46, 230, 153],
+    [246, 223, 76],
+    [124, 158, 255],
+    [254, 145, 43],
+    [187, 83, 236],
+];
+
+fn lit(c: Rgb) -> Rgb {
+    c.map(|v| 255 - (255 - v) / 3)
 }
 
-/// The veil's colours on an invisible unit.
-pub(super) fn veil_ink() -> Ink {
-    Hue::Void.ink()
+/// The colours the effects are drawn in, for the match's colours to be fitted to.
+pub(super) fn hues() -> impl Iterator<Item = Rgb> {
+    HUES.into_iter().flat_map(|c| [c, lit(c)])
+}
+
+/// Every hue as a match draws it. They're matched as the units' skins are, never to a team's
+/// entries, so a poison mark stays green on either side.
+pub(super) struct Inks([Ink; HUES.len()]);
+
+impl Inks {
+    pub fn new(c: &Colours) -> Inks {
+        Inks(HUES.map(|rgb| [palette::UNIT_OUTLINE, c.nearest(rgb), c.nearest(lit(rgb)), palette::WHITE]))
+    }
+
+    fn of(&self, hue: Hue) -> Ink {
+        self.0[hue as usize]
+    }
+
+    /// The veil's colours on an invisible unit.
+    pub fn veil(&self) -> Ink {
+        self.of(Hue::Void)
+    }
 }
 
 fn point(p: Pos) -> Point {
@@ -125,6 +136,10 @@ pub(super) struct Layer<'a> {
 }
 
 impl Layer<'_> {
+    fn ink(&self, hue: Hue) -> Ink {
+        self.art.effects.of(hue)
+    }
+
     fn sees(&self, (x, y): Point) -> bool {
         self.player.is_none_or(|p| self.game.visible(p, x.div_euclid(TILE_PX), y.div_euclid(TILE_PX)))
     }
@@ -228,7 +243,7 @@ impl Layer<'_> {
     }
 
     fn cloud(&mut self, p: Point, r: i32, age: i32, hue: Hue) {
-        let ink = hue.ink();
+        let ink = self.ink(hue);
         if age >= 20 || !self.in_view(p, r + 8) {
             return;
         }
@@ -242,7 +257,7 @@ impl Layer<'_> {
                 }
                 let wave = r * (t + 1) / 11;
                 self.ring(p, wave, ink, t, 6);
-                self.ring(p, wave - 2, Hue::Frost.ink(), -t, 8);
+                self.ring(p, wave - 2, self.ink(Hue::Frost), -t, 8);
                 for i in 0..9 {
                     let a = i as f32 * TAU / 9.0 + t as f32 * 0.08;
                     self.stamp(polar(p, a, wave, wave), STAR, ink);
@@ -302,7 +317,7 @@ impl Layer<'_> {
             return;
         }
         for (on, hue) in [(paid[0], Hue::Pulse), (paid[1], Hue::Stim)] {
-            let ink = hue.ink();
+            let ink = self.ink(hue);
             for i in (0..if on { 18 } else { 0 }).rev() {
                 let at = |side: f32| {
                     let (x, y) = (now.0 - dx / d * i as f32 - dy / d * side, now.1 - dy / d * i as f32 + dx / d * side);
@@ -329,7 +344,7 @@ impl Layer<'_> {
         let along = |mana: i64| ((w - 2) as i64 * mana.clamp(0, max) / max) as i32;
         let (left, all) = (along(now), along(was));
         let end = left + (all - left) * (18 - age).clamp(0, 12) / 12;
-        let (blue, fire) = (Hue::Pulse.ink(), Hue::Fire.ink());
+        let (blue, fire) = (self.ink(Hue::Pulse), self.ink(Hue::Fire));
         let (x, y) = point(u.pos);
         let corner = (x - w / 2, y - self.rest(u, l).ay.round() as i32 - 3);
         for i in 0..w {
@@ -414,7 +429,7 @@ impl Layer<'_> {
         if age >= 12 || !self.sees(at) {
             return;
         }
-        let ink = Hue::Fire.ink();
+        let ink = self.ink(Hue::Fire);
         let angle = ((at.1 - source.1) as f32).atan2((at.0 - source.0) as f32);
         match shape {
             AreaShape::Splash => {
@@ -501,7 +516,7 @@ impl Layer<'_> {
                     if let (AbilityRules::Blink { .. }, CastTarget::Point(to)) = (rules, target) {
                         let (a, b) = (p, point(*to));
                         let size = pixels(g.world.kinds[*kind].radius as i64).max(8) + 6;
-                        let ink = hue.ink();
+                        let ink = self.ink(hue);
                         if ground {
                             if age < 10 {
                                 self.ring(a, size * (10 - age) / 10, ink, age, 6);
@@ -520,7 +535,7 @@ impl Layer<'_> {
                             && self.sees(p)
                         {
                             if hue == Hue::Power {
-                                self.rally(p, pixels(r), age, hue.ink());
+                                self.rally(p, pixels(r), age, self.ink(hue));
                             } else {
                                 self.cloud(p, pixels(r), age, hue);
                             }
@@ -530,7 +545,7 @@ impl Layer<'_> {
                     if age >= 12 {
                         continue;
                     }
-                    let ink = hue.ink();
+                    let ink = self.ink(hue);
                     let from = self.visible_body(Target::Unit(*caster), None);
                     if let Some(q) = from {
                         self.burst(q, age, ink, 12);
@@ -582,7 +597,7 @@ impl Layer<'_> {
                     }
                     let special = *kind == AttackType::Special || area.is_some();
                     let bounce = matches!(area, Some((AreaShape::Bounce, ..)));
-                    let ink = if bounce { Hue::Void } else { Hue::Fire }.ink();
+                    let ink = self.ink(if bounce { Hue::Void } else { Hue::Fire });
                     let src = self.visible_body(*source, None);
                     if special
                         && !travelled
@@ -596,7 +611,7 @@ impl Layer<'_> {
                         && age < 10
                     {
                         for i in -1..=1 {
-                            self.stamp(add(q, i * 9, age + i.abs() * 3), DROP, Hue::Stim.ink());
+                            self.stamp(add(q, i * 9, age + i.abs() * 3), DROP, self.ink(Hue::Stim));
                         }
                     }
                     let mut previous = None;
@@ -624,14 +639,14 @@ impl Layer<'_> {
                             if on {
                                 // (A shot strikes lower than the middle of a body.)
                                 let q = if *travelled { add(q, 0, (point(pos).1 - q.1) / 2) } else { q };
-                                self.burst(q, age, hue.ink(), if i == 0 { 18 } else { 9 });
+                                self.burst(q, age, self.ink(hue), if i == 0 { 18 } else { 9 });
                             }
                         }
                         // What it takes comes back to who dealt it.
                         if effects.iter().any(|e| matches!(e, EffectRules::Lifelink { .. }))
                             && let Some(p) = self.visible_body(*source, None)
                         {
-                            let ink = Hue::Life.ink();
+                            let ink = self.ink(Hue::Life);
                             self.stream(q, p, age, ink);
                             if i == 0 && age >= 6 {
                                 self.stamp(add(p, 0, 2 - age), PLUS, ink);
@@ -645,7 +660,7 @@ impl Layer<'_> {
                                     EffectRules::Weaken { .. } => Hue::Acid,
                                     EffectRules::Lifelink { .. } => continue,
                                 };
-                                self.burst(q, age, hue.ink(), 8 + (j % 4) as i32 * 3);
+                                self.burst(q, age, self.ink(hue), 8 + (j % 4) as i32 * 3);
                             }
                         }
                     }
@@ -657,9 +672,9 @@ impl Layer<'_> {
     fn aura(&mut self, at: Point, radius: i64, (ring, motes): (Hue, Hue)) {
         let r = pixels(radius);
         let phase = (self.art.clock() % 32) as i32;
-        self.ring(at, r, ring.ink(), phase, 16);
+        self.ring(at, r, self.ink(ring), phase, 16);
         for i in 0..8 {
-            self.mote(polar(at, i as f32 * TAU / 8.0, r, r), motes.ink());
+            self.mote(polar(at, i as f32 * TAU / 8.0, r, r), self.ink(motes));
         }
     }
 
@@ -695,7 +710,7 @@ impl Layer<'_> {
             return;
         }
         let p = add(at, 0, -phase / 2);
-        let ink = if mana { Hue::Pulse } else { Hue::Life }.ink();
+        let ink = self.ink(if mana { Hue::Pulse } else { Hue::Life });
         if mana {
             self.mote(p, ink);
         } else {
@@ -723,7 +738,7 @@ impl Layer<'_> {
         let matrix = f.matrix.is_some_and(|(hp, ticks)| hp > 0 && ticks > 0);
         if matrix {
             // A moving broken rim, open at the top and bottom to leave the picture visible.
-            let ink = Hue::Shield.ink();
+            let ink = self.ink(Hue::Shield);
             let (rx, ry) = ((rest.w as i32 / 2 + 3).max(10), (rest.h as i32 / 2 + 3).max(9));
             for side in [-1, 1] {
                 for i in -ry..=ry {
@@ -737,7 +752,7 @@ impl Layer<'_> {
             }
         }
         if f.locked > 0 {
-            let ink = Hue::Lock.ink();
+            let ink = self.ink(Hue::Lock);
             for side in [-1, 1] {
                 let x = side * (rest.w as i32 / 2 + 2);
                 for i in -5..=5 {
@@ -752,10 +767,10 @@ impl Layer<'_> {
             }
         }
         if !f.poisons.is_empty() && phase < 15 {
-            self.mote(add(mid, -radius, 6 - phase), Hue::Poison.ink());
+            self.mote(add(mid, -radius, 6 - phase), self.ink(Hue::Poison));
         }
         if f.stim.is_some() && phase < 12 {
-            self.mote(add(mid, radius, 5 - phase), Hue::Stim.ink());
+            self.mote(add(mid, radius, 5 - phase), self.ink(Hue::Stim));
         }
         if kind.regen > 0 && f.hp > 0 && f.hp < kind.health {
             self.regeneration(add(mid, rest.w as i32 / 2 + 3, 1), u.id, false);
@@ -774,7 +789,7 @@ impl Layer<'_> {
                     };
                     [palette::UNIT_OUTLINE, edge, colour, palette::WHITE]
                 }
-                _ => Hue::Power.ink(),
+                _ => self.ink(Hue::Power),
             };
             let at = polar(mid, TAU * (2.0 - l.facing as f32) / 8.0, radius + 3, radius);
             self.stamp(at, STAR, ink);
@@ -803,7 +818,7 @@ impl Layer<'_> {
         let n = marks.iter().filter(|m| m.0).count() as i32;
         let mut mark = (x - 4 * (n - 1), top - 11);
         for (_, shape, hue) in marks.into_iter().filter(|m| m.0) {
-            let ink = hue.ink();
+            let ink = self.ink(hue);
             self.stamp(mark, shape, ink);
             if hue == Hue::Acid && f.weaken.0 > 1 {
                 for i in 0..f.weaken.0.min(4) as i32 {

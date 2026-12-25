@@ -4,11 +4,12 @@ Henry, 2026-12-05: "we should probably do a playable movement demo to check if t
 animations string together acceptably as well."
 
 Reads PixelLab's frames from raw/ (not committed) and writes, for the client:
-- crates/client/assets/test-sprites/atlas.png: every frame, as an indexed PNG whose
-  palette entries 96 to 255 are the sprites' colours, mapped into the game's palette.
-  Index 0 is transparent.
-- crates/client/assets/test-sprites/sprites.txt: where each frame is in the atlas, the
-  point it stands on (its feet, see design/sprite-sheets.md), where its feet are (for
+- crates/client/assets/test-sprites/atlas.png: every frame, as an indexed PNG. Index 0 is
+  transparent, 1 to 95 are the game's own colours, then come the team band and the team's
+  light, and from OWN_FIRST each creature's own colours: the same index is another colour
+  on another creature. (The PNG's palette only tells the indices apart.)
+- crates/client/assets/test-sprites/sprites.txt: each creature's colours, where each frame
+  is in the atlas, the point it stands on (its feet, see design/sprite-sheets.md), where its feet are (for
   the cliff jumps' takeoff and landing), and each walk's stride.
 
 The skin sets' units (sheets.FORMS) come from their sheets in art/
@@ -19,9 +20,9 @@ A flier (the 2x2 beetle, the 1x1 beetle) has its flying form too: its wing beats
 the landing played backwards), and its attacks and death in the air, all held by the ground
 point under it, where it would stand.
 
-The palette keeps the team band (check.py's team_mask: saturated blue) on entries of its own,
-a shared ramp of blues, followed by the same ramp in red, so
-the game can draw a second side by swapping one for the other (as recolour.py tested).
+Each creature keeps its own colours (own_colours), so a new one never changes another's.
+The game fits the screen's 256 to the creatures it's showing (design/sprite-format.md, "The
+palette and a player's colours").
 
 The west side is the east side flipped, as the tests judged it. Facings, in order:
 S, SE, E, NE, N, NW, W, SW.
@@ -31,7 +32,6 @@ S, SE, E, NE, N, NW, W, SW.
 
 from __future__ import annotations
 
-import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -52,19 +52,17 @@ MIRROR = {"north-west": "north-east", "west": "east", "south-west": "south-east"
 # The screen direction each facing walks in, to find the planted foot's backward shift.
 DIRV = {"east": (1, 0), "south": (0, 1), "north": (0, -1), "south-east": (1, 1), "north-east": (1, -1)}
 
-# The second side uses recolour.py's red for its team band.
-RED = (0xD0, 0x20, 0x20)
-# Measure each set separately so the large units can't crowd out smaller ones.
-# Only team shades can share entries across sets. Keep a separate pair of skin ramps
-# for each set. Per side, 64 ordinary shades and six lights leave 20 unmarked colours.
-# Artwork drawn directly with the shared team ramp needs no separate team quantization.
+# The team band's shades, dark to light, each its brightness against the team colour's
+# (colors::TEAM_SHADES in the client), and the blue the bands are drawn in.
 TEAM_SHADES = np.array([.488, .688, .841, .975, 1.066, 1.205, 1.320, 1.417])
-SHARES = {"beetles": {1: 4, 2: 8, 3: 5}, "dinosaurs": {1: 3, 2: 6, 3: 5},
-          "amphibians": {1: 3, 2: 5, 3: 5}, "robots": {1: 4, 2: 5, 3: 5},
-          "aliens": {2: 7, 3: 5}}
-REGION_N = {1: ("team", len(TEAM_SHADES)), 2: ("main", sum(s[2] for s in SHARES.values())),
-            3: ("second", sum(s[3] for s in SHARES.values()))}
-SIDES = 2
+TEAM_BLUE = (40, 80, 220)
+# The atlas's indices from FIRST_INDEX: the band's shades, the team light's six levels, then
+# each creature's own colours, in this order and at most this many of each: its unmarked
+# ones, main colour 1 and main colour 2 (*Claude's numbers*: a creature drawn in more is cut
+# to them).
+GLOW_AT = FIRST_INDEX + len(TEAM_SHADES)
+OWN_FIRST = GLOW_AT + 6
+OWN = {0: ("fixed", 66), 2: ("main", 40), 3: ("second", 40)}
 
 # The 1x1 beetle's walking speed: its side-on stride (measure_stride facing east, 1.71 px a frame)
 # at about 12 frames a second (Claude's choice, as the 2x2's).
@@ -735,6 +733,60 @@ def unit_art(unit: str, cfg: dict) -> dict:
                 straight=straight, apex=float(cfg.get("apex", 0.0)), air_fps=float(cfg.get("air_fps", 0.0)))
 
 
+def colour_keys(rgb: np.ndarray, region: np.ndarray) -> np.ndarray:
+    """A number for each pixel's region and colour, to look it up by."""
+    c = rgb.astype(np.uint32)
+    return region.astype(np.uint32) << 24 | c[:, 0] << 16 | c[:, 1] << 8 | c[:, 2]
+
+
+def own_colours(pictures: list, band: np.ndarray) -> tuple[list, tuple[np.ndarray, np.ndarray]]:
+    """A creature's colours, from its pictures and their regions: a list of (part, rgb, shade,
+    weight), in the order of its atlas indices from OWN_FIRST; and every colour it's drawn in,
+    sorted (colour_keys), with the index each takes.
+
+    A part drawn in no more colours than OWN allows keeps them all; one in more is cut to that
+    many. A pixel of the team band takes the shade nearest it in the blue the bands are drawn
+    in, as the buildings' do, and a lit one its light's level."""
+    import sheets
+    found = [np.unique(colour_keys(f[m], reg[m]), return_counts=True)
+             for f, reg in pictures if (m := opaque(f)).any()]
+    keys, at = np.unique(np.concatenate([k for k, _ in found]), return_inverse=True)
+    counts = np.bincount(at.ravel(), np.concatenate([n for _, n in found]))
+    region = keys >> 24
+    rgb = np.stack([keys >> 16 & 255, keys >> 8 & 255, keys & 255], axis=1).astype(np.int32)
+    lum = np.array([0.299, 0.587, 0.114])
+
+    def nearest(cols: np.ndarray, to: np.ndarray) -> np.ndarray:
+        return ((cols[:, None] - to[None]) ** 2).sum(-1).argmin(1)
+
+    index = np.zeros(len(keys), np.uint8)
+    index[region == 1] = FIRST_INDEX + nearest(rgb[region == 1], band)
+    lit = region >= sheets.GLOW_FIRST
+    index[lit] = GLOW_AT + region[lit] - sheets.GLOW_FIRST
+    colours = []
+    for r, (part, most) in OWN.items():
+        mine = np.flatnonzero(region == r)
+        if not len(mine):
+            continue
+        cols, n = rgb[mine], counts[mine]
+        if len(mine) > most:
+            # By the square root of its pixels, so a small eye isn't lost to a big shell.
+            sample = np.repeat(cols, np.ceil(np.sqrt(n)).astype(int), axis=0).astype(np.uint8)
+            q = Image.fromarray(sample.reshape(-1, 1, 3), "RGB").quantize(
+                colors=most, method=Image.Quantize.MEDIANCUT, kmeans=1)
+            cut_to = np.unique(np.array(q.getpalette()[:3 * most], np.int32).reshape(-1, 3), axis=0)
+            cols = cut_to[np.unique(nearest(cols, cut_to))]
+        cols = cols[np.argsort(cols @ lum, kind="stable")]
+        to = nearest(rgb[mine], cols)
+        mean = max(float(n @ (rgb[mine] @ lum)) / n.sum(), 1e-6)
+        index[mine] = OWN_FIRST + len(colours) + to
+        used = np.bincount(to, n, len(cols))
+        colours += [(part, "%02x%02x%02x" % tuple(c), float(c @ lum) / mean, float(w) ** 0.5)
+                    for c, w in zip(cols, used)]
+    assert OWN_FIRST + len(colours) <= 256
+    return colours, (keys, index)
+
+
 def main() -> None:
     import sheets
     # (unit, facing, anim, index, rgba, anchor x, anchor y, extra) per frame; an effect's
@@ -798,169 +850,54 @@ def main() -> None:
                 streams[unit] = art["stream_frames"]
         arcs[unit] = (art.get("apex", 0.0), art.get("air_fps", 0.0))
 
-    # One palette for every sprite, 160 colours from the sampled opaque pixels: each colour region's
-    # ramp (REGION_N), the first side's, then the same again for the second side, which a player's
-    # colours shade (the client's colors::shade, from each entry's luminance against its region's
-    # mean); and the rest for everything else, kept as drawn.
-    n_col = 256 - FIRST_INDEX
     region_of = {id(f): marked[id(f)] if id(f) in marked else team_mask(f).astype(np.uint8)
                  for (_, _, _, _, f, _, _, _) in frames + masked_effects}
-    # Only reserve light entries for an atlas that uses them. No skin set owns these shades.
     highest = max(int(mask.max()) for mask in region_of.values())
     if highest >= len(sheets.REGIONS):
         raise ValueError(f"unknown mask index {highest}")
-    glow_n = len(sheets.GLOW["blue"]) if highest >= sheets.GLOW_FIRST else 0
-    n_side = sum(n for _, n in REGION_N.values()) + glow_n
-    n_main = n_col - SIDES * n_side
-    if n_main < 1:
-        raise ValueError("sprite colour regions leave no palette entries for unmarked pixels")
 
-    def median_cut(px: np.ndarray, n: int) -> np.ndarray:
-        sample = Image.fromarray(px.reshape(-1, 1, 3).astype(np.uint8), "RGB")
-        # Refine the cut around actual pixels. Nearby dark entries otherwise crowd out midtones.
-        q = sample.quantize(colors=n, method=Image.Quantize.MEDIANCUT, kmeans=1)
-        used = len(q.getcolors(n) or [])
-        p = np.array(q.getpalette()[: 3 * n], dtype=np.int32).reshape(-1, 3)[: max(used, 1)]
-        return np.concatenate([p, np.repeat(p[-1:], n - len(p), 0)]) if len(p) < n else p
+    # The creatures' colours. Two that turn into each other in a clip share theirs, so the
+    # clip's ends match both.
+    palette_of = {unit: unit for unit in UNITS}
+    for unit in UNITS:
+        if unit in sheets.FORMS and (ground := sheets.FORMS[unit][0]):
+            if clip := sheets.manifest(ground).get("transform"):
+                palette_of[clip["into"]] = palette_of[unit]
+    band = team_ramp(TEAM_SHADES, TEAM_BLUE)
+    palettes, tables = {}, {}
+    for name in dict.fromkeys(palette_of.values()):
+        pictures = [(f, region_of[id(f)]) for unit, _, _, _, f, _, _, _ in frames + masked_effects
+                    if palette_of[unit] == name]
+        palettes[name], tables[name] = own_colours(pictures, band)
 
-    def skin_set(unit: str) -> str:
-        """The test units share the beetles' entries."""
-        return sheets.SET_OF.get(unit, "beetles")
-
-    # A set can supply weighted swatches instead of sampling every animation. For example,
-    # more frames of an alien fading to team colour must not reweight the shared palette.
-    def weighted_rgb(weights: dict[str, int]) -> np.ndarray:
-        rgb = np.array([list(bytes.fromhex(c)) for c in weights], dtype=np.uint8)
-        return np.repeat(rgb, list(weights.values()), axis=0)
-
-    swatches = {}
-    for name in SHARES:
-        path = sheets.ART / name / "palette.toml"
-        if path.exists():
-            colours = tomllib.loads(path.read_text(encoding="utf-8"))
-            swatches[name] = {}
-            for r, part in [(0, "fixed"), (2, "main"), (3, "second")]:
-                swatches[name][r] = weighted_rgb(colours[part])
-
-    samples = [(skin_set(u), f) for u, _, _, _, f, _, _, _ in frames if skin_set(u) not in swatches]
-
-    # Preserve the original outcrop's contribution without needing the placeholder artwork.
-    terrain = sheets.ART / "terrain"
-    weights = tomllib.loads((terrain / "palette.toml").read_text(encoding="utf-8"))
-    patch_samples = {0: weighted_rgb(weights["fixed"]), 1: weighted_rgb(weights["team"])}
-
-    def pixels(r: int, skins: str | None = None) -> np.ndarray:
-        """A region's sample pixels, across all sets or within one skin set."""
-        parts = [f[opaque(f) & (region_of[id(f)] == r)][:, :3] for name, f in samples
-                 if skins is None or name == skins]
-        parts.extend(s[r] for name, s in swatches.items() if r in s and (skins is None or name == skins))
-        if r in patch_samples and skins in (None, "beetles"):
-            parts.append(patch_samples[r])
-        return np.concatenate(parts or [np.zeros((0, 3), np.uint8)])
-
-    lum = np.array([0.299, 0.587, 0.114])
-    # The permanent colours include millions of outline and tyre pixels but only brief sparks,
-    # flames and sirens. Sample each RGB in proportion to the square root of its frequency.
-    fixed = pixels(0).astype(np.uint32)
-    rgb, counts = np.unique((fixed[:, 0] << 16) | (fixed[:, 1] << 8) | fixed[:, 2], return_counts=True)
-    colours = np.stack((rgb >> 16, rgb >> 8, rgb), axis=1).astype(np.uint8)
-    main = median_cut(np.repeat(colours, np.ceil(np.sqrt(counts)).astype(int), axis=0), n_main)
-    del fixed
-    # Each region's ramp: each skin set's share, cut from its own pixels, each entry's luminance against the set's
-    # mean there (as sheets.py recolour shades it); then all of them dark to light by that. The game shades a colour
-    # toward white above the mean by how far each entry is toward the region's lightest (colors::shade): each set's
-    # own lightest, so a set's entries above its mean are stretched to the region's.
-    ramps, first, shades, owners = {}, {}, {}, {}
-    team_map = {}
-    at = FIRST_INDEX + n_main
-    for r, (_, n) in REGION_N.items():
-        parts, ts, who = [], [], []
-        cuts = {k: share[r] for k, share in SHARES.items() if r in share}
-        for k, count in cuts.items():
-            own = pixels(r, k)
-            p = median_cut(own, count) if len(own) else np.zeros((count, 3), np.int32)
-            t = (p @ lum) / max(float((own @ lum).mean()), 1e-6) if len(own) else np.ones(count)
-            parts.append(p)
-            ts.append(t)
-            who += [k] * count
-        top = max(float(tk.max()) for tk in ts)
-        for tk in ts:
-            if tk.max() > 1:
-                tk[tk > 1] = 1 + (tk[tk > 1] - 1) * (top - 1) / (tk.max() - 1)
-        if r == 1:
-            # Match each set's original team pixels to its own shades first. In a match
-            # the hue is chosen by the player, so only the brightness needs a slot.
-            ramps[r] = team_ramp(TEAM_SHADES, (40, 80, 220))
-            for k, p, tk in zip(cuts, parts, ts, strict=True):
-                team_map[k] = p, np.abs(tk[:, None] - TEAM_SHADES).argmin(axis=1)
-            for k in SHARES.keys() - cuts.keys():
-                team_map[k] = ramps[r], np.arange(n)
-            first[r], shades[r] = at, TEAM_SHADES
-            at += n
-            continue
-        t = np.concatenate(ts)
-        order = np.argsort(t, kind="stable")
-        ramps[r], first[r], shades[r] = np.concatenate(parts)[order], at, t[order]
-        owners[r] = np.array(who)[order]
-        at += n
-    side0 = np.concatenate([ramps[r] for r in REGION_N])
-    # The second side as the demo first showed it: the team band in red, the rest as drawn.
-    side1 = np.concatenate([team_ramp(shades[r], RED) if r == 1 else ramps[r] for r in REGION_N])
-    glow_first = at
-    # Keep explicit light levels out of both median cut and the ordinary team shading.
-    if glow_n:
-        side0 = np.concatenate([side0, sheets.GLOW["blue"]])
-        side1 = np.concatenate([side1, sheets.GLOW["red"]])
-    pal = np.concatenate([main, side0, side1])
-
-    def nearest(cols: np.ndarray, p: np.ndarray, first: int) -> np.ndarray:
-        uniq, inv = np.unique(cols, axis=0, return_inverse=True)
-        d = ((uniq[:, None, :] - p[None, :, :]) ** 2).sum(-1)
-        return (first + d.argmin(1))[inv.ravel()].astype(np.uint8)
-
-    def to_index(f: np.ndarray, skins: str) -> np.ndarray:
-        """A frame's atlas indices: a region's pixels in its skin set's entries, the rest in the kept colours."""
+    def to_index(f: np.ndarray, name: str) -> np.ndarray:
+        """A frame's atlas indices, by its creature's colours."""
+        keys, index = tables[name]
         m, reg = opaque(f), region_of[id(f)]
         out = np.zeros(m.shape, np.uint8)
-        rest = m & (reg == 0)
-        out[rest] = nearest(f[rest][:, :3].astype(np.int32), main, FIRST_INDEX)
-        for r in REGION_N:
-            t = m & (reg == r)
-            if not t.any():
-                continue
-            if r == 1:
-                team, levels = team_map[skins]
-                out[t] = first[r] + levels[nearest(f[t][:, :3].astype(np.int32), team, 0)]
-            else:
-                mine = np.nonzero(owners[r] == skins)[0]
-                k = nearest(f[t][:, :3].astype(np.int32), ramps[r][mine], 0)
-                out[t] = (first[r] + mine[k]).astype(np.uint8)
-        if glow_n:
-            lit = m & (reg >= sheets.GLOW_FIRST)
-            out[lit] = glow_first + (reg[lit] - sheets.GLOW_FIRST)
+        out[m] = index[np.searchsorted(keys, colour_keys(f[m], reg[m]))]
         return out
 
     # Three mineable stages and the exposed rock, each anchored to the bottom of its tile.
     # The two HUD matter colours (palette.rs) stay cyan regardless of either player's colours.
-    # Other pixels reuse the kept and as-drawn skin entries, outside team and glow bands.
-    patch = np.asarray(Image.open(terrain / "matter.png").convert("RGBA"))
+    # The rest are colours of the terrain's own, as a creature's are.
+    patch = np.asarray(Image.open(sheets.ART / "terrain" / "matter.png").convert("RGBA"))
     assert patch.shape == (32, 128, 4)
-    choices = np.concatenate([np.arange(FIRST_INDEX, first[1]), np.arange(first[2], first[3] + len(ramps[3]))])
-    matter = [(90, 200, 230), (40, 120, 150)]
-    colours = np.vstack([pal[choices - FIRST_INDEX], matter])
-    indices = np.append(choices, [24, 25]).astype(np.uint8)
-
-    def prop_indices(f: np.ndarray) -> np.ndarray:
-        out = np.zeros(f.shape[:2], np.uint8)
-        m = opaque(f)
-        out[m] = indices[nearest(f[m][:, :3].astype(np.int32), colours, 0)]
-        return out
+    matter, matter_at = np.array([(90, 200, 230), (40, 120, 150)]), np.array([24, 25], np.uint8)
+    crystal = (patch[:, :, None, :3] == matter).all(-1).any(-1)
+    rock = np.where(crystal[:, :, None], 0, patch).astype(np.uint8)
+    palettes["terrain"], (keys, index) = own_colours([(rock, np.zeros(rock.shape[:2], np.uint8))], band)
+    keys = np.concatenate([keys, colour_keys(matter, np.zeros(2, np.uint8))])
+    index, order = np.concatenate([index, matter_at]), np.argsort(keys)
+    tables["terrain"] = keys[order], index[order]
+    region_of[id(patch)] = np.zeros(patch.shape[:2], np.uint8)
 
     for i, name in enumerate(("patch", "patch_two", "patch_one", "patch_dry")):
         f = patch[:, i * 32:(i + 1) * 32]
+        region_of[id(f)] = np.zeros(f.shape[:2], np.uint8)
         frames.append((name, None, "prop", 0, f, 16, 32, ""))
 
-    # Masked projectiles use the existing palette. Append them last to preserve earlier atlas coordinates.
+    # Masked projectiles go last, to preserve earlier atlas coordinates.
     frames.extend(masked_effects)
 
     # Crop each frame to its pixels and pack the atlas in shelves.
@@ -972,7 +909,7 @@ def main() -> None:
         y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
         if anim == "icon":  # whole
             y0, x0, y1, x1 = 0, 0, f.shape[0], f.shape[1]
-        indexed = prop_indices(f) if anim == "prop" else to_index(f, skin_set(unit))
+        indexed = to_index(f, "terrain" if anim == "prop" else palette_of[unit])
         crops.append((unit, facing, anim, i, indexed[y0:y1, x0:x1], ax - x0, ay - y0, extra))
     # Append projected heights as raw bytes, outside the palette fit and the drawable rectangles.
     # An explicitly empty cast still needs a cell to distinguish it from automatic estimation.
@@ -1004,8 +941,9 @@ def main() -> None:
 
     OUT.mkdir(parents=True, exist_ok=True)
     img = Image.fromarray(atlas, "P")
-    full = [0] * (3 * FIRST_INDEX) + [int(v) for v in pal.ravel()]
-    img.putpalette(full + [0] * (768 - len(full)))
+    grey = np.linspace(40, 250, 256 - OWN_FIRST).round()
+    shown = np.concatenate([np.zeros((FIRST_INDEX, 3)), band, sheets.GLOW["blue"], np.repeat(grey[:, None], 3, 1)])
+    img.putpalette([int(v) for v in shown.ravel()])
     img.save(OUT / "atlas.png", optimize=True)
 
     lines = [
@@ -1045,35 +983,31 @@ def main() -> None:
         "#   (it flies too, this fast: its fly, land, air_attack, air_melee, air_special, air_work (if it",
         "#    works in the air) and air_death frames, held by the ground point under it; its take-off is",
         "#    its landing played backwards)",
-        "# skin_weight INDEX COUNT (sample count from a set with a reference palette)",
-        "# region KIND FIRST N TWIN SHADE_1 .. SHADE_N",
-        "#   (a colour region's palette entries, dark to light: KIND team (the team band), main (main",
-        "#    colour 1) or second (main colour 2); FIRST on are the first side's, TWIN on the second",
-        "#    side's; each entry's luminance against its skin set's mean in the region, which shades a",
-        "#    chosen colour. Team shades are shared. The two skin colours are separate for each set.)",
+        "# team FIRST SHADE_1 .. SHADE_N",
+        "#   (the team band's atlas indices, dark to light, each shade its brightness against the",
+        "#    team colour's; the same for every creature)",
+        "# glow FIRST (six levels of the team's light, the same for every creature)",
+        "# palette NAME (the colours of the creatures that wear it, whose lines follow)",
+        "# colour PART RRGGBB SHADE WEIGHT",
+        "#   (the palette's next index, from the first after the glow: PART fixed (kept as drawn),",
+        "#    main (main colour 1) or second (main colour 2); SHADE its brightness against the",
+        "#    part's mean, which shades a chosen colour; WEIGHT the square root of its pixels)",
+        "# wears UNIT PALETTE",
         "# icon NAME FORM X Y W H",
         "#   (its ground or air form's icon, a square cut from its first standing or flying picture",
         "#    facing south)",
         "# prop NAME X Y W H ANCHOR_X ANCHOR_Y",
         "#   (a thing on the map: the matter patch, anchored at its tile's bottom edge)",
     ]
-    for r, (kind, n) in REGION_N.items():
-        lines.append(f"region {kind} {first[r]} {n} {first[r] + n_side} " + " ".join(f"{t:.3f}" for t in shades[r]))
-    if glow_n:
-        lines.append("# glow FIRST TWIN (six light levels per side, shared by all skin sets)")
-        lines.append(f"glow {glow_first} {glow_first + n_side}")
+    lines.append(f"team {FIRST_INDEX} " + " ".join(f"{t:.3f}" for t in TEAM_SHADES))
+    lines.append(f"glow {GLOW_AT}")
+    for name, colours in palettes.items():
+        lines.append(f"palette {name}")
+        lines += [f"colour {part} {rgb} {shade:.3f} {weight:.1f}" for part, rgb, shade, weight in colours]
     short = dict(zip(FACINGS, ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]))
-    # Match colours are fitted from indexed pixels. Give them the same swatch weights.
-    for name, swatch in swatches.items():
-        for r in (2, 3):
-            mine = np.flatnonzero(owners[r] == name)
-            indices = nearest(swatch[r].astype(np.int32), ramps[r][mine], 0)
-            for i, weight in zip(mine, np.bincount(indices, minlength=len(mine)), strict=True):
-                lines.append(f"skin_weight {first[r] + i} {weight}")
     for unit, cfg in UNITS.items():
         lines.append(f"unit {unit} {cfg['speed']} {cfg['size']}")
-        if skin_set(unit) in swatches:
-            lines.append(f"reuse_palette {unit}")
+        lines.append(f"wears {unit} {palette_of[unit]}")
         for facing, (edge, points) in contacts[unit].items():
             profile = " ".join(str(value) for point in points for value in point)
             lines.append(f"contact {unit} {short[facing]} {edge} {profile}")
@@ -1130,7 +1064,8 @@ def main() -> None:
                 extra += f" cast {cx} {cy} {field.shape[1]} {field.shape[0]} {px} {py}"
             lines.append(f"frame {unit} {short[facing]} {anim} {i} {x} {y} {w} {h} {ax:.1f} {ay:.1f} {extra}".rstrip())
     (OUT / "sprites.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"{len(frames)} frames, {len(casts)} casts, atlas {W}x{H}, {len(pal)} colours -> {OUT}")
+    print(f"{len(frames)} frames, {len(casts)} casts, atlas {W}x{H}, {len(palettes)} palettes -> {OUT}")
+    print("colours:", {name: len(colours) for name, colours in palettes.items()})
     for unit in UNITS:
         print(unit, {short[f]: round(strides[(unit, f)], 2) for f in FACINGS if (unit, f) in strides})
 

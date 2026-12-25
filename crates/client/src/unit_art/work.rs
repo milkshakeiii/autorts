@@ -1,7 +1,7 @@
 //! Work tools have a contact point on the job, separate from the worker's feet.
 //! They are light projections, so only the worker enters the shadow pass.
 use super::*;
-use crate::sprites::WorkTool;
+use crate::sprites::{TEAM_FIRST, WorkTool};
 
 type Point = (i32, i32);
 
@@ -79,12 +79,7 @@ impl MatchArt {
             return;
         };
         let (tx, ty) = (tx - cam.x, ty - cam.y);
-        let (start, shades) = &colours().team;
-        if shades.len() >= 3 {
-            let first = *start + shades.len() - 3;
-            let lights = std::array::from_fn(|i| self.tables[table][first + i]);
-            tool.draw_link(fb, (worker.0 - cam.x, worker.1 - cam.y), (tx, ty), lights);
-        }
+        tool.draw_link(fb, (worker.0 - cam.x, worker.1 - cam.y), (tx, ty), &self.tables[table]);
         self.blit(
             fb,
             &tool.frame,
@@ -97,7 +92,9 @@ impl MatchArt {
 
 impl WorkTool {
     /// Draw only the short link between the two sprites, in the worker's team colours.
-    pub(crate) fn draw_link(&self, fb: &mut Framebuffer, worker: Point, target: Point, lights: [Index; 3]) {
+    pub(crate) fn draw_link(&self, fb: &mut Framebuffer, worker: Point, target: Point, table: &Table) {
+        // The band's three lightest shades.
+        let lights: [Index; 3] = std::array::from_fn(|i| table[TEAM_FIRST + colors::TEAM_SHADES.len() - 3 + i]);
         let (ax, ay) = (worker.0 + self.source.0, worker.1 + self.source.1);
         let dx = target.0 + self.grip.0 - ax;
         let dy = target.1 + self.grip.1 - ay;

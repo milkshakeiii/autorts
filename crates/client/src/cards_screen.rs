@@ -7,6 +7,8 @@
 //! palette on a few creatures, for `--cards` to show. The draft comes once the cards look
 //! right.
 
+use std::sync::Arc;
+
 use autorts_sim::cards::{self, Card, Deck, Pick, Rarity, Study};
 
 use crate::card::{self, CARD_H, CARD_W, Held};
@@ -14,7 +16,7 @@ use crate::colors;
 use crate::font::{text_scaled, text_width};
 use crate::palette::{self, Palette};
 use crate::present::{FB_H, FB_W, Framebuffer};
-use crate::unit_art;
+use crate::unit_art::{Colours, Shown, skins_of};
 
 const W: i32 = FB_W as i32;
 const H: i32 = FB_H as i32;
@@ -31,6 +33,24 @@ pub struct CardTable {
     pub sheet: Sheet,
     /// The team colour, by its place in `colors::TEAM`.
     pub team: usize,
+}
+
+/// A creature on the sheet of palettes: its sprite, whether it's flying, and its scale.
+type Model = (&'static str, bool, i32);
+
+/// The sheet of palettes: those named or all, the creatures shown in each, and how many rows
+/// they take.
+fn laid_out(ids: Option<&[String]>) -> (Vec<&'static cards::Palette>, &'static [Model], usize) {
+    let all = cards::cards();
+    let shown: Vec<&cards::Palette> = match ids {
+        Some(ids) => ids.iter().filter_map(|id| all.palette(id)).collect(),
+        None => all.palettes.iter().collect(),
+    };
+    // A small, a middling, a flying and a big creature; two of them where the palettes take
+    // two rows, eight a row.
+    const MODELS: [Model; 4] = [("toad", false, 2), ("raptor", false, 2), ("treefrog_air", true, 2), ("beetle2", false, 1)];
+    let rows = if shown.len() > 10 { shown.len().div_ceil(8) } else { 1 };
+    (shown, &MODELS[if rows > 1 { 1..3 } else { 0..4 }], rows)
 }
 
 impl CardTable {
@@ -66,11 +86,33 @@ impl CardTable {
     }
 
     pub fn palette(&self) -> Palette {
-        card::palette(self.team)
+        card::palette(self.team, &self.colours())
+    }
+
+    /// The colours for the creatures the sheet shows.
+    fn colours(&self) -> Arc<Colours> {
+        let mut shown = Shown::default();
+        match &self.sheet {
+            Sheet::Cards(list) => {
+                for f in list.iter().filter_map(|c| c.face(&Deck::default())) {
+                    f.show(&mut shown);
+                }
+            }
+            Sheet::Palettes(ids) => {
+                let (palettes, creatures, _) = laid_out(ids.as_deref());
+                for p in palettes {
+                    for (sprite, ..) in creatures {
+                        shown.form(sprite, skins_of(p.skin.as_deref(), p.skin2.as_deref()));
+                    }
+                }
+            }
+        }
+        Colours::of(&shown)
     }
 
     pub fn draw(&self, fb: &mut Framebuffer) {
         fb.fill_rect(0, 0, W, H, palette::ED_CANVAS);
+        let colours = self.colours();
         match &self.sheet {
             Sheet::Cards(list) => {
                 let n = list.len().max(1) as i32;
@@ -81,26 +123,17 @@ impl CardTable {
                 let deck = Deck { cards: shown, ..Deck::default() };
                 for (k, c) in list.iter().enumerate() {
                     if let Some(f) = c.face(&deck) {
-                        card::draw_face(fb, left + k as i32 * (CARD_W + gap), (H - CARD_H) / 2, &f);
+                        card::draw_face(fb, &colours, left + k as i32 * (CARD_W + gap), (H - CARD_H) / 2, &f);
                     }
                 }
             }
-            Sheet::Palettes(ids) => self.draw_palettes(fb, ids.as_deref()),
+            Sheet::Palettes(ids) => self.draw_palettes(fb, &colours, ids.as_deref()),
         }
     }
 
-    fn draw_palettes(&self, fb: &mut Framebuffer, ids: Option<&[String]>) {
-        let all = cards::cards();
-        let shown: Vec<&cards::Palette> = match ids {
-            Some(ids) => ids.iter().filter_map(|id| all.palette(id)).collect(),
-            None => all.palettes.iter().collect(),
-        };
-        // A small, a middling, a flying and a big creature; two of them where the palettes take
-        // two rows, eight a row.
-        const SHOWN: [(&str, bool, i32); 4] = [("toad", false, 2), ("raptor", false, 2), ("treefrog_air", true, 2), ("beetle2", false, 1)];
-        let rows = if shown.len() > 10 { shown.len().div_ceil(8) } else { 1 };
+    fn draw_palettes(&self, fb: &mut Framebuffer, colours: &Colours, ids: Option<&[String]>) {
+        let (shown, creatures, rows) = laid_out(ids);
         let (n, high) = (shown.len().div_ceil(rows).max(1), H / rows as i32);
-        let creatures = &SHOWN[if rows > 1 { 1..3 } else { 0..4 }];
         let col = W / n as i32;
         for (k, p) in shown.into_iter().enumerate() {
             let (x, top) = ((k % n) as i32 * col, (k / n) as i32 * high);
@@ -121,11 +154,11 @@ impl CardTable {
                 card::symbol(fb, mid - w / 2, top + 62, card::trait_symbol(&p.gives), [card::over_colour(p, (main, shade)), shade, palette::WHITE]);
                 card::marked_text(Some(fb), mid - w / 2 + 15, top + 64, &line, palette::WHITE, [palette::TEXT_DIM, card::INK]);
             }
-            let table = unit_art::skin_table(colors::skin_rgb(p.skin.as_deref()), colors::skin_rgb(p.skin2.as_deref()));
+            let skins = skins_of(p.skin.as_deref(), p.skin2.as_deref());
             for (row, (sprite, flies, scale)) in creatures.iter().enumerate() {
                 if let Some(f) = card::portrait(sprite, *flies) {
                     let at = if rows > 1 { 122 + row as i32 * 92 } else { 140 + row as i32 * 110 };
-                    card::blit(fb, f, &table, (mid, top + at), *scale, (x, top + 80, x + col, top + high));
+                    card::blit(fb, f, &colours.form(sprite, skins), (mid, top + at), *scale, (x, top + 80, x + col, top + high));
                 }
             }
         }

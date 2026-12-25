@@ -22,8 +22,8 @@ use crate::describe;
 use crate::font::{text, text_scaled, text_width};
 use crate::palette::{self, Index, Palette};
 use crate::present::Framebuffer;
-use crate::sprites::{Frame, SpriteSet};
-use crate::unit_art;
+use crate::sprites::{Frame, SpriteSet, Table};
+use crate::unit_art::{Colours, Shown, Skins, skins_of};
 
 pub const CARD_W: i32 = 196;
 pub const CARD_H: i32 = 274;
@@ -43,11 +43,10 @@ const GOLD: Index = palette::BAR_BUILD;
 const BRONZE: Index = palette::ROCK;
 const BRONZE_SHADE: Index = palette::ROCK_LIP;
 
-/// The palette the cards are drawn in: the game's, the sprites' in every skin (the match's
-/// colours), and the cards' own.
-pub fn palette(team: usize) -> Palette {
-    let mut pal = Palette::debug();
-    unit_art::screen_palette(&mut pal, colors::TEAM[team.min(colors::TEAM.len() - 1)].1);
+/// The palette the cards are drawn in: the game's, the creatures' (`Face::show`), and the
+/// cards' own.
+pub fn palette(team: usize, creatures: &Colours) -> Palette {
+    let mut pal = creatures.screen(team);
     pal.set(PARCHMENT, [226, 214, 186]);
     pal.set(PARCHMENT_SHADE, [186, 170, 138]);
     pal.set(INK, INK_RGB);
@@ -235,7 +234,7 @@ pub(crate) fn rarity_colours(r: Rarity) -> (Index, Index) {
 
 /// A frame of a sprite through a colouring, its middle at a point, `scale` times its size,
 /// kept inside a rectangle.
-pub(crate) fn blit(fb: &mut Framebuffer, f: &Frame, table: &[Index; 256], (cx, cy): (i32, i32), scale: i32, (x0, y0, x1, y1): (i32, i32, i32, i32)) {
+pub(crate) fn blit(fb: &mut Framebuffer, f: &Frame, table: &Table, (cx, cy): (i32, i32), scale: i32, (x0, y0, x1, y1): (i32, i32, i32, i32)) {
     let set = SpriteSet::shared();
     let (left, top) = (cx - f.w as i32 * scale / 2, cy - f.h as i32 * scale / 2);
     for r in 0..f.h {
@@ -383,10 +382,10 @@ pub struct Face<'a> {
 pub enum Shows<'a> {
     Unit {
         unit: &'a Unit,
-        /// The picture: a sprite, whether it's its flying form, and its colouring.
+        /// The picture: a sprite, whether it's its flying form, and its skins.
         sprite: &'a str,
         flies: bool,
-        table: [Index; 256],
+        skins: Skins,
         /// Whether it climbs cliffs.
         climbs: bool,
         /// A pip for each tile of it.
@@ -531,7 +530,7 @@ pub fn face<'a>(card: &Card, unit: &'a Unit) -> Option<Face<'a>> {
             sprite: &c.sprite,
             flies: c.flies,
             climbs: unit.movement.contains(&autorts_sim::data::Movement::Climb),
-            table: unit_art::skin_table(colors::skin_rgb(p.skin.as_deref()), colors::skin_rgb(p.skin2.as_deref())),
+            skins: skins_of(p.skin.as_deref(), p.skin2.as_deref()),
             size: c.size,
         },
     })
@@ -576,16 +575,18 @@ pub fn worker_face(unit: &Unit) -> Face<'_> {
             sprite: &unit.sprite,
             flies,
             climbs: unit.movement.contains(&autorts_sim::data::Movement::Climb),
-            table: unit_art::skin_table(None, None),
+            skins: [None; 2],
             size: 1,
         },
     }
 }
 
-/// Draws a card with its top-left corner at a point.
-pub fn draw(fb: &mut Framebuffer, x: i32, y: i32, card: &Card, unit: &Unit) {
-    if let Some(f) = face(card, unit) {
-        draw_face(fb, x, y, &f);
+impl Face<'_> {
+    /// Adds its creature to what a screen shows, for its colours to be fitted to.
+    pub fn show(&self, shown: &mut Shown) {
+        if let Shows::Unit { sprite, skins, .. } = &self.shows {
+            shown.form(sprite, *skins);
+        }
     }
 }
 
@@ -643,8 +644,8 @@ pub(crate) fn big_symbols(fb: &mut Framebuffer, arts: &[Art], (cx, cy): (i32, i3
     }
 }
 
-/// Draws a face with its top-left corner at a point.
-pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
+/// Draws a face with its top-left corner at a point, in the screen's colours.
+pub fn draw_face(fb: &mut Framebuffer, creatures: &Colours, x: i32, y: i32, f: &Face) {
     let (main, shade) = f.frame;
     let (gem, gem_shade) = f.metal;
     let (w, h) = (CARD_W, CARD_H);
@@ -681,7 +682,7 @@ pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
     let (mx, my) = (ax + aw / 2, ay + ah / 2);
     glow(fb, (mx, my), (80, 46), shade);
     match &f.shows {
-        Shows::Unit { sprite, flies, table, .. } => {
+        Shows::Unit { sprite, flies, skins, .. } => {
             if let Some(pic) = portrait(sprite, *flies) {
                 let (fw, fh) = (pic.w as i32, pic.h as i32);
                 let (scale, cy) = match picture_scale(fw, fh) {
@@ -689,7 +690,7 @@ pub fn draw_face(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
                     // Too big even at its own size (no creature yet): from the top down, as much as fits.
                     None => (1, ay + 1 + fh / 2),
                 };
-                blit(fb, pic, table, (mx, cy), scale, (ax + 1, ay + 1, ax + aw - 1, ay + ah - 1));
+                blit(fb, pic, &creatures.form(sprite, *skins), (mx, cy), scale, (ax + 1, ay + 1, ax + aw - 1, ay + ah - 1));
             }
         }
         Shows::Research { raises, .. } => {
@@ -804,7 +805,7 @@ pub const MINI_W: i32 = 68;
 pub const MINI_H: i32 = 100;
 
 /// A face small: its frame, its picture, its gems and its price.
-pub fn draw_mini(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
+pub fn draw_mini(fb: &mut Framebuffer, creatures: &Colours, x: i32, y: i32, f: &Face) {
     let (main, shade) = f.frame;
     let (w, h) = (MINI_W, MINI_H);
     slab(fb, x, y, w, h, 3, palette::BLACK);
@@ -815,11 +816,11 @@ pub fn draw_mini(fb: &mut Framebuffer, x: i32, y: i32, f: &Face) {
     fb.fill_rect(ax, ay, aw, ah, INK);
     let (mx, my) = (ax + aw / 2, ay + ah / 2);
     match &f.shows {
-        Shows::Unit { sprite, flies, table, .. } => {
+        Shows::Unit { sprite, flies, skins, .. } => {
             if let Some(pic) = portrait(sprite, *flies) {
                 // (One taller than the window, from its top down.)
                 let cy = if pic.h as i32 > ah - 2 { ay + 1 + pic.h as i32 / 2 } else { my };
-                blit(fb, pic, table, (mx, cy), 1, (ax, ay, ax + aw, ay + ah));
+                blit(fb, pic, &creatures.form(sprite, *skins), (mx, cy), 1, (ax, ay, ax + aw, ay + ah));
             }
         }
         Shows::Research { raises, .. } => {

@@ -750,8 +750,6 @@ mod tests {
         assert_eq!(profile.setback(frame, 3), 1.0);
         assert_eq!(profile.setback(frame, 6), 2.0);
         assert_eq!(set.casts.len(), 1);
-        let counts = set.counts();
-        assert_eq!((counts[160], counts[255]), (16, 0));
         let shadows = Shadows::default();
         let map = Map::parse("...\n...\n...").unwrap();
         let pose = Pose {

@@ -4,17 +4,30 @@
 //! among them), amphibians and robots. It is exported by
 //! `art-tests/nano-banana-sprites/export_demo.py` into `assets/test-sprites`. See
 //! `design/sprite-sheets.md` for what the anchors and strides are and how they were
-//! measured, and `design/sprite-format.md` for the colour regions a player colours
-//! (`Region`, `Paint`) and the icons.
+//! measured, and `design/sprite-format.md` for the colour regions a player colours (`Part`)
+//! and the icons.
+//!
+//! An atlas index is a colour of the creature it's drawn on (`SpritePalette`), so a frame is
+//! always drawn through a table from its creature's indices to the screen's
+//! (`unit_art::Colours::table`).
 
 use autorts_sim::world::TICKS_PER_SECOND;
 
-use crate::colors;
-use crate::palette::{Index, Palette};
+use crate::colors::{self, Rgb};
+use crate::palette::Index;
 use crate::present::{FB_W, Framebuffer};
 
 /// Palette entries from here up are the sprites' colors; below are the game's own.
 pub const FIRST_INDEX: usize = 96;
+
+/// The atlas's indices for every creature's team band, dark to light (`colors::TEAM_SHADES`),
+/// and for its team's light (`colors::team_glow`); and where the creature's own colours start.
+pub const TEAM_FIRST: usize = FIRST_INDEX;
+pub const GLOW_FIRST: usize = TEAM_FIRST + colors::TEAM_SHADES.len();
+pub const OWN_FIRST: usize = GLOW_FIRST + colors::GLOW_LEN;
+
+/// What each atlas index is drawn with on the screen.
+pub type Table = [Index; 256];
 
 /// Facings, in the order a unit's frames are kept: clockwise from south.
 pub const FACINGS: [&str; 8] = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"];
@@ -98,8 +111,9 @@ impl Default for GroundFps {
 #[derive(Debug, Default)]
 pub struct UnitSprites {
     pub name: String,
-    /// Uses an existing palette without changing the weights of its colours.
-    reuse_palette: bool,
+    /// Its colours, by their place in `SpriteSet::palettes`: its own, or those of the
+    /// creature it turns into in a clip.
+    pub(crate) palette: usize,
     pub(crate) contacts: [Option<ContactLine>; 8],
     /// World pixels a second.
     pub speed: f32,
@@ -204,41 +218,38 @@ impl UnitSprites {
     }
 }
 
-/// The parts of a unit a player colors (design/sprite-format.md's mask regions): the team band,
-/// main color 1 (the beetles' shells) and main color 2 (their crystals and wings).
+/// What a creature's own colour is of (design/sprite-format.md's mask regions, besides the
+/// team band and its light): kept as drawn, main color 1 (the beetles' shells) or main color
+/// 2 (their crystals and wings).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
-    Team,
+    Fixed,
     Main,
     Second,
 }
 
-/// A part's palette entries, dark to light: the first side's from `first`, the second side's
-/// from `twin`; and each entry's shade, its luminance against the part's mean as drawn, which
-/// shades a chosen color (`colors::shade`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Region {
+/// One of a creature's own colours, as drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OwnColour {
     pub part: Part,
-    pub first: Index,
-    pub twin: Index,
-    pub shades: Vec<f32>,
+    pub rgb: Rgb,
+    /// Its brightness against its part's mean, which shades a chosen color (`colors::shade`).
+    pub shade: f32,
+    /// How much of the part it is: the square root of its pixels.
+    pub weight: f32,
 }
 
-/// The colors a side's units are drawn in: each part's chosen color, or None for as drawn.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Paint {
-    pub team: Option<[u8; 3]>,
-    pub main: Option<[u8; 3]>,
-    pub second: Option<[u8; 3]>,
+/// A creature's own colours: the atlas's indices from `OWN_FIRST`, in order.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpritePalette {
+    pub name: String,
+    pub colours: Vec<OwnColour>,
 }
 
-impl Paint {
-    pub fn color(&self, part: Part) -> Option<[u8; 3]> {
-        match part {
-            Part::Team => self.team,
-            Part::Main => self.main,
-            Part::Second => self.second,
-        }
+impl SpritePalette {
+    /// The shade of a part's lightest colour.
+    pub fn top(&self, part: Part) -> f32 {
+        self.colours.iter().filter(|c| c.part == part).map(|c| c.shade).fold(1.0, f32::max)
     }
 }
 
@@ -256,26 +267,21 @@ pub struct SpriteSet {
     pub units: Vec<UnitSprites>,
     /// Things on the map, by name: the matter patch.
     pub props: Vec<(String, Frame)>,
-    /// The parts a player colors.
-    pub regions: Vec<Region>,
-    /// Optional start of each side's six team light colors. Shared across skin sets.
-    pub(crate) glow: Option<[Index; 2]>,
+    /// The creatures' colours, and the matter patches' (`TERRAIN`).
+    pub(crate) palettes: Vec<SpritePalette>,
     /// Each unit form's icon, by unit name and whether it's the flying form: a square cut from
     /// its first standing (or flying) picture facing south.
     pub icons: Vec<(String, bool, Frame)>,
-    /// Each atlas index as the second side draws it: its twin, for a part's entry.
-    twin_of: Vec<Index>,
     atlas_w: usize,
     atlas: Vec<Index>,
     /// Optional height rasters keyed by the sprite's atlas rectangle.
     pub(crate) casts: std::collections::HashMap<(usize, usize), Frame>,
     /// Indexed by the worker frame, so animation timing and facing stay in sync.
     pub(crate) work_tools: std::collections::HashMap<(usize, usize), WorkTool>,
-    /// Skin sample counts for sets with fixed swatches instead of frame-derived weights.
-    skin_weights: [u32; 256],
-    /// The atlas's palette: 256 colors, of which entries from `FIRST_INDEX` are used.
-    colors: Vec<[u8; 3]>,
 }
+
+/// The matter patches' colours, among the creatures'.
+const TERRAIN: &str = "terrain";
 
 fn facing_index(s: &str) -> Result<usize, String> {
     FACINGS.iter().position(|&f| f == s).ok_or_else(|| format!("unknown facing {s}"))
@@ -302,11 +308,6 @@ impl SpriteSet {
         if info.color_type != png::ColorType::Indexed || info.bit_depth != png::BitDepth::Eight {
             return Err("the atlas must be an 8-bit indexed PNG".into());
         }
-        let plte = info.palette.as_ref().ok_or("the atlas has no palette")?;
-        let mut colors = vec![[0u8; 3]; 256];
-        for (i, c) in plte.chunks_exact(3).take(256).enumerate() {
-            colors[i] = [c[0], c[1], c[2]];
-        }
         let mut atlas = vec![0; reader.output_buffer_size()];
         let frame = reader.next_frame(&mut atlas).map_err(|e| e.to_string())?;
         let atlas_w = frame.width as usize;
@@ -315,12 +316,10 @@ impl SpriteSet {
 
         let mut units: Vec<UnitSprites> = Vec::new();
         let mut props = Vec::new();
-        let mut regions: Vec<Region> = Vec::new();
-        let mut glow = None;
+        let mut palettes: Vec<SpritePalette> = Vec::new();
         let mut icons = Vec::new();
         let mut casts = std::collections::HashMap::new();
         let mut work_tools = std::collections::HashMap::new();
-        let mut skin_weights = [0; 256];
         let find = |units: &mut Vec<UnitSprites>, name: &str| units.iter().position(|u| u.name == name).ok_or_else(|| format!("unit {name} isn't declared"));
         for (n, line) in text.lines().enumerate() {
             let line = line.trim();
@@ -332,37 +331,43 @@ impl SpriteSet {
             let num = |i: usize| -> Result<f32, String> { p.get(i).and_then(|s| s.parse().ok()).ok_or_else(|| bad("expected a number")) };
             match p[0] {
                 "unit" if p.len() == 4 => units.push(UnitSprites { name: p[1].into(), speed: num(2)?, size: num(3)? as u32, ..Default::default() }),
-                "skin_weight" if p.len() == 3 => {
-                    let index = p[1].parse::<Index>().map_err(|_| bad("invalid skin index"))?;
-                    skin_weights[index as usize] = p[2].parse().map_err(|_| bad("invalid skin weight"))?;
-                }
-                "reuse_palette" if p.len() == 2 => {
-                    let u = find(&mut units, p[1])?;
-                    units[u].reuse_palette = true;
-                }
-                "glow" if p.len() == 3 => {
-                    let index = |s: &str| s.parse::<Index>().map_err(|_| bad("invalid glow index"));
-                    let starts = [index(p[1])?, index(p[2])?];
-                    if glow.replace(starts).is_some() {
-                        return Err(bad("duplicate glow palette"));
+                // The indices every creature shares are the game's to say; the atlas must be
+                // packed by the same ones.
+                "team" => {
+                    let shades = (2..p.len()).map(num).collect::<Result<Vec<f32>, String>>()?;
+                    if num(1)? as usize != TEAM_FIRST || shades != colors::TEAM_SHADES {
+                        return Err(bad("the atlas is packed for other team shades"));
                     }
                 }
-                "region" if p.len() >= 5 => {
+                "glow" if p.len() == 2 => {
+                    if num(1)? as usize != GLOW_FIRST {
+                        return Err(bad("the atlas is packed for another team light"));
+                    }
+                }
+                "palette" if p.len() == 2 => {
+                    if palettes.iter().any(|q| q.name == p[1]) {
+                        return Err(bad("duplicate palette"));
+                    }
+                    palettes.push(SpritePalette { name: p[1].into(), colours: Vec::new() });
+                }
+                "colour" if p.len() == 5 => {
                     let part = match p[1] {
-                        "team" => Part::Team,
+                        "fixed" => Part::Fixed,
                         "main" => Part::Main,
                         "second" => Part::Second,
                         other => return Err(bad(&format!("unknown part {other}"))),
                     };
-                    let (first, n, twin) = (num(2)? as usize, num(3)? as usize, num(4)? as usize);
-                    if p.len() != 5 + n {
-                        return Err(bad("a region needs a shade for each entry"));
+                    let hex = u32::from_str_radix(p[2], 16).ok().filter(|_| p[2].len() == 6).ok_or_else(|| bad("expected a colour, RRGGBB"))?;
+                    let [_, r, g, b] = hex.to_be_bytes();
+                    let own = &mut palettes.last_mut().ok_or_else(|| bad("a colour needs a palette before it"))?.colours;
+                    if OWN_FIRST + own.len() >= 256 {
+                        return Err(bad("too many colours for one palette"));
                     }
-                    if n == 0 || first < FIRST_INDEX || first + n > 256 || twin < FIRST_INDEX || twin + n > 256 {
-                        return Err(bad("the region is outside the sprites' colors"));
-                    }
-                    let shades = (0..n).map(|k| num(5 + k)).collect::<Result<Vec<f32>, String>>()?;
-                    regions.push(Region { part, first: first as Index, twin: twin as Index, shades });
+                    own.push(OwnColour { part, rgb: [r, g, b], shade: num(3)?, weight: num(4)? });
+                }
+                "wears" if p.len() == 3 => {
+                    let u = find(&mut units, p[1])?;
+                    units[u].palette = palettes.iter().position(|q| q.name == p[2]).ok_or_else(|| bad("unknown palette"))?;
                 }
                 "icon" if p.len() == 7 => {
                     let f = Frame { x: num(3)? as usize, y: num(4)? as usize, w: num(5)? as usize, h: num(6)? as usize, ..Default::default() };
@@ -598,31 +603,7 @@ impl SpriteSet {
                 }
             }
         }
-        let mut twin_of: Vec<Index> = (0..=255).collect();
-        for r in &regions {
-            for k in 0..r.shades.len() as Index {
-                twin_of[(r.first + k) as usize] = r.twin + k;
-            }
-        }
-        if let Some([first, twin]) = glow {
-            let mut used = [false; 256];
-            for r in &regions {
-                for at in [r.first, r.twin] {
-                    used[at as usize..at as usize + r.shades.len()].fill(true);
-                }
-            }
-            for at in [first as usize, twin as usize] {
-                let end = at + colors::GLOW_LEN;
-                if at < FIRST_INDEX || end > 256 || used[at..end].contains(&true) {
-                    return Err("invalid or overlapping glow palette".into());
-                }
-                used[at..end].fill(true);
-            }
-            for k in 0..colors::GLOW_LEN {
-                twin_of[first as usize + k] = twin + k as Index;
-            }
-        }
-        Ok(SpriteSet { units, props, regions, glow, icons, twin_of, atlas_w, atlas, casts, work_tools, skin_weights, colors })
+        Ok(SpriteSet { units, props, palettes, icons, atlas_w, atlas, casts, work_tools })
     }
 
     /// A unit form's icon.
@@ -635,117 +616,16 @@ impl SpriteSet {
         self.props.iter().find(|(n, _)| n == name).map(|(_, f)| f)
     }
 
-    /// Puts the sprites' colors into the palette, from `FIRST_INDEX` up.
-    pub fn set_palette(&self, pal: &mut Palette) {
-        for i in FIRST_INDEX..256 {
-            pal.set(i as Index, self.colors[i]);
-        }
+    /// The unit whose sprite this is, by its place in `units`: a form's, by its name on the
+    /// ground or in the air.
+    pub fn unit_of(&self, form: &str) -> Option<usize> {
+        let name = form.trim_end_matches("_air");
+        self.units.iter().position(|u| u.name == name)
     }
 
-    /// Colors a side's parts (0 the first side, 1 the second): each in its chosen color, shaded
-    /// as it was drawn, or as drawn.
-    pub fn set_paint(&self, pal: &mut Palette, side: usize, paint: &Paint) {
-        for r in &self.regions {
-            let at = if side == 0 { r.first } else { r.twin };
-            let top = r.shades.iter().copied().fold(1.0, f32::max);
-            for (k, &t) in r.shades.iter().enumerate() {
-                let c = match paint.color(r.part) {
-                    Some(c) => colors::shade(c, t, top),
-                    None => self.colors[r.first as usize + k],
-                };
-                pal.set(at + k as Index, c);
-            }
-        }
-        if let Some(starts) = self.glow {
-            let ramp = paint.team.and_then(colors::team_glow);
-            for k in 0..colors::GLOW_LEN {
-                let c = ramp.map_or(self.colors[starts[0] as usize + k], |rgb| rgb[k]);
-                pal.set(starts[side] + k as Index, c);
-            }
-        }
-    }
-
-    /// Count drawable pixels only. Shadow heights in the atlas are not palette indices.
-    pub fn counts(&self) -> [u32; 256] {
-        self.count_pixels(false)
-    }
-
-    /// Use the same samples as the exporter when fitting the in-match skin colours.
-    pub(crate) fn palette_counts(&self) -> [u32; 256] {
-        self.count_pixels(true)
-    }
-
-    fn count_pixels(&self, samples_only: bool) -> [u32; 256] {
-        let mut n = if samples_only { self.skin_weights } else { [0; 256] };
-        let include = |u: &UnitSprites| !samples_only || !u.reuse_palette;
-        let pictures = self.units.iter().filter(|u| include(u)).flat_map(UnitSprites::frames)
-            // Terrain reuses the palette, so changing the number of stages mustn't retint units.
-            .chain(self.props.iter().filter(|_| !samples_only).map(|(_, f)| f))
-            .chain(self.icons.iter().filter(|(name, _, _)| {
-                self.units.iter().find(|u| u.name == *name).is_none_or(include)
-            }).map(|(_, _, f)| f));
-        for f in pictures {
-            for y in 0..f.h {
-                let start = (f.y + y) * self.atlas_w + f.x;
-                for &i in &self.atlas[start..start + f.w] {
-                    n[i as usize] += 1;
-                }
-            }
-        }
-        n
-    }
-
-    /// Group sprites by the two skin colours they share. Team shades and lights are common
-    /// to every set, so they must not join otherwise unrelated sets.
-    pub fn skin_sets(&self) -> [u8; 256] {
-        let region = |i: usize| self.regions.iter().any(|r| {
-            r.part != Part::Team && (r.first as usize..r.first as usize + r.shades.len()).contains(&i)
-        });
-        let used: Vec<[bool; 256]> = self
-            .units
-            .iter()
-            .map(|u| {
-                let mut m = [false; 256];
-                for f in u.frames() {
-                    for y in 0..f.h {
-                        let row = (f.y + y) * self.atlas_w + f.x;
-                        for &i in &self.atlas[row..row + f.w] {
-                            m[i as usize] = true;
-                        }
-                    }
-                }
-                m
-            })
-            .collect();
-        // Join the sprites that share an entry.
-        let mut root: Vec<usize> = (0..used.len()).collect();
-        fn find(root: &[usize], mut a: usize) -> usize {
-            while root[a] != a {
-                a = root[a];
-            }
-            a
-        }
-        for i in (0..256).filter(|&i| region(i)) {
-            let mut users = (0..used.len()).filter(|&u| used[u][i]);
-            if let Some(first) = users.next() {
-                for u in users {
-                    let (a, b) = (find(&root, first), find(&root, u));
-                    root[b] = a;
-                }
-            }
-        }
-        let (mut sets, mut out) = (Vec::new(), [0u8; 256]);
-        for i in (0..256).filter(|&i| region(i)) {
-            if let Some(u) = (0..used.len()).find(|&u| used[u][i]) {
-                let r = find(&root, u);
-                let k = sets.iter().position(|&s| s == r).unwrap_or_else(|| {
-                    sets.push(r);
-                    sets.len() - 1
-                });
-                out[i] = k as u8 + 1;
-            }
-        }
-        out
+    /// The matter patches' colours, by their place in `palettes`.
+    pub(crate) fn terrain(&self) -> usize {
+        self.palettes.iter().position(|p| p.name == TERRAIN).unwrap_or(0)
     }
 
     /// The atlas index at a frame's pixel; 0 is transparent.
@@ -767,21 +647,15 @@ impl SpriteSet {
         out
     }
 
-    /// Draws a frame with its top-left corner at a screen point, clipped to the
-    /// screen's top `clip_h` rows.
-    pub fn draw(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, clip_h: i32) {
-        self.draw_side(fb, f, left, top, clip_h, 0);
+    /// Draws a frame through a table with its top-left corner at a screen point, clipped to
+    /// the screen's top `clip_h` rows.
+    pub fn draw(&self, fb: &mut Framebuffer, f: &Frame, at: (i32, i32), clip_h: i32, table: &Table) {
+        self.draw_where(fb, f, at, clip_h, table, |_, _| true);
     }
 
-    /// Draws a frame as `draw` does, in a side's colors (`set_paint`): 0 the first side, 1 the
-    /// second.
-    pub fn draw_side(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, clip_h: i32, side: usize) {
-        self.draw_side_where(fb, f, (left, top), clip_h, side, |_, _| true);
-    }
-
-    /// As `draw_side`, keeping only the specified pixels within the frame.
-    pub(crate) fn draw_side_where(
-        &self, fb: &mut Framebuffer, f: &Frame, (left, top): (i32, i32), clip_h: i32, side: usize,
+    /// As `draw`, keeping only the specified pixels within the frame.
+    pub(crate) fn draw_where(
+        &self, fb: &mut Framebuffer, f: &Frame, (left, top): (i32, i32), clip_h: i32, table: &Table,
         keep: impl Fn(usize, usize) -> bool,
     ) {
         for r in 0..f.h as i32 {
@@ -794,7 +668,7 @@ impl SpriteSet {
             for (c, &i) in src.iter().enumerate() {
                 let sx = left + c as i32;
                 if i != 0 && sx >= 0 && (sx as usize) < FB_W && keep(c, r as usize) {
-                    fb.px[row + sx as usize] = if side == 1 { self.twin_of[i as usize] } else { i };
+                    fb.px[row + sx as usize] = table[i as usize];
                 }
             }
         }
@@ -804,6 +678,10 @@ impl SpriteSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The team band's indices, and the light's.
+    const BAND: std::ops::Range<usize> = TEAM_FIRST..TEAM_FIRST + colors::TEAM_SHADES.len();
+    const LIGHTS: std::ops::Range<usize> = GLOW_FIRST..GLOW_FIRST + colors::GLOW_LEN;
 
     #[test]
     fn body_fade_only_removes_pixels() {
@@ -828,15 +706,13 @@ mod tests {
         let walker = s.units.iter().find(|u| u.name == "robot2").unwrap();
         let buggy = s.units.iter().find(|u| u.name == "robot2_buggy").unwrap();
         assert!(walker.walks() && walker.flies() && buggy.walks() && !buggy.flies());
-        let [first, _] = s.glow.unwrap();
-        let lights = first..first + colors::GLOW_LEN as Index;
-        let lit = |f: &Frame| (0..f.h).any(|y| (0..f.w).any(|x| lights.contains(&s.pixel(f, x, y))));
+        let lit = |f: &Frame| (0..f.h).any(|y| (0..f.w).any(|x| LIGHTS.contains(&(s.pixel(f, x, y) as usize))));
         for u in [walker, buggy] {
             assert_eq!((u.shot.len(), u.hit.len()), (32, 6));
             assert!(u.shot.iter().chain(&u.hit).all(|f| {
                 (0..f.h).all(|y| (0..f.w).all(|x| {
                     let i = s.pixel(f, x, y);
-                    i == 0 || lights.contains(&i)
+                    i == 0 || LIGHTS.contains(&(i as usize))
                 }))
             }));
         }
@@ -868,12 +744,10 @@ mod tests {
         let bot = s.units.iter().find(|u| u.name == "robot1").unwrap();
         let tank = s.units.iter().find(|u| u.name == "robot3").unwrap();
         assert_eq!(bot.transform_to.as_deref(), Some("robot3"));
-        let team = s.regions.iter().find(|r| r.part == Part::Team).unwrap();
-        let band = team.first..team.first + team.shades.len() as Index;
-        let [glow, _] = s.glow.unwrap();
-        let lights = glow..glow + colors::GLOW_LEN as Index;
+        // (They share a palette, so the unfolding is in the colours of both.)
+        assert_eq!(bot.palette, tank.palette);
         let pixels = |f: &Frame| {
-            (0..f.h).flat_map(|y| (0..f.w).map(move |x| s.pixel(f, x, y))).collect::<Vec<_>>()
+            (0..f.h).flat_map(|y| (0..f.w).map(move |x| s.pixel(f, x, y) as usize)).collect::<Vec<_>>()
         };
         for d in 0..8 {
             let clip = &bot.transform[d];
@@ -884,11 +758,11 @@ mod tests {
                 assert_eq!(pixels(stand), pixels(endpoint));
                 let timing = crate::jumps::Timing::with_air(&unit.jump[d], unit.air_fps);
                 assert_eq!((timing.a0, timing.a1), (2, 5));
-                assert!(pixels(stand).iter().any(|i| band.contains(i)));
+                assert!(pixels(stand).iter().any(|i| BAND.contains(i)));
                 for frame in &unit.special[d][3..=5] {
                     let charged = pixels(frame);
-                    assert!(charged.iter().any(|i| lights.contains(i)));
-                    assert!(!charged.iter().any(|i| band.contains(i)));
+                    assert!(charged.iter().any(|i| LIGHTS.contains(i)));
+                    assert!(!charged.iter().any(|i| BAND.contains(i)));
                 }
             }
         }
@@ -898,7 +772,7 @@ mod tests {
     fn the_caecilian_fires_from_the_flash_between_its_antennae() {
         let set = SpriteSet::shared();
         let unit = set.units.iter().find(|u| u.name == "caecilian").unwrap();
-        let brightest = set.glow.unwrap()[0] + colors::GLOW_LEN as Index - 1;
+        let brightest = (LIGHTS.end - 1) as Index;
         for (i, facing) in FACINGS.iter().enumerate() {
             let shot = unit.launch[i];
             assert_eq!(shot.frame, 4);
@@ -929,7 +803,8 @@ mod tests {
                 let y = (f.ay + p.dy - p.lift).round() as usize;
                 assert!(x < f.w && y < f.h);
                 let i = set.pixel(f, x, y);
-                assert!(i >= FIRST_INDEX as u8 && set.colors[i as usize][0] > 200);
+                let own = &set.palettes[u.palette].colours;
+                assert!((i as usize).checked_sub(OWN_FIRST).is_some_and(|k| own[k].rgb[0] > 200));
             }
         }
     }
@@ -953,37 +828,46 @@ mod tests {
         }
     }
 
+    /// A creature's pictures use its own colours, every one of them, and the team's; and the
+    /// matter patches the game's two for matter besides their own.
     #[test]
-    fn matter_uses_neutral_colours_without_changing_skin_weights() {
-        let mut set = SpriteSet::test_units();
-        let weights = set.palette_counts();
-        for (_, f) in &set.props {
-            for y in 0..f.h {
-                for x in 0..f.w {
-                    let i = set.pixel(f, x, y);
-                    assert!(!set.regions.iter().filter(|r| r.part == Part::Team).any(|r|
-                        (r.first..r.first + r.shades.len() as u8).contains(&i)));
+    fn each_creature_is_drawn_in_its_own_colours() {
+        let set = SpriteSet::shared();
+        let mut worn = vec![std::collections::BTreeSet::new(); set.palettes.len()];
+        let mut look = |palette: usize, f: &Frame| {
+            for i in (0..f.h).flat_map(|y| (0..f.w).map(move |x| set.pixel(f, x, y))) {
+                worn[palette].insert(i as usize);
+            }
+        };
+        for u in &set.units {
+            u.frames().for_each(|f| look(u.palette, f));
+        }
+        for (name, _, f) in &set.icons {
+            look(set.units[set.unit_of(name).unwrap()].palette, f);
+        }
+        let terrain = set.terrain();
+        set.props.iter().for_each(|(_, f)| look(terrain, f));
+        for (p, worn) in set.palettes.iter().zip(worn) {
+            let own = OWN_FIRST..OWN_FIRST + p.colours.len();
+            let matter = [crate::palette::MATTER as usize, crate::palette::MATTER_EDGE as usize];
+            for &i in worn.iter().filter(|&&i| i != 0) {
+                let patches = p.name == TERRAIN;
+                assert!(own.contains(&i) || (!patches && (BAND.contains(&i) || LIGHTS.contains(&i))) || (patches && matter.contains(&i)), "{} {i}", p.name);
+            }
+            assert!(own.clone().all(|i| worn.contains(&i)), "{} has colours it isn't drawn in", p.name);
+            // Each part's go from dark to light, round the mean.
+            for part in [Part::Fixed, Part::Main, Part::Second] {
+                let shades: Vec<f32> = p.colours.iter().filter(|c| c.part == part).map(|c| c.shade).collect();
+                assert!(shades.windows(2).all(|w| w[0] <= w[1]), "{} {part:?}", p.name);
+                if part != Part::Fixed && shades.len() > 1 {
+                    assert!(shades[0] < 1.0 && *shades.last().unwrap() > 1.0, "{} {part:?}", p.name);
                 }
             }
         }
-        set.props.clear();
-        assert_eq!(set.palette_counts(), weights);
     }
 
     #[test]
-    fn aliens_and_icons_do_not_reweight_the_shared_skin_palette() {
-        let mut set = SpriteSet::test_units();
-        let before = set.palette_counts();
-        assert_ne!(before, set.counts());
-        let shared = ["cube_worker", "oct_skirmisher", "ico_mage", "dod_guard", "tetra_rider"];
-        assert!(set.skin_weights.iter().any(|&n| n != 0));
-        set.units.retain(|u| !shared.contains(&u.name.as_str()));
-        set.icons.retain(|(name, _, _)| !shared.contains(&name.as_str()));
-        assert_eq!(before, set.palette_counts());
-    }
-
-    #[test]
-    fn aliens_preserve_the_shared_team_ramp() {
+    fn aliens_wear_every_shade_of_the_team_band() {
         let set = SpriteSet::shared();
         for name in ["cube_worker", "oct_skirmisher", "ico_mage", "dod_guard", "tetra_rider"] {
             let u = set.units.iter().find(|u| u.name == name).unwrap();
@@ -992,13 +876,12 @@ mod tests {
     }
 
     fn check_team_ramp(set: &SpriteSet, u: &UnitSprites) {
-        let team = set.regions.iter().find(|r| r.part == Part::Team).unwrap();
         let mut worn = std::collections::BTreeSet::new();
         for f in u.frames() {
             for y in 0..f.h {
                 for x in 0..f.w {
                     let i = set.pixel(f, x, y);
-                    if (team.first..team.first + team.shades.len() as Index).contains(&i) {
+                    if BAND.contains(&(i as usize)) {
                         worn.insert(i);
                     }
                 }
@@ -1126,16 +1009,7 @@ mod tests {
                 }
             }
         }
-        // The parts a player colors, the team band and the two main colors, are sprite colors
-        // of their own, the second side's after the first's; and the matter patch is there.
-        let parts: Vec<Part> = s.regions.iter().map(|r| r.part).collect();
-        assert_eq!(parts, [Part::Team, Part::Main, Part::Second]);
-        let last = s.regions.iter().map(|r| r.first as usize + r.shades.len()).max().unwrap();
-        for r in &s.regions {
-            assert!(r.first as usize >= FIRST_INDEX && r.twin as usize >= last, "{:?}", r.part);
-            // Dark to light, around the mean.
-            assert!(r.shades.windows(2).all(|w| w[0] <= w[1]) && r.shades[0] < 1.0 && *r.shades.last().unwrap() > 1.0, "{:?}", r.part);
-        }
+        // The matter patch is there.
         assert!(s.prop("patch").is_some_and(|f| f.w > 0 && f.w <= 32 && f.h <= 32));
         // Check the beetle, amphibian and robot icons and the colour regions they use.
         for (unit, air) in [
@@ -1147,9 +1021,12 @@ mod tests {
         ] {
             let f = s.icon(unit, air).unwrap_or_else(|| panic!("{unit} {air}"));
             assert_eq!((f.w, f.h), (48, 48));
-            for r in &s.regions {
-                let n = (0..f.h).flat_map(|y| (0..f.w).map(move |x| (x, y))).filter(|&(x, y)| (r.first..r.first + r.shades.len() as Index).contains(&s.pixel(f, x, y))).count();
-                assert!(n > 0 || (r.part == Part::Second && !air && matches!(unit, "beetle1" | "beetle2")), "{unit} {air} {:?}", r.part);
+            let own = &s.palettes[s.units[s.unit_of(unit).unwrap()].palette].colours;
+            let has = |of: &dyn Fn(usize) -> bool| (0..f.h).any(|y| (0..f.w).any(|x| of(s.pixel(f, x, y) as usize)));
+            assert!(has(&|i| BAND.contains(&i)), "{unit} {air} team band");
+            for part in [Part::Main, Part::Second] {
+                let shown = has(&|i| i.checked_sub(OWN_FIRST).is_some_and(|k| own[k].part == part));
+                assert!(shown || (part == Part::Second && !air && matches!(unit, "beetle1" | "beetle2")), "{unit} {air} {part:?}");
             }
         }
         assert!(s.icon("megabeast", true).is_none() && s.icon("scout", false).is_none());
@@ -1265,10 +1142,38 @@ mod tests {
     fn the_games_own_colors_are_below_the_sprites() {
         let last = crate::palette::ED_SKIN as usize + 2 * colors::SKINS.len() - 1;
         assert!(last < FIRST_INDEX);
-        let s = SpriteSet::shared();
-        // And the second side draws a part's entry as its twin, the rest as it is.
-        let r = &s.regions[0];
-        assert_eq!(s.twin_of[r.first as usize + 1], r.twin + 1);
-        assert_eq!(s.twin_of[FIRST_INDEX], FIRST_INDEX as Index);
+    }
+
+    /// The atlas has to be packed by the game's team shades and light, and a palette has room
+    /// for only so many colours.
+    #[test]
+    fn a_list_packed_for_other_shared_colours_is_refused() {
+        let mut png = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut png, 1, 1);
+            enc.set_color(png::ColorType::Indexed);
+            enc.set_palette(vec![0; 256 * 3]);
+            enc.write_header().unwrap().write_image_data(&[0]).unwrap();
+        }
+        let mut text = "team 96 0.488 0.688 0.841 0.975 1.066 1.205 1.320 1.417
+            glow 104
+            unit frog 20 1
+            palette frog
+            colour main 50a040 1.0 3
+            wears frog frog\n".to_string();
+        for facing in FACINGS {
+            text += &format!("stride frog {facing} 1\nframe frog {facing} stand 0 0 0 1 1 0 0 0 0 0 0\nframe frog {facing} walk 0 0 0 1 1 0 0 0 0 0 0\n");
+        }
+        let set = SpriteSet::parse(&text, &png).unwrap();
+        assert_eq!(set.palettes[0].colours, [OwnColour { part: Part::Main, rgb: [80, 160, 64], shade: 1.0, weight: 3.0 }]);
+        let full = format!("palette frog\n{}", "colour main 50a040 1.0 3\n".repeat(256 - OWN_FIRST));
+        for (from, to) in [
+            ("team 96", "team 97"), ("0.688", "0.689"), (" 1.417", ""), ("glow 104", "glow 105"),
+            ("colour main 50a040", "colour main 50a04"), ("colour main", "colour team"), ("wears frog frog", "wears frog toad"),
+            ("glow 104", "colour main 50a040 1.0 3"), ("wears", "palette frog\nwears"), ("palette frog\n", full.as_str()),
+        ] {
+            assert!(text.contains(from), "{from}");
+            assert!(SpriteSet::parse(&text.replace(from, to), &png).is_err(), "{from} to {to}");
+        }
     }
 }

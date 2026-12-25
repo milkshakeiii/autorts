@@ -18,6 +18,7 @@
 //!   2026-12-18); SHOW ALL STATS shows its stats here too.
 
 use std::path::{Path as FsPath, PathBuf};
+use std::sync::Arc;
 
 use autorts_bot::matches::Setup;
 use autorts_sim::check::{Kind as ProblemKind, check_faction};
@@ -35,7 +36,8 @@ use crate::palette::{self, Index, Palette};
 use crate::play::{Key, NEWEST_BOT, Play};
 use crate::present::{FB_H, FB_W, Framebuffer};
 use crate::screens::clock_seed;
-use crate::sprites::{Paint, SpriteSet};
+use crate::sprites::SpriteSet;
+use crate::unit_art::{Colours, Shown, buildings, skins_of};
 
 mod unit_screen;
 
@@ -1109,23 +1111,27 @@ impl Editor {
         if let Some(p) = self.unit_palette() {
             return p;
         }
-        let mut pal = Palette::debug();
-        if matches!(self.sel, Sel::Node(Node::Building(_))) {
-            let i = colors::team_of(self.faction.faction.team_color.as_deref());
-            crate::unit_art::screen_palette(&mut pal, colors::TEAM[i].1);
-            return pal;
+        self.colours().screen(colors::team_of(self.faction.faction.team_color.as_deref()))
+    }
+
+    /// The colours for the unit or building selected, and the sprites to choose from.
+    fn colours(&self) -> Arc<Colours> {
+        let mut shown = Shown::default();
+        match &self.sel {
+            Sel::Node(Node::Unit(id)) => {
+                if let Some(u) = self.faction.unit(id) {
+                    shown.form(&u.sprite, skins_of(u.skin.as_deref(), u.skin2.as_deref()));
+                }
+            }
+            Sel::Node(Node::Building(id)) => {
+                if let Some(b) = self.faction.building(id) {
+                    buildings::show(&mut shown, b);
+                }
+            }
+            _ => {}
         }
-        let set = SpriteSet::shared();
-        set.set_palette(&mut pal);
-        let u = match &self.sel {
-            Sel::Node(Node::Unit(id)) => self.faction.unit(id),
-            _ => None,
-        };
-        let team = self.faction.faction.team_color.as_deref().and_then(|n| colors::TEAM.iter().find(|(t, _)| *t == n)).map(|(_, c)| *c);
-        let main = colors::skin_rgb(u.and_then(|u| u.skin.as_deref()));
-        let second = colors::skin_rgb(u.and_then(|u| u.skin2.as_deref()));
-        set.set_paint(&mut pal, 0, &Paint { team, main, second });
-        pal
+        self.show_picker(&mut shown);
+        Colours::of(&shown)
     }
 
     /// The lines under an item's points: what breaks a rule.
@@ -2052,13 +2058,15 @@ impl Editor {
                 let set = SpriteSet::shared();
                 let (name, air) = icon_form(&u.sprite, u.movement.contains(&autorts_sim::data::Movement::Fly));
                 if let Some(f) = set.icon(name, air) {
-                    set.draw(fb, f, x + (PREVIEW - f.w as i32) / 2, y + (PREVIEW - f.h as i32) / 2, H);
+                    let table = self.colours().form(name, skins_of(u.skin.as_deref(), u.skin2.as_deref()));
+                    set.draw(fb, f, (x + (PREVIEW - f.w as i32) / 2, y + (PREVIEW - f.h as i32) / 2), H, &table);
                     return;
                 }
             }
             Node::Building(id) => {
                 let Some(b) = self.faction.building(id) else { return };
-                if crate::unit_art::buildings::preview(fb, b, x, y, PREVIEW) {
+                let colours = self.colours();
+                if buildings::preview(fb, &colours, b, x, y, PREVIEW) {
                     // Keep the full-size art visible while cycling through sprites or colours.
                     if self.pointer.is_some_and(|p| {
                         inside((x, y, PREVIEW, PREVIEW), p) || self.row_rects().iter().any(|(row, r)| {
@@ -2069,7 +2077,7 @@ impl Editor {
                         let left = PANEL_X - side - 4;
                         fb.fill_rect(left, y, side, side, palette::PANEL_DARK);
                         fb.rect_outline(left, y, side, side, palette::TEXT_DIM);
-                        crate::unit_art::buildings::preview(fb, b, left, y, side);
+                        buildings::preview(fb, &colours, b, left, y, side);
                     }
                     return;
                 }
@@ -2981,13 +2989,23 @@ mod tests {
         // the crystals and wings in jade, the team band in teal, each shaded as drawn.
         e.key(Key::Cancel);
         assert_eq!(e.unit_open(), None);
+        use crate::sprites::{OWN_FIRST, Part, TEAM_FIRST};
+        let (steel, jade) = (colors::SKINS[4].1, colors::SKINS[6].1);
         let pal = e.palette();
-        let set = crate::sprites::SpriteSet::shared();
-        for (r, c) in set.regions.iter().zip([colors::TEAM[2].1, colors::SKINS[4].1, colors::SKINS[6].1]) {
-            let top = r.shades.iter().copied().fold(1.0, f32::max);
-            for (k, &t) in r.shades.iter().enumerate() {
-                assert_eq!(pal.rgb(r.first + k as Index), colors::shade(c, t, top), "{:?} {k}", r.part);
-            }
+        let table = e.colours().form("beetle1", [Some(steel), Some(jade)]);
+        for (k, shade) in colors::team_band(colors::TEAM[2].1).into_iter().enumerate() {
+            assert_eq!(pal.rgb(table[TEAM_FIRST + k]), shade);
+        }
+        let set = SpriteSet::shared();
+        let own = &set.palettes[set.units[set.unit_of("beetle1").unwrap()].palette];
+        for (k, c) in own.colours.iter().enumerate() {
+            let want = match c.part {
+                Part::Fixed => c.rgb,
+                Part::Main => colors::shade(steel, c.shade, own.top(Part::Main)),
+                Part::Second => colors::shade(jade, c.shade, own.top(Part::Second)),
+            };
+            let got = pal.rgb(table[OWN_FIRST + k]);
+            assert!(got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 12), "{:?} {k}: {got:?} for {want:?}", c.part);
         }
         // Saved and opened again, it's still the template's sockets, filled in.
         assert!(e.save());

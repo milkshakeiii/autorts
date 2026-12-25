@@ -12,6 +12,8 @@
 
 use crate::palette::{self, Index};
 
+pub type Rgb = [u8; 3];
+
 /// The team colors: Brood War's eight player colors.
 pub const TEAM: [(&str, [u8; 3]); 8] = [
     ("red", [196, 40, 36]),
@@ -23,6 +25,19 @@ pub const TEAM: [(&str, [u8; 3]); 8] = [
     ("white", [220, 224, 228]),
     ("yellow", [228, 212, 44]),
 ];
+
+/// A team band's shades, dark to light, each its brightness against the team color's
+/// (`shade`). Every creature and building is drawn in the same eight; the exporter
+/// (`export_demo.py`) packs the atlas by them.
+pub(crate) const TEAM_SHADES: [f32; 8] = [0.488, 0.688, 0.841, 0.975, 1.066, 1.205, 1.320, 1.417];
+
+/// The blue the art's team bands are drawn in.
+pub(crate) const TEAM_AS_DRAWN: Rgb = TEAM[1].1;
+
+/// A team band's shades in a color.
+pub(crate) fn team_band(c: Rgb) -> [Rgb; TEAM_SHADES.len()] {
+    TEAM_SHADES.map(|t| shade(c, t, TEAM_SHADES[TEAM_SHADES.len() - 1]))
+}
 
 /// A team's light has six fixed shades, independent of the ordinary band and both skins.
 /// The same values color the mask previews, the atlas and both sides in a match.
@@ -55,10 +70,9 @@ pub const SKINS: [(&str, [u8; 3], [u8; 3]); 8] = [
     ("crimson", [176, 52, 64], [116, 28, 40]),
 ];
 
-/// Skins only the cards use, past the eight the unit screen offers (whose swatches have
-/// entries of their own, `skin_index`, and there's no room below the sprites' colours for
-/// more). The units' colours are fitted to these too, and a swatch of one is drawn with the
-/// entry nearest it (`skin_entries`). Lost's, Henry's pick of four darker pairs on
+/// Skins only the cards use, past the eight the unit screen offers. (Those eight's swatches
+/// have entries among the game's own; there's no room there for more, so these have theirs
+/// among the units' colours: `skin_entries`.) Lost's, Henry's pick of four darker pairs on
 /// 2026-12-20 ("something darker", "Lost 3"); Shelled's amber, Claude's draft
 /// (P11), which he passed on 2026-12-21 ("Looks right").
 pub const CARD_SKINS: [(&str, [u8; 3], [u8; 3]); 8] = [
@@ -71,16 +85,6 @@ pub const CARD_SKINS: [(&str, [u8; 3], [u8; 3]); 8] = [
     ("rose", [222, 122, 152], [158, 74, 102]),
     ("teal", [44, 148, 156], [22, 96, 104]),
 ];
-
-/// Every skin a sprite's part can be worn in, but as drawn: the unit screen's eight on either
-/// part, and a card's only on the part a palette puts it on, its first colour on the main
-/// part or its second on the other.
-pub fn worn_on(main: bool) -> impl Iterator<Item = [u8; 3]> {
-    let cards = CARD_SKINS.iter().filter(move |(name, ..)| {
-        autorts_sim::cards::cards().palettes.iter().any(|p| if main { &p.skin } else { &p.skin2 }.as_deref() == Some(name))
-    });
-    SKINS.iter().chain(cards).map(|(_, c, _)| *c)
-}
 
 /// A chosen color shaded as a sprite's pixel was drawn: `t` is the pixel's luminance against
 /// its part's mean, `top` the part's lightest. At the mean, the color itself; darker below
@@ -119,14 +123,12 @@ pub fn skin_rgb(name: Option<&str>) -> Option<[u8; 3]> {
     name.and_then(|n| SKINS.iter().chain(&CARD_SKINS).find(|(t, ..)| *t == n)).map(|(_, main, _)| *main)
 }
 
-/// The palette entries a skin's swatch is drawn with, by name: main, shade. One of the unit
-/// screen's eight has its own; a card's is drawn with the units' entries nearest it; unset or
+/// The palette entries a skin's swatch is drawn with, by name: main, shade. Unset or
 /// unknown, the first skin's.
 pub fn skin_entries(name: Option<&str>) -> (Index, Index) {
-    match (SKINS.iter().position(|(t, ..)| Some(*t) == name), CARD_SKINS.iter().find(|(t, ..)| Some(*t) == name)) {
-        (Some(i), _) => skin_index(i),
-        (None, Some((_, main, shade))) => (crate::unit_art::nearest_entry(*main), crate::unit_art::nearest_entry(*shade)),
-        (None, None) => skin_index(0),
+    match CARD_SKINS.iter().position(|(t, ..)| Some(*t) == name) {
+        Some(i) => crate::unit_art::card_skin_index(i),
+        None => skin_index(skin_of(name)),
     }
 }
 

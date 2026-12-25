@@ -479,19 +479,13 @@ impl Scene {
             Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.art.palette(),
             Scene::Watch(w) => w.art.palette(),
             Scene::Economy { art, .. } | Scene::Fight { art, .. } => art.palette(),
-            // A map by itself, on its art: the art's colours, and the sprites' for its patches.
+            // A map by itself, on its art: the art's colours, and its patches'.
             Scene::Movement { art: Some(Painted { art: a, .. }), .. } => {
-                let mut pal = Palette::debug();
-                crate::sprites::SpriteSet::shared().set_palette(&mut pal);
+                let mut pal = crate::view::patch_colours().screen(1);
                 a.set_palette(&mut pal);
                 pal
             }
-            // (The map's worlds have a creature each on them, and the pick its heroes.)
-            Scene::Campaign(_) => {
-                let mut pal = Palette::debug();
-                crate::sprites::SpriteSet::shared().set_palette(&mut pal);
-                pal
-            }
+            Scene::Campaign(c) => c.palette(),
             Scene::Cards(t) => t.palette(),
             Scene::Draft(d) => d.palette(),
             _ => Palette::debug(),

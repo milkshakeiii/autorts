@@ -3,11 +3,9 @@
 //! Henry, 2026-12-10, asked "Shall I go on to drawing the beetles in matches next?": "yes".
 //! A unit is drawn as its sprite (`Unit::sprite`), the form the sim times its attacks by and
 //! takes its circle from (`autorts_sim::art::form`), a flier as the form's flying twin. It
-//! wears its side's team colour and its own two skins, every shade drawn by
-//! nearest match to one fixed palette (Henry, 2026-12-10: "would doing closest-match to 256
-//! colors make sense?", and on the comparison, "no complaints from me"): the game's own
-//! colours, the art's kept ones, the two sides' team bands, and entries built for the skins
-//! (`Colours`).
+//! wears its side's team colour and its own two skins, every shade drawn by nearest match to
+//! the screen's 256 colours, which are fitted to the creatures and buildings in the match
+//! (`colours`).
 //!
 //! How a unit looks follows what the sim does. It faces the way it walks, or what it
 //! attacks; it walks by distance, a frame per side-on stride, as the sprite demo does; an
@@ -32,6 +30,7 @@
 //! if the first side's is blue). Buildings, the minimap and the HUD take each side's team
 //! colour too. A walk cuts an attack short unless the sim still has its hit or shot to come.
 
+mod colours;
 mod effects;
 mod targets;
 mod work;
@@ -46,16 +45,24 @@ use autorts_sim::map::TILE_PX;
 use autorts_sim::terrain::{Pos, SUB};
 use autorts_sim::world::TICKS_PER_SECOND;
 
-use crate::{colors, shadows};
+use crate::colors::{self, Rgb};
+use crate::shadows;
 use crate::flame::Flame;
 use crate::map_art::MapArt;
 use crate::palette::{self, Index, Palette};
 use crate::present::{FB_W, Framebuffer};
-use crate::sprites::{FIRST_INDEX, Frame, Part, SpriteSet, UnitSprites, body_fade};
+use crate::sprites::{Frame, SpriteSet, TEAM_FIRST, Table, UnitSprites, body_fade};
 use crate::transform::{self, Pixel};
 use crate::view::{Camera, VIEW_H, VIEW_W};
 
+use colours::{d2, lab};
+pub use colours::{Colours, Shown, Skins, skins_of};
+pub(crate) use colours::card_skin_index;
+
 pub(crate) mod buildings;
+
+/// The game's own entries that a match sets to each side's team colour.
+const BY_SIDE: [Index; 6] = [palette::UNIT_1, palette::UNIT_2, palette::BUILDING_1, palette::BUILDING_2, palette::BUILDING_1_LIGHT, palette::BUILDING_2_LIGHT];
 
 /// Ticks a unit must stand still before it's drawn standing, so a one-tick stall mid-walk
 /// doesn't flicker to the standing pose (as in the sprite demo).
@@ -108,8 +115,8 @@ struct Projectile {
     spread: f32,
 }
 
-/// A colouring's skins (None for as drawn) and side.
-type Colouring = (Option<[u8; 3]>, Option<[u8; 3]>, usize);
+/// A colouring: whose palette (`SpriteSet::palettes`), in which skins, on which side.
+type Colouring = (usize, Skins, usize);
 
 /// What a kind of unit is drawn as.
 #[derive(Clone, Debug)]
@@ -117,6 +124,7 @@ struct KindArt {
     sprite: usize,
     /// Whether it flies: its flying form, always in the air.
     air: bool,
+    skins: Skins,
     /// Its colouring on each side (`MatchArt::tables`).
     table: [usize; 2],
     /// Its selection ring's half-width and half-height.
@@ -335,8 +343,12 @@ pub struct MatchArt {
     kinds: Vec<KindArt>,
     targets: targets::Targets,
     pub(crate) buildings: buildings::Buildings,
-    /// Each colouring: atlas index to palette index.
-    tables: Vec<[Index; 256]>,
+    /// The screen's colours, fitted to what's in the match.
+    colours: Arc<Colours>,
+    effects: effects::Inks,
+    /// Each colouring: atlas index to palette index; and where each is in the list.
+    tables: Vec<Table>,
+    made: BTreeMap<Colouring, usize>,
     projectiles: Vec<Projectile>,
     looks: BTreeMap<u32, Look>,
     bodies: Vec<Body>,
@@ -428,255 +440,40 @@ fn middle((x, y, w, h): (i32, i32, i32, i32)) -> Pos {
     Pos::new((x * TILE_PX + w * TILE_PX / 2) * SUB, (y * TILE_PX + h * TILE_PX / 2) * SUB)
 }
 
-// ---- Colours ----
-
-/// sRGB to CIE Lab (D65).
-fn lab(c: [u8; 3]) -> [f32; 3] {
-    let lin = |v: u8| {
-        let v = v as f32 / 255.0;
-        if v > 0.04045 { ((v + 0.055) / 1.055).powf(2.4) } else { v / 12.92 }
-    };
-    let (r, g, b) = (lin(c[0]), lin(c[1]), lin(c[2]));
-    let x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
-    let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    let z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
-    let f = |t: f32| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
-    let (fx, fy, fz) = (f(x), f(y), f(z));
-    [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
+/// Each kind of unit's sprite and skins.
+fn worn(g: &Game) -> Vec<(usize, Skins)> {
+    let set = SpriteSet::shared();
+    g.world.kinds.iter().zip(&g.combat_kinds).enumerate().map(|(k, (wk, ck))| {
+        let def = g.units.get(k).and_then(|u| g.factions.get(u.faction)).and_then(|f| f.units.iter().find(|d| d.id == wk.id));
+        (set.unit_of(&ck.form).unwrap_or(0), skins_of(def.and_then(|d| d.skin.as_deref()), def.and_then(|d| d.skin2.as_deref())))
+    }).collect()
 }
 
-fn d2(a: [f32; 3], b: [f32; 3]) -> f32 {
-    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
-}
-
-/// The colours every match draws units in, worked out once from the art: the palette's
-/// layout, the entries built for the skins, and what a shade can be matched to.
-struct Colours {
-    /// The atlas's colours, as drawn.
-    atlas: [[u8; 3]; 256],
-    /// Where the team bands start: the first side's, then the second's.
-    band: usize,
-    /// The team region: its first atlas index and its shades.
-    team: (usize, Vec<f32>),
-    /// Optional light ramps in the match palette, one per side, independent of the skins.
-    glow: Option<[usize; 2]>,
-    /// Where the skins' entries start, and their colours.
-    first_skin: usize,
-    skins: Vec<[u8; 3]>,
-    /// Every palette entry a shade can be matched to, with its colour in Lab: the game's own
-    /// (but those a match colours by side), the art's kept colours, and the skins' entries.
-    choices: Vec<(Index, [f32; 3])>,
-}
-
-/// The game's own entries that a match sets to each side's team colour.
-const BY_SIDE: [Index; 6] = [palette::UNIT_1, palette::UNIT_2, palette::BUILDING_1, palette::BUILDING_2, palette::BUILDING_1_LIGHT, palette::BUILDING_2_LIGHT];
-
-fn colours() -> &'static Colours {
-    static C: OnceLock<Colours> = OnceLock::new();
-    C.get_or_init(|| Colours::new(SpriteSet::shared()))
-}
-
-impl Colours {
-    fn new(set: &SpriteSet) -> Colours {
-        let mut pal = Palette::debug();
-        set.set_palette(&mut pal);
-        let mut atlas = [[0u8; 3]; 256];
-        for (i, c) in atlas.iter_mut().enumerate() {
-            *c = pal.rgb(i as Index);
-        }
-        // After the kept colours come both team bands, then both light ramps if present.
-        // Only the remaining slots are available to the skin colour matcher.
-        let band = set.regions.iter().map(|r| r.first as usize)
-            .chain(set.glow.into_iter().flatten().map(usize::from)).min().unwrap_or(256);
-        let team = set.regions.iter().find(|r| r.part == Part::Team).map(|r| (r.first as usize, r.shades.clone())).unwrap_or((band, Vec::new()));
-        let after_bands = band + 2 * team.1.len();
-        let glow = set.glow.map(|_| [after_bands, after_bands + colors::GLOW_LEN]);
-        let first_skin = glow.map_or(after_bands, |[_, second]| second + colors::GLOW_LEN).min(256);
-        let counts = set.palette_counts();
-        let sets = set.skin_sets();
-        // The entries that are always there to match a shade to: the game's own, but those a
-        // match colours by side, and the art's kept colours.
-        let mut choices: Vec<(Index, [f32; 3])> = Vec::new();
-        for (i, c) in atlas.iter().enumerate().take(band) {
-            let varies = (palette::PLAYER_BAND as usize..palette::PLAYER_BAND as usize + 8).contains(&i)
-                || BY_SIDE.contains(&(i as Index))
-                || [palette::GROUND, palette::GROUND_SHADE].contains(&(i as Index));
-            if !varies {
-                choices.push((i as Index, lab(*c)));
-            }
-        }
-        // What the skins' entries are built from: each part of each skin set, as drawn and in
-        // each skin worn on it, a group of shades weighted by how much the atlas uses each,
-        // every group weighing the same (the dinosaurs' few pictures as much as the beetles'
-        // many).
-        let mut groups: Vec<Vec<([u8; 3], f32)>> = Vec::new();
-        for r in set.regions.iter().filter(|r| r.part != Part::Team) {
-            let top = r.shades.iter().copied().fold(1.0, f32::max);
-            let entries = || (r.first as usize..r.first as usize + r.shades.len()).zip(&r.shades);
-            for choice in std::iter::once(None).chain(colors::worn_on(r.part == Part::Main).map(Some)) {
-                for k in 1..=sets.iter().copied().max().unwrap_or(0) {
-                    let total: f32 = entries().filter(|(i, _)| sets[*i] == k).map(|(i, _)| counts[i] as f32).sum::<f32>().max(1.0);
-                    let group = entries().filter(|(i, _)| sets[*i] == k).map(|(i, &t)| (choice.map_or(atlas[i], |c| colors::shade(c, t, top)), counts[i] as f32 / total));
-                    groups.push(group.collect());
-                }
-            }
-        }
-        let skins = fitted(&groups, &choices.iter().map(|c| c.1).collect::<Vec<_>>(), 256 - first_skin);
-        for (j, c) in skins.iter().enumerate() {
-            choices.push(((first_skin + j) as Index, lab(*c)));
-        }
-        Colours { atlas, band, team, glow, first_skin, skins, choices }
+/// Adds everything a match shows in its art's colours.
+fn show(shown: &mut Shown, kinds: &[(usize, Skins)], chosen: &buildings::Chosen, patches: bool) {
+    for &(sprite, skins) in kinds {
+        shown.sprite(sprite, skins);
     }
-
-    /// The palette entry nearest a colour.
-    fn nearest(&self, c: [u8; 3]) -> Index {
-        let l = lab(c);
-        self.choices.iter().min_by(|a, b| d2(a.1, l).total_cmp(&d2(b.1, l))).map_or(0, |(i, _)| *i)
+    for &(art, skins) in chosen.iter().flatten() {
+        shown.building(art, skins);
     }
-
-    /// The colour of the entry a colour is matched to.
-    #[cfg(test)]
-    fn color_of(&self, i: Index) -> [u8; 3] {
-        let i = i as usize;
-        if i >= self.first_skin { self.skins[i - self.first_skin] } else { self.atlas[i] }
+    if patches {
+        shown.matter_patches();
     }
-
-    /// The exact team colours live outside the nearest-colour lookup used for skins.
-    fn paint_team(&self, pal: &mut Palette, side: usize, team: [u8; 3]) {
-        for (k, shade) in self.band(team).into_iter().enumerate() {
-            pal.set((self.band + side * self.team.1.len() + k) as Index, shade);
-        }
-        if let Some(starts) = self.glow {
-            let ramp = colors::team_glow(team).expect("match team has a light ramp");
-            for (k, rgb) in ramp.into_iter().enumerate() {
-                pal.set((starts[side] + k) as Index, rgb);
-            }
-        }
-    }
-
-    /// A team band's shades in a colour.
-    fn band(&self, c: [u8; 3]) -> Vec<[u8; 3]> {
-        let top = self.team.1.iter().copied().fold(1.0, f32::max);
-        self.team.1.iter().map(|&t| colors::shade(c, t, top)).collect()
-    }
-}
-
-/// How many times the skins' entries are fitted, the ones that came out worst weighing more
-/// each time.
-const FITS: usize = 60;
-
-/// `k` colours for the groups' shades (a skin on a part of a set, each), so that the group
-/// drawn farthest from its own shades is as near as can be: fitted over and over, each group
-/// weighing more by how far off it came out, and the best of the fits kept. One fit alone
-/// serves the most shades and leaves a group unlike the others far off: with fifteen palettes
-/// the dinosaurs' second colour as drawn came out 5.6 off (`skins_are_drawn_near_their_own_shades`
-/// asks for under 4). `kept` are the colours there already are to match to.
-fn fitted(groups: &[Vec<([u8; 3], f32)>], kept: &[[f32; 3]], k: usize) -> Vec<[u8; 3]> {
-    let labs: Vec<Vec<([f32; 3], f32)>> = groups.iter().map(|g| g.iter().map(|(c, w)| (lab(*c), *w)).collect()).collect();
-    let mut weights = vec![1.0f32; groups.len()];
-    let mut best: (f32, Vec<[u8; 3]>) = (f32::MAX, Vec::new());
-    for pass in 0..FITS {
-        let cands: Vec<([u8; 3], f32)> = groups.iter().zip(&weights).flat_map(|(g, w)| g.iter().map(move |(c, n)| (*c, n * w))).collect();
-        let skins = kmeans(&cands, k, kept);
-        let all: Vec<[f32; 3]> = kept.iter().copied().chain(skins.iter().map(|c| lab(*c))).collect();
-        let off: Vec<f32> = labs.iter().map(|g| g.iter().map(|(l, n)| n * all.iter().map(|a| d2(*a, *l)).fold(f32::MAX, f32::min).sqrt()).sum()).collect();
-        let worst = off.iter().copied().fold(0.0, f32::max);
-        let mean = off.iter().sum::<f32>() / off.len().max(1) as f32;
-        if worst < best.0 {
-            best = (worst, skins);
-        }
-        // Ease off as the fit settles. With five sets, constant steps can swing
-        // between ramps and drop a midtone even when the average error is small.
-        let step = 0.5 / (8.0 + pass as f32);
-        for (w, o) in weights.iter_mut().zip(&off) {
-            *w *= (o / mean.max(1e-6)).max(0.25).powf(step);
-        }
-    }
-    best.1
-}
-
-/// Weighted k-means in Lab: `k` colours that the candidates' shades are near, weighted by how
-/// much each is used (as `art-tests/palette-nearest/nearest.py` built them for the comparison
-/// Henry saw). Seeded deterministically: the most used, then each time the candidate that
-/// weighs most for its distance from those chosen.
-///
-/// `kept` are colours there already are, which stay where they are: a shade nearer one of them
-/// than any of the `k` is served by it, and pulls on none.
-fn kmeans(cands: &[([u8; 3], f32)], k: usize, kept: &[[f32; 3]]) -> Vec<[u8; 3]> {
-    if k == 0 || cands.is_empty() {
-        return Vec::new();
-    }
-    let labs: Vec<[f32; 3]> = cands.iter().map(|(c, _)| lab(*c)).collect();
-    let w: Vec<f32> = cands.iter().map(|c| c.1).collect();
-    // How far each shade is from the nearest kept colour, squared.
-    let served: Vec<f32> = labs.iter().map(|&l| kept.iter().map(|&c| d2(c, l)).fold(f32::MAX, f32::min)).collect();
-    let mut away = served.clone();
-    let mut centers: Vec<[f32; 3]> = Vec::new();
-    while centers.len() < k {
-        let score = |i: usize| w[i].max(1e-6) * away[i];
-        let best = (0..cands.len()).max_by(|&a, &b| score(a).total_cmp(&score(b))).unwrap();
-        if score(best) <= 0.0 {
-            break;
-        }
-        centers.push(labs[best]);
-        for (a, &l) in away.iter_mut().zip(&labs) {
-            *a = a.min(d2(labs[best], l));
-        }
-    }
-    // The centre each shade goes to, or none where a kept colour is nearer.
-    let mut assign: Vec<Option<usize>> = vec![None; cands.len()];
-    for _ in 0..60 {
-        let mut moved = false;
-        for (i, a) in assign.iter_mut().enumerate() {
-            let near = (0..centers.len()).map(|c| (c, d2(centers[c], labs[i]))).min_by(|a, b| a.1.total_cmp(&b.1));
-            let to = near.filter(|n| n.1 < served[i]).map(|n| n.0);
-            moved |= *a != to;
-            *a = to;
-        }
-        if !moved {
-            break;
-        }
-        for (c, center) in centers.iter_mut().enumerate() {
-            let (mut sum, mut total) = ([0.0f32; 3], 0.0f32);
-            for i in (0..cands.len()).filter(|&i| assign[i] == Some(c)) {
-                for (s, l) in sum.iter_mut().zip(labs[i]) {
-                    *s += l * w[i];
-                }
-                total += w[i];
-            }
-            if total > 0.0 {
-                *center = sum.map(|s| s / total);
-            }
-        }
-    }
-    // Back to RGB: each cluster's members' weighted mean, or the nearest candidate's for an
-    // empty one.
-    (0..centers.len())
-        .map(|c| {
-            let (mut sum, mut total) = ([0.0f32; 3], 0.0f32);
-            for i in (0..cands.len()).filter(|&i| assign[i] == Some(c)) {
-                for (s, v) in sum.iter_mut().zip(cands[i].0) {
-                    *s += v as f32 * w[i];
-                }
-                total += w[i];
-            }
-            if total > 0.0 {
-                sum.map(|s| (s / total).round().clamp(0.0, 255.0) as u8)
-            } else {
-                let near = (0..labs.len()).min_by(|&a, &b| d2(labs[a], centers[c]).total_cmp(&d2(labs[b], centers[c]))).unwrap();
-                cands[near].0
-            }
-        })
-        .collect()
+    shown.flat(effects::hues().chain(buildings::hues(chosen)));
 }
 
 impl MatchArt {
     /// The art for a match: each kind of unit's sprite and colourings, and how its units look
     /// now.
     pub fn new(g: &Game) -> MatchArt {
+        MatchArt::showing(g, Shown::default())
+    }
+
+    /// The art for a match, with colours for other things its screen shows too.
+    pub(crate) fn showing(g: &Game, mut shown: Shown) -> MatchArt {
         g.combat_events.watch();
         let set = SpriteSet::shared();
-        let c = colours();
         // Each side's team colour.
         let chosen = |id: u8| -> Option<[u8; 3]> {
             let p = g.players.iter().find(|p| p.id == id)?;
@@ -690,12 +487,14 @@ impl MatchArt {
             second = if first == blue { red } else { blue };
         }
         let teams = [first, second];
+        // Each kind's sprite and skins, and its buildings', and the colours for all of them.
+        let ground = MapArt::of(&g.world.map).filter(|a| a.fits(&g.world.map));
+        let (kinds, chosen) = (worn(g), buildings::chosen(g));
+        show(&mut shown, &kinds, &chosen, ground.is_some());
+        let c = Colours::of(&shown);
         let mut pal = Palette::debug();
-        for i in FIRST_INDEX..256 {
-            pal.set(i as Index, c.atlas[i]);
-        }
+        c.set(&mut pal, teams);
         for (side, team) in teams.iter().enumerate() {
-            c.paint_team(&mut pal, side, *team);
             let dark = team.map(|v| (v as f32 * 0.64).round() as u8);
             let light = team.map(|v| (v as f32 + (255.0 - v as f32) * 0.45).round() as u8);
             pal.set(BY_SIDE[side], *team);
@@ -703,54 +502,32 @@ impl MatchArt {
             pal.set(BY_SIDE[4 + side], light);
             transform::set_glow(&mut pal, side, *team);
         }
-        for (j, s) in c.skins.iter().enumerate() {
-            pal.set((c.first_skin + j) as Index, *s);
-        }
-        // Each kind's sprite, and its colouring on each side, by its skins.
-        let mut tables: Vec<[Index; 256]> = Vec::new();
-        let mut made: BTreeMap<Colouring, usize> = BTreeMap::new();
-        let mut kinds = Vec::new();
-        for (k, wk) in g.world.kinds.iter().enumerate() {
-            let ck = &g.combat_kinds[k];
-            let def = g.units.get(k).and_then(|u| g.factions.get(u.faction)).and_then(|f| f.units.iter().find(|d| d.id == wk.id));
-            let skins = (colors::skin_rgb(def.and_then(|d| d.skin.as_deref())), colors::skin_rgb(def.and_then(|d| d.skin2.as_deref())));
-            let name = ck.form.trim_end_matches("_air");
-            let sprite = set.units.iter().position(|s| s.name == name).unwrap_or(0);
-            let mut table = [0; 2];
-            for (side, slot) in table.iter_mut().enumerate() {
-                *slot = *made.entry((skins.0, skins.1, side)).or_insert_with(|| {
-                    tables.push(colouring(set, c, side, skins.0, skins.1));
-                    tables.len() - 1
-                });
-            }
+        let kinds = kinds.into_iter().zip(g.world.kinds.iter().zip(&g.combat_kinds)).map(|((sprite, skins), (wk, ck))| {
             let s = &set.units[sprite];
             // As wide as its standing pictures, or its flying ones for a flier that never lands.
             let w = if s.walks() { s.stand.iter().map(|f| f.w as f32).sum::<f32>() / 8.0 } else { s.fly.iter().filter_map(|f| f.first()).map(|f| f.w as f32).sum::<f32>() / 8.0 };
             let rx = ((0.4 * w).round() as i32).max(wk.radius / SUB + 2);
-            kinds.push(KindArt { sprite, air: ck.flies, table, ring: (rx, rx / 2 + 1) });
-        }
+            KindArt { sprite, air: ck.flies, skins, table: [0; 2], ring: (rx, rx / 2 + 1) }
+        }).collect();
         let projectiles = projectiles(set);
         shadows::set_palette(&mut pal);
-        let ground = MapArt::of(&g.world.map).filter(|a| a.fits(&g.world.map));
         if let Some(a) = &ground {
             a.set_palette(&mut pal);
         }
-        // Matter and its exposed host rock use the same neutral palette.
-        let patch = *made.entry((None, None, 0)).or_insert_with(|| {
-            tables.push(colouring(set, c, 0, None, None));
-            tables.len() - 1
-        });
         let mut art = MatchArt {
             set,
             shadows: shadows::Shadows::on(ground.is_some()),
             palette: pal,
             ground,
-            patch,
+            patch: 0,
             patch_contacts: std::array::from_fn(|_| OnceLock::new()),
             kinds,
-            buildings: buildings::Buildings::new(g),
+            buildings: buildings::Buildings::new(g, &chosen, &c),
             targets: targets::Targets::default(),
-            tables,
+            effects: effects::Inks::new(&c),
+            colours: c,
+            tables: Vec::new(),
+            made: BTreeMap::new(),
             projectiles,
             looks: BTreeMap::new(),
             bodies: Vec::new(),
@@ -761,6 +538,11 @@ impl MatchArt {
             lost: g.players.iter().map(|p| (p.id, p.lost)).collect(),
             tick: g.world.tick,
         };
+        for k in 0..art.kinds.len() {
+            let (palette, skins) = (set.units[art.kinds[k].sprite].palette, art.kinds[k].skins);
+            art.kinds[k].table = [0, 1].map(|side| art.table((palette, skins, side)));
+        }
+        art.patch = art.table((set.terrain(), [None; 2], 0));
         for u in &g.world.units {
             let swung = g.fighters.get(&u.id).and_then(|f| f.swings.iter().map(|s| s.started).max());
             art.looks.insert(u.id, Look::new(u.kind, u.owner, px(u.pos), swung));
@@ -773,11 +555,23 @@ impl MatchArt {
         self.palette.clone()
     }
 
-    /// The colours a kind of unit is drawn in on its owner's side: each of the sprites'
-    /// indexes to the match palette's. (They're the same for any sprite, so a unit's can show
-    /// another sprite as the unit would look in it.)
-    pub fn table_of(&self, kind: usize, owner: u8) -> &[Index; 256] {
+    /// A colouring's place in the list, made if it isn't there yet.
+    fn table(&mut self, of: Colouring) -> usize {
+        *self.made.entry(of).or_insert_with(|| {
+            self.tables.push(self.colours.table(of.0, of.1, of.2));
+            self.tables.len() - 1
+        })
+    }
+
+    /// The colours a kind of unit is drawn in on its owner's side: each of its sprite's
+    /// indices to the match palette's.
+    pub fn table_of(&self, kind: usize, owner: u8) -> &Table {
         &self.tables[self.kinds[kind].table[side(owner)]]
+    }
+
+    /// The colours the match is drawn in.
+    pub(crate) fn colours(&self) -> &Arc<Colours> {
+        &self.colours
     }
 
     /// The map's art, if the match is drawn on any.
@@ -988,9 +782,10 @@ impl MatchArt {
     /// attack's first frame starts its attack now.
     fn launch(&mut self, unit: u32, shot: u32, projectile: usize, from: Pos, aim: Pos, launched: u64) -> (usize, (f32, f32), f32) {
         let look = self.looks.get_mut(&unit);
-        let (sprite, air, table) = match look.as_ref() {
-            Some(l) => (self.kinds[l.kind].sprite, self.kinds[l.kind].air, self.kinds[l.kind].table[side(l.owner)]),
-            None => (self.projectiles[projectile].sprite, false, 0),
+        let shot_of = self.projectiles[projectile].sprite;
+        let (sprite, air, skins, side) = match look.as_ref() {
+            Some(l) => (self.kinds[l.kind].sprite, self.kinds[l.kind].air, self.kinds[l.kind].skins, side(l.owner)),
+            None => (shot_of, false, [None; 2], 0),
         };
         let facing = facing_to(from, aim);
         if let Some(l) = look
@@ -1009,6 +804,8 @@ impl MatchArt {
             n => places[shot as usize % n],
         };
         let from = px(from);
+        // (The projectile's pictures are in the colours of the creature it was drawn with.)
+        let table = self.table((self.set.units[shot_of].palette, skins, side));
         (table, (from.0 + la.dx, from.1 + la.dy), la.lift)
     }
 
@@ -1389,8 +1186,9 @@ impl MatchArt {
     fn blit_veiled(&self, fb: &mut Framebuffer, f: &Frame, left: i32, top: i32, table: usize, veil: Veil) {
         let edge = (veil.over * (f.h as f32 + 2.0)).round() as i32 - 2;
         self.blit_where(fb, f, left, top, table, |_, y| y as i32 > edge + 1);
-        let ink = effects::veil_ink();
-        let (t, team) = (&self.tables[table], &colours().team);
+        let ink = self.effects.veil();
+        let t = &self.tables[table];
+        let team = TEAM_FIRST..TEAM_FIRST + colors::TEAM_SHADES.len();
         let solid = |x: i32, y: i32| (0..f.w as i32).contains(&x) && (0..f.h as i32).contains(&y) && self.set.pixel(f, x as usize, y as usize) != 0;
         for y in 0..f.h as i32 {
             for x in 0..f.w as i32 {
@@ -1410,7 +1208,7 @@ impl MatchArt {
                 let sheen = (x + y - (veil.beat % SHEEN_EVERY) as i32 * 2).rem_euclid(2 * SHEEN_EVERY as i32) < 6;
                 if rim {
                     fb.set(sx, sy, ink[if sheen { 3 } else { 1 }]);
-                } else if sheen || (team.0..team.0 + team.1.len()).contains(&i) || (sx % 2 == 0 && sy % 2 == 0) {
+                } else if sheen || team.contains(&i) || (sx % 2 == 0 && sy % 2 == 0) {
                     fb.set(sx, sy, t[i]);
                 }
             }
@@ -1480,7 +1278,7 @@ fn rest<'a>(set: &'a SpriteSet, kinds: &[KindArt], kind: usize, facing: usize) -
 /// How a unit of one kind turning into another is drawn, facing one way, on a side: between
 /// its own ground and flying forms, use the landing. For two ground forms, look for a clip
 /// in either direction. Otherwise whirl the pixels of their resting poses.
-fn change(set: &SpriteSet, kinds: &[KindArt], tables: &[[Index; 256]], from: usize, into: usize, facing: usize, side: usize) -> Change {
+fn change(set: &SpriteSet, kinds: &[KindArt], tables: &[Table], from: usize, into: usize, facing: usize, side: usize) -> Change {
     let (a, b) = (&kinds[from], &kinds[into]);
     if a.sprite == b.sprite && a.air != b.air && !set.units[a.sprite].land[facing].is_empty() {
         return Change::Flight { up: b.air };
@@ -1575,57 +1373,6 @@ fn line((mut x0, mut y0): (i32, i32), (x1, y1): (i32, i32)) -> Vec<(i32, i32)> {
             y0 += sy;
         }
     }
-}
-
-/// A colouring: each atlas index to the palette entry it's drawn in, for a side and a unit's
-/// skins (None for as drawn). The team band goes to the side's band, exactly; the skins' shades
-/// to their nearest entries; the rest stay as they are.
-fn colouring(set: &SpriteSet, c: &Colours, side: usize, main: Option<[u8; 3]>, second: Option<[u8; 3]>) -> [Index; 256] {
-    let mut t: [Index; 256] = std::array::from_fn(|i| i as Index);
-    for r in &set.regions {
-        let top = r.shades.iter().copied().fold(1.0, f32::max);
-        for (k, &shade) in r.shades.iter().enumerate() {
-            let i = r.first as usize + k;
-            t[i] = match (r.part, if r.part == Part::Main { main } else { second }) {
-                (Part::Team, _) => (c.band + side * c.team.1.len() + k) as Index,
-                (_, Some(skin)) => c.nearest(colors::shade(skin, shade, top)),
-                (_, None) => c.nearest(c.atlas[i]),
-            };
-        }
-    }
-    if let (Some([first, _]), Some(starts)) = (set.glow, c.glow) {
-        for k in 0..colors::GLOW_LEN {
-            t[first as usize + k] = (starts[side] + k) as Index;
-        }
-    }
-    t
-}
-
-/// The match's colours for a screen that shows units outside a match (the cards): the art's
-/// kept colours, the team colour on both sides' bands, and the skins' entries. `team` is one
-/// of `colors::TEAM`.
-pub(crate) fn screen_palette(pal: &mut Palette, team: [u8; 3]) {
-    let c = colours();
-    for i in FIRST_INDEX..256 {
-        pal.set(i as Index, c.atlas[i]);
-    }
-    for side in 0..2 {
-        c.paint_team(pal, side, team);
-    }
-    for (j, s) in c.skins.iter().enumerate() {
-        pal.set((c.first_skin + j) as Index, *s);
-    }
-}
-
-/// A unit's colouring in two skins (None for as drawn), on `screen_palette`: each of the
-/// sprites' indexes to the palette entry it's drawn in.
-pub(crate) fn skin_table(main: Option<[u8; 3]>, second: Option<[u8; 3]>) -> [Index; 256] {
-    colouring(SpriteSet::shared(), colours(), 0, main, second)
-}
-
-/// The palette entry the units' colours draw a colour with.
-pub(crate) fn nearest_entry(c: [u8; 3]) -> Index {
-    colours().nearest(c)
 }
 
 /// A filled ellipse in the shadow colour, clipped to the map view. Over the map's art

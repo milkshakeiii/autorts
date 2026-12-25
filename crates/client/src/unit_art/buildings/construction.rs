@@ -11,13 +11,18 @@ const PAD: i32 = 4;
 enum Pixel {
     Clear,
     Shade,
-    Colour([Index; 2]),
+    /// By its place in the kit's inks.
+    Ink(u16),
 }
 
 pub(super) struct Kit {
     pixels: Vec<Pixel>,
+    inks: Vec<(Rgb, u8)>,
     projectors: bool,
 }
+
+/// A kit in a match's colours, for each side.
+pub(super) type Painted = (&'static Kit, [Vec<Index>; 2]);
 
 // A match only loads the kits it uses. The preview in the team designer
 // and fully built starting bases don't need any of them.
@@ -37,9 +42,7 @@ macro_rules! kits {
 kits!(beetles, amphibians, dinosaurs, robots, aliens);
 
 fn band(side: usize) -> [Index; 8] {
-    let c = colours();
-    let n = c.team.1.len();
-    std::array::from_fn(|i| (c.band + side * n + (i * (n - 1) + 3) / 7) as Index)
+    std::array::from_fn(|i| (colours::band(side).start + i) as Index)
 }
 
 impl Kit {
@@ -53,9 +56,8 @@ impl Kit {
         let body = read(body, Rgba);
         let mask = read(mask, Grayscale);
         let shadow = read(shadow, Grayscale);
-        let mut inks = BTreeMap::new();
-        let c = colours();
-        let blue: Vec<_> = c.band([40, 80, 220]).into_iter().map(lab).collect();
+        let mut inks = Vec::new();
+        let mut keys = BTreeMap::new();
         let pixels = body
             .chunks_exact(4)
             .enumerate()
@@ -63,16 +65,20 @@ impl Kit {
                 if p[3] == 0 {
                     return if shadow[i] == 0 { Pixel::Clear } else { Pixel::Shade };
                 }
-                let rgb = [p[0], p[1], p[2]];
-                *inks.entry((rgb, mask[i])).or_insert_with(|| {
-                    if mask[i] == 0 {
-                        return Pixel::Colour([c.nearest(rgb); 2]);
-                    }
-                    Pixel::Colour(team_inks(rgb, &blue))
-                })
+                let ink = ([p[0], p[1], p[2]], mask[i]);
+                Pixel::Ink(*keys.entry(ink).or_insert_with(|| {
+                    inks.push(ink);
+                    u16::try_from(inks.len() - 1).unwrap()
+                }))
             })
             .collect();
-        Self { pixels, projectors }
+        Self { pixels, inks, projectors }
+    }
+
+    pub(super) fn painted(&'static self, c: &Colours) -> Painted {
+        let inks: Vec<[Index; 2]> = self.inks.iter()
+            .map(|&(rgb, part)| if part == 0 { [c.nearest(rgb); 2] } else { team_inks(rgb) }).collect();
+        (self, std::array::from_fn(|side| inks.iter().map(|i| i[side]).collect()))
     }
 }
 
@@ -123,10 +129,11 @@ pub(super) fn draw_site(
     b: &Building,
     def: &BuildingKind,
     cam: Camera,
-    kit: Option<fn() -> &'static Kit>,
+    (kit, inks): &Painted,
+    projects: bool,
 ) -> Option<i32> {
     // An unassigned one-tile building has a label but no art to project.
-    let t = if kit.is_some() {
+    let t = if projects {
         phase(def.build_ticks, b.build_ticks_left)
     } else {
         -1
@@ -136,7 +143,6 @@ pub(super) fn draw_site(
     let cols = (-x).max(0)..(w + PAD).min(VIEW_W - x);
     let rows = (-y).max(0)..(h + PAD).min(VIEW_H - y);
     if t < 24 && !cols.is_empty() && !rows.is_empty() {
-        let kit = kit.unwrap_or(beetles)();
         let owner = side(b.owner);
         for j in rows {
             let dst = (y + j) as usize * FB_W;
@@ -149,7 +155,7 @@ pub(super) fn draw_site(
                 match kit.pixels[src + source(i, w)] {
                     Pixel::Clear => {}
                     Pixel::Shade => shadows::shade(std::slice::from_mut(px)),
-                    Pixel::Colour(c) => *px = c[owner],
+                    Pixel::Ink(i) => *px = inks[owner][i as usize],
                 }
             }
         }
@@ -310,9 +316,9 @@ mod tests {
                     for y in 0..h + PAD {
                         let row = source(y, h) * STRIDE;
                         for x in 0..w + PAD {
-                            if let Pixel::Colour([a, b]) = kit.pixels[row + source(x, w)] {
+                            if let Pixel::Ink(i) = kit.pixels[row + source(x, w)] {
                                 assert!(x < w && y < h);
-                                team |= a != b;
+                                team |= kit.inks[i as usize].1 != 0;
                                 if x.min(w - 1 - x) < 12 && y.min(h - 1 - y) < 12 {
                                     corners[(x >= w / 2) as usize + 2 * (y >= h / 2) as usize] = true;
                                 }
@@ -342,7 +348,7 @@ mod tests {
             .unwrap()
             .sprite = Some("phase_gate".into());
         g.add_building(b, 1, 2, 2, false);
-        let art = Buildings::new(&g);
+        let art = MatchArt::new(&g).buildings;
         let draw = |g: &Game, cam: Camera| {
             let mut fb = Framebuffer::new();
             fb.px.fill(palette::GROUND);
@@ -376,14 +382,22 @@ mod tests {
         for name in ["turbine", "relay", "works", "cube_cache", "phase_gate", "player_hub"] {
             let spec = selected(Some(name), false).unwrap();
             let sheet = spec.sheet.get_or_init(|| Sheet::load(spec));
-            let original = sheet.tables([None, None]);
+            let art = ART.iter().position(|s| s.name == name).unwrap();
+            let mut shown = Shown::default();
+            shown.building(art, [None; 2]);
+            let original = sheet.tables(&Colours::of(&shown), [None; 2]);
             for part in 0..2 {
                 let mut skins = [None; 2];
                 skins[part] = Some([221, 48, 89]);
-                let changed = sheet.tables(skins);
+                // In the same colours, so only a skin changes a shade's entry.
+                let mut shown = Shown::default();
+                shown.building(art, [None; 2]);
+                shown.building(art, skins);
+                let c = Colours::of(&shown);
+                let (plain, changed) = (sheet.tables(&c, [None; 2]), sheet.tables(&c, skins));
                 let mut changed_shades = BTreeSet::new();
                 for (i, (_, material)) in sheet.inks.iter().enumerate() {
-                    if original[0][i] != changed[0][i] {
+                    if plain[0][i] != changed[0][i] {
                         assert_eq!(*material, 2 + part as u8);
                         changed_shades.insert(changed[0][i]);
                     }

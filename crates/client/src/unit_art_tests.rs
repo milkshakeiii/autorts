@@ -1,14 +1,7 @@
 use super::*;
+use crate::sprites::{FIRST_INDEX, GLOW_FIRST, OWN_FIRST, Part};
 use autorts_sim::fights::{DINOSAURS, fight_game, flat_game, game_drawn_as, place};
 use autorts_sim::opening::{demo_openings, step as opening_step};
-
-/// The atlas's shades in a part, with how many pixels use each.
-fn part_counts(part: Part) -> Vec<(usize, u32, f32)> {
-    let set = SpriteSet::shared();
-    let counts = set.counts();
-    let r = set.regions.iter().find(|r| r.part == part).unwrap();
-    (0..r.shades.len()).map(|k| (r.first as usize + k, counts[r.first as usize + k], r.shades[k])).collect()
-}
 
 #[test]
 fn each_kind_is_drawn_as_its_sprite_in_its_sides_colours() {
@@ -26,12 +19,10 @@ fn each_kind_is_drawn_as_its_sprite_in_its_sides_colours() {
     assert!(art.kinds[muta].air && set.units[art.kinds[muta].sprite].flies());
     // With no team colours chosen, player 1 is red and player 2 blue: their bands, their
     // buildings and their marks on the minimap.
-    let c = colours();
     let pal = art.palette();
-    let n = c.team.1.len();
     for (side, team) in [colors::TEAM[0].1, colors::TEAM[1].1].into_iter().enumerate() {
-        for (k, shade) in c.band(team).into_iter().enumerate() {
-            assert_eq!(pal.rgb((c.band + side * n + k) as Index), shade);
+        for (i, shade) in colours::band(side).zip(colors::team_band(team)) {
+            assert_eq!(pal.rgb(i as Index), shade);
         }
         assert_eq!(pal.rgb(BY_SIDE[side]), team);
     }
@@ -40,8 +31,8 @@ fn each_kind_is_drawn_as_its_sprite_in_its_sides_colours() {
     let scv = g.world.kind_index("scv").unwrap();
     for side in 0..2 {
         let t = &art.tables[art.kinds[scv].table[side]];
-        for k in 0..n {
-            assert_eq!(t[c.team.0 + k] as usize, c.band + side * n + k);
+        for (k, i) in colours::band(side).enumerate() {
+            assert_eq!(t[TEAM_FIRST + k] as usize, i);
         }
         for (i, e) in t.iter().enumerate().skip(FIRST_INDEX) {
             assert!(!BY_SIDE.contains(e) && !(8..16).contains(e), "{i}");
@@ -49,98 +40,78 @@ fn each_kind_is_drawn_as_its_sprite_in_its_sides_colours() {
     }
 }
 
-/// Every skin's shades are drawn close to as they'd be with a palette of their own: on average
-/// within a few ΔE, as on the comparison Henry saw (art-tests/palette-nearest), in each skin set
-/// (each set has its own entries for both skin colours).
+/// Every creature and building in a drafted match is drawn close to how it'd look with a
+/// palette of its own: the average part is within 3 in Lab, where 2 or so can just be told
+/// apart, and no part is far off.
 #[test]
-fn skins_are_drawn_near_their_own_shades() {
-    let c = colours();
-    assert_eq!(c.skins.len(), 256 - c.first_skin);
-    assert!(c.skins.len() >= 60, "{}", c.skins.len());
-    let sets = SpriteSet::shared().skin_sets();
-    assert_eq!(sets.iter().copied().max(), Some(5), "beetles, dinosaurs, amphibians, robots and aliens");
-    let (mut far, mut worst) = (Vec::new(), 0.0f32);
-    for part in [Part::Main, Part::Second] {
-        let all = part_counts(part);
-        let top = all.iter().map(|s| s.2).fold(1.0, f32::max);
-        for k in 1..=5 {
-            let shades: Vec<_> = all.iter().filter(|s| sets[s.0] == k).collect();
-            assert!(shades.len() >= 5, "{part:?} set {k}: {}", shades.len());
-            let choices = std::iter::once(None).chain(colors::worn_on(part == Part::Main).map(Some));
-            for skin in choices {
-                let (mut sum, mut total) = (0.0f32, 0.0f32);
-                let mut kept = BTreeSet::new();
-                for &&(i, n, t) in &shades {
-                    let want = skin.map_or(c.atlas[i], |s| colors::shade(s, t, top));
-                    let got = c.color_of(c.nearest(want));
-                    sum += d2(lab(want), lab(got)).sqrt() * n as f32;
-                    total += n as f32;
-                    kept.insert(got);
-                }
-                let mean = sum / total.max(1.0);
-                worst = worst.max(mean);
-                if skin.is_none() {
-                    println!("{part:?} set {k} as drawn: {mean:.2} off");
-                }
-                if mean >= 4.0 {
-                    far.push(format!("{part:?} set {k} {skin:?}: off by {mean:.1} on average"));
-                }
-                assert!(kept.len() * 5 >= shades.len() * 2, "{part:?} set {k} {skin:?} keeps {} of {} shades", kept.len(), shades.len());
-            }
-        }
+fn a_drafted_match_is_drawn_near_its_arts_colours() {
+    use autorts_sim::cards::{self, Deck};
+    let (_, map, resources) = autorts_sim::game::MAPS[0];
+    for seed in 0..6 {
+        let team = |n: u64| cards::faction(&Deck::drafted(n)).unwrap();
+        let g = Game::on_map_with(map, resources, vec![team(2 * seed), team(2 * seed + 1)], &[0, 1]).unwrap();
+        let mut shown = Shown::default();
+        show(&mut shown, &worn(&g), &buildings::chosen(&g), true);
+        let off = Colours::of(&shown).off(&shown);
+        let (mean, worst) = (off.iter().sum::<f32>() / off.len() as f32, off.iter().copied().fold(0.0, f32::max));
+        println!("decks {} and {}: {} parts, {mean:.2} off on average, {worst:.2} at worst", 2 * seed, 2 * seed + 1, off.len());
+        assert!(mean < 3.0 && worst < 7.0, "{seed}: {mean} {worst}");
     }
-    println!("the farthest skin is {worst:.2} off");
-    assert!(far.is_empty(), "{} entries: {far:#?}", c.skins.len());
 }
 
-/// A one-row atlas with a stripe, two skin colours and all six light levels.
+/// A creature's team band and its light are the team's exactly, on either side, whichever
+/// creature it is and whatever else is on the screen.
 #[test]
-fn team_glow_is_exact_in_matches_and_previews() {
-    use crate::sprites::Paint;
-    let mut png = Vec::new();
-    {
-        let mut enc = png::Encoder::new(&mut png, 9, 1);
-        enc.set_color(png::ColorType::Indexed);
-        enc.set_palette(vec![0; 256 * 3]);
-        let mut writer = enc.write_header().unwrap();
-        writer.write_image_data(&[238, 239, 240, 241, 242, 243, 244, 245, 246]).unwrap();
+fn team_bands_and_lights_are_exact() {
+    let set = SpriteSet::shared();
+    let skins = [Some([50; 3]), Some([200; 3])];
+    let mut shown = Shown::default();
+    for u in 0..set.units.len() {
+        shown.sprite(u, skins);
     }
-    let text = "region team 238 1 247 1.0
-                region main 239 1 248 1.0
-                region second 240 1 249 1.0
-                glow 241 250
-                prop flash 0 0 9 1 0 0";
-    let set = SpriteSet::parse(text, &png).unwrap();
-    let c = Colours::new(&set);
-    assert_eq!(c.first_skin, 252);
-    let mut fb = Framebuffer::new();
-    let mut preview = Palette::debug();
-    let mut game = Palette::debug();
-    let mut ramps = BTreeSet::new();
+    let c = Colours::of(&shown);
+    let mut lights = BTreeSet::new();
     for &(name, team) in &colors::TEAM {
         let glow = colors::team_glow(team).unwrap();
-        assert!(ramps.insert(glow), "{name}");
-        for side in 0..2 {
-            let paint = Paint { team: Some(team), main: Some([50; 3]), second: Some([200; 3]) };
-            set.set_paint(&mut preview, side, &paint);
-            set.draw_side(&mut fb, set.prop("flash").unwrap(), 0, 0, 1, side);
-            c.paint_team(&mut game, side, team);
-            let table = colouring(&set, &c, side, paint.main, paint.second);
-            assert_eq!(preview.rgb(fb.px[0]), team);
-            assert_eq!(game.rgb(table[238]), team);
-            assert_eq!(preview.rgb(fb.px[1]), [50; 3]);
-            assert_eq!(preview.rgb(fb.px[2]), [200; 3]);
-            for (k, shade) in glow.into_iter().enumerate() {
-                assert_eq!(preview.rgb(fb.px[3 + k]), shade);
-                assert_eq!(game.rgb(table[241 + k]), shade);
-                assert_eq!(table[241 + k] as usize, 240 + side * colors::GLOW_LEN + k);
+        assert!(lights.insert(glow), "{name}");
+        let mut pal = Palette::debug();
+        c.set(&mut pal, [team, colors::TEAM[0].1]);
+        for palette in 0..set.palettes.len() {
+            let t = c.table(palette, skins, 0);
+            for (k, shade) in colors::team_band(team).into_iter().enumerate() {
+                assert_eq!(pal.rgb(t[TEAM_FIRST + k]), shade, "{name} band {k}");
             }
+            for (k, shade) in glow.into_iter().enumerate() {
+                assert_eq!(pal.rgb(t[GLOW_FIRST + k]), shade, "{name} light {k}");
+            }
+            let red = c.table(palette, skins, 1);
+            assert_eq!(pal.rgb(red[TEAM_FIRST]), colors::team_band(colors::TEAM[0].1)[0]);
+            assert_eq!(pal.rgb(red[GLOW_FIRST]), colors::team_glow(colors::TEAM[0].1).unwrap()[0]);
         }
     }
-    set.set_paint(&mut preview, 1, &Paint::default());
-    assert_eq!(preview.rgb(255), [0; 3]);
-    for invalid in ["glow 95 250", "glow 241 251", "glow 241 245", "glow 239 250", "glow 241 250\nglow 241 250"] {
-        assert!(SpriteSet::parse(&text.replace("glow 241 250", invalid), &png).is_err(), "{invalid}");
+}
+
+/// A new creature costs those already there nothing: a screen's colours are its own creatures'
+/// alone, and going back to one finds the same ones.
+#[test]
+fn a_screens_colours_are_fitted_to_what_it_shows() {
+    let alone = |name: &str| {
+        let mut shown = Shown::default();
+        shown.form(name, [None; 2]);
+        (Colours::of(&shown), shown)
+    };
+    let (raptor, shown) = alone("raptor");
+    let off = raptor.off(&shown);
+    assert!(off.iter().all(|&o| o < 1.5), "{off:?}");
+    let (ostrich, _) = alone("ostrich");
+    assert!(!Arc::ptr_eq(&raptor, &ostrich));
+    assert!(Arc::ptr_eq(&raptor, &alone("raptor").0));
+    // The cards' skins are exact on every screen: their swatches are drawn in them.
+    let pal = raptor.screen(1);
+    for (i, (name, main, shade)) in colors::CARD_SKINS.iter().enumerate() {
+        let (m, s) = card_skin_index(i);
+        assert_eq!((pal.rgb(m), pal.rgb(s)), (*main, *shade), "{name}");
+        assert_eq!(colors::skin_entries(Some(name)), (m, s));
     }
 }
 
@@ -158,32 +129,25 @@ fn chosen_team_colours_and_skins_are_worn() {
     // The same colour on both sides: the second side's goes to blue.
     assert_eq!(pal.rgb(palette::UNIT_1), colors::TEAM[2].1);
     assert_eq!(pal.rgb(palette::UNIT_2), colors::TEAM[1].1);
-    // Both units wear beetle1. Repacking the shared atlas can leave its shell without
-    // a shade at exactly 1.0, so check the mapping of every shade the sprite wears.
-    let c = colours();
+    // Both units wear beetle1: one's shell is jade, shaded as drawn, the other's as drawn.
     let drone = g.world.kind_index("drone").unwrap();
     assert_eq!(art.kinds[scv].sprite, art.kinds[drone].sprite);
-    let chosen = &art.tables[art.kinds[scv].table[0]];
-    let original = &art.tables[art.kinds[drone].table[1]];
-    let sprites = SpriteSet::shared();
-    let worn: BTreeSet<_> = sprites.units[art.kinds[scv].sprite].frames().flat_map(|f| {
-        (0..f.h).flat_map(move |y| (0..f.w).map(move |x| sprites.pixel(f, x, y) as usize))
-    }).collect();
-    let shades = part_counts(Part::Main);
-    let top = shades.iter().map(|s| s.2).fold(1.0, f32::max);
-    let jade = colors::SKINS[6].1;
-    let shell: Vec<_> = shades.into_iter().filter(|s| worn.contains(&s.0)).collect();
-    for &(i, _, shade) in &shell {
-        assert_eq!(chosen[i], c.nearest(colors::shade(jade, shade, top)));
-        assert_eq!(original[i], c.nearest(c.atlas[i]));
-    }
-    // Check colour accuracy at the closest actual midtone as well as the palette indices.
-    let &(i, _, shade) = shell.iter().min_by(|a, b| (a.2 - 1.0).abs().total_cmp(&(b.2 - 1.0).abs())).unwrap();
-    let want = colors::shade(jade, shade, top);
-    let off = d2(lab(pal.rgb(chosen[i])), lab(want)).sqrt();
-    assert!(off < 4.0, "{off} {:?} {want:?}", pal.rgb(chosen[i]));
-    let off = d2(lab(pal.rgb(original[i])), lab(c.atlas[i])).sqrt();
-    assert!(off < 6.0, "{off} {:?} {:?}", pal.rgb(original[i]), c.atlas[i]);
+    let (chosen, original) = (art.table_of(scv, 1), art.table_of(drone, 2));
+    let set = SpriteSet::shared();
+    let own = &set.palettes[set.units[art.kinds[scv].sprite].palette];
+    let (jade, top) = (colors::SKINS[6].1, own.top(Part::Main));
+    let far = |table: &Table, skin: Option<Rgb>| {
+        let shell = own.colours.iter().enumerate().filter(|(_, c)| c.part == Part::Main);
+        let (mut sum, mut all) = (0.0, 0.0);
+        for (k, c) in shell {
+            let want = skin.map_or(c.rgb, |s| colors::shade(s, c.shade, top));
+            sum += d2(lab(pal.rgb(table[OWN_FIRST + k])), lab(want)).sqrt() * c.weight;
+            all += c.weight;
+        }
+        sum / all
+    };
+    assert!(far(chosen, Some(jade)) < 5.0 && far(original, None) < 5.0, "{} {}", far(chosen, Some(jade)), far(original, None));
+    assert!(far(chosen, None) > 20.0 && far(original, Some(jade)) > 20.0, "{} {}", far(chosen, None), far(original, Some(jade)));
 }
 
 /// Steps a game a tick, and its art with it.
@@ -495,9 +459,7 @@ fn a_frame_shows_the_units_in_their_colours() {
     let mut cam = Camera { x: 0, y: 0 };
     let (x, y) = autorts_sim::fights::fight_center();
     cam.center_on(x, y, &g.world.map);
-    let c = colours();
-    let n = c.team.1.len();
-    let count = |fb: &Framebuffer, side: usize| fb.px.iter().filter(|&&i| (c.band + side * n..c.band + (side + 1) * n).contains(&(i as usize))).count();
+    let count = |fb: &Framebuffer, side: usize| fb.px.iter().filter(|&&i| colours::band(side).contains(&(i as usize))).count();
     let mut fb = Framebuffer::new();
     crate::view::draw_match(&mut fb, &g, cam, None, &art, &[]);
     assert!(count(&fb, 0) > 50 && count(&fb, 1) > 50, "{} {}", count(&fb, 0), count(&fb, 1));
@@ -892,7 +854,7 @@ fn the_two_wheeler_and_tank_share_one_reversible_ground_clip() {
     let tank = bot + 1;
     for name in ["robot1", "robot3", "robot2_buggy"] {
         let sprite = set.units.iter().position(|s| s.name == name).unwrap();
-        art.kinds.push(KindArt { sprite, air: false, table: [0, 0], ring: (8, 5) });
+        art.kinds.push(KindArt { sprite, air: false, skins: [None; 2], table: [0, 0], ring: (8, 5) });
     }
     let how = |a, b, d| change(set, &art.kinds, &art.tables, a, b, d, 0);
     assert!(matches!(how(bot, tank + 1, 0), Change::Whirl(p) if !p.is_empty()));
@@ -927,7 +889,7 @@ fn turning_between_ground_and_flying_forms_takes_off_and_lands_as_drawn() {
     let dino = set.units.iter().position(|s| s.name == "dinosaur").unwrap();
     let n = art.kinds.len();
     for (sprite, air) in [(beetle, false), (beetle, true), (dino, false)] {
-        art.kinds.push(KindArt { sprite, air, table: [0, 0], ring: (8, 5) });
+        art.kinds.push(KindArt { sprite, air, skins: [None; 2], table: [0, 0], ring: (8, 5) });
     }
     let (ground, flier, other) = (n, n + 1, n + 2);
     let how = |a, b| change(set, &art.kinds, &art.tables, a, b, 1, 0);

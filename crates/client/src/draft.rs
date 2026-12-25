@@ -18,6 +18,7 @@
 //! *Claude's draft*: the layout of every screen here.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use autorts_bot::matches::Setup;
 use autorts_sim::cards::{self, Card, DRAFT, Deck, Group, OFFERED, Rarity, SocketSetup};
@@ -33,6 +34,7 @@ use crate::palette::{self, Index, Palette};
 use crate::play::{NEWEST_BOT, Play, Result_};
 use crate::present::{FB_H, FB_W, Framebuffer};
 use crate::screens::{button, clock_seed, inside};
+use crate::unit_art::{Colours, Shown};
 
 const W: i32 = FB_W as i32;
 const H: i32 = FB_H as i32;
@@ -295,6 +297,12 @@ fn price_w(b: &Building) -> i32 {
 /// The least room a building's name and price take on one line.
 fn line_w(b: &Building) -> i32 {
     4 + text_width(&b.name) + if price(b).is_empty() { 0 } else { 8 + price_w(b) } + 4
+}
+
+/// The card the screen that explains a card shows.
+fn explained() -> Option<(Card, Unit)> {
+    let card = Card::new("treefrog_air", "venomous", Rarity::Rare);
+    cards::cards().unit(&card).ok().map(|u| (card, u))
 }
 
 /// A building, as the army-building screen's are: its name, and its price at the right, or
@@ -714,7 +722,30 @@ impl Draft {
     }
 
     pub fn palette(&self) -> Palette {
-        card::palette(self.team)
+        card::palette(self.team, &self.colours())
+    }
+
+    /// The colours for the creatures on the screen: those offered and those picked, or the one
+    /// card explained.
+    fn colours(&self) -> Arc<Colours> {
+        let mut shown = Shown::default();
+        if self.stage == Stage::Anatomy {
+            if let Some((card, unit)) = explained() && let Some(f) = card::face(&card, &unit) {
+                f.show(&mut shown);
+            }
+            return Colours::of(&shown);
+        }
+        let deck = Deck::default();
+        let offered = if self.stage == Stage::Pick { &self.offers[..] } else { &[] };
+        for (i, w) in self.workers.iter().enumerate() {
+            if self.stage == Stage::Worker || self.worker == Some(i) {
+                card::worker_face(w).show(&mut shown);
+            }
+        }
+        for f in self.picked.iter().chain(offered).filter_map(|c| c.face(&deck)) {
+            f.show(&mut shown);
+        }
+        Colours::of(&shown)
     }
 
     // ---- Drawing ----
@@ -829,7 +860,7 @@ impl Draft {
         if lit {
             edge(fb, x, y);
         }
-        card::draw_face(fb, x, y, f);
+        card::draw_face(fb, &self.colours(), x, y, f);
         let n = (i + 1).to_string();
         text(fb, x + (w - text_width(&n)) / 2, of_three(i).1 + h + 8, &n, if lit { palette::WHITE } else { palette::TEXT_DIM });
         if lit {
@@ -844,7 +875,7 @@ impl Draft {
     /// researches; white, turns into; grey, needed first. A filled place under the pointer shows its card whole, and over it what it does.
     fn draw_places(&self, fb: &mut Framebuffer) {
         let l = board_layout(self.setup());
-        let deck = self.deck();
+        let (deck, colours) = (self.deck(), self.colours());
         let next = match self.stage {
             Stage::Worker => Some(0),
             Stage::Pick => Some(self.picked.len() + 1),
@@ -898,7 +929,7 @@ impl Draft {
             let f = face.as_ref().or(if is_next { ghost.as_ref() } else { None });
             let edged = (is_next && f.is_some()) || (face.is_some() && self.over((x, y, w, h)));
             match f {
-                Some(f) => card::draw_mini(fb, x, y, f),
+                Some(f) => card::draw_mini(fb, &colours, x, y, f),
                 None => card::draw_slot(fb, x, y, rarity, i.checked_sub(1).and_then(|k| slot_mark(self.setup(), k)), is_next),
             }
             if edged {
@@ -913,7 +944,7 @@ impl Draft {
             let top = l.bars.iter().map(|b| b.at.1).min().unwrap_or(H - MINI_H);
             let (x, y) = ((x + w / 2 - CARD_W / 2).clamp(4, W - CARD_W - 4), top - CARD_H - 8);
             edge(fb, x, y);
-            card::draw_face(fb, x, y, &f);
+            card::draw_face(fb, &colours, x, y, &f);
             describe::draw(fb, y - 8 - describe::strip_height(f.says.len()), &f.says, describe::On::Parchment);
         }
     }
@@ -922,6 +953,7 @@ impl Draft {
     /// the pointer lifted out on top and what it does said under them; BATTLE, and how the
     /// last battle went.
     fn draw_deck(&self, fb: &mut Framebuffer) {
+        let colours = self.colours();
         let mut faces: Vec<Face> = Vec::new();
         faces.extend(self.worker.map(|k| card::worker_face(&self.workers[k])));
         let deck = self.deck();
@@ -931,12 +963,12 @@ impl Draft {
         let lifted = self.pointer.filter(|p| p.1 >= SPREAD_Y && p.1 < SPREAD_Y + CARD_H).and_then(|p| (0..n).rev().find(|&i| p.0 >= spread_x(i) && p.0 < spread_x(i) + CARD_W));
         for (i, f) in faces.iter().enumerate() {
             if Some(i) != lifted {
-                card::draw_face(fb, spread_x(i), SPREAD_Y, f);
+                card::draw_face(fb, &colours, spread_x(i), SPREAD_Y, f);
             }
         }
         if let Some(i) = lifted {
             edge(fb, spread_x(i), SPREAD_Y - 10);
-            card::draw_face(fb, spread_x(i), SPREAD_Y - 10, &faces[i]);
+            card::draw_face(fb, &colours, spread_x(i), SPREAD_Y - 10, &faces[i]);
             describe::draw(fb, SAYS_Y, &faces[i].says, describe::On::Parchment);
         }
         // BATTLE, big.
@@ -963,11 +995,11 @@ impl Draft {
     /// The screen that explains a card: one card with its parts named, and what the numbers'
     /// symbols stand for.
     fn draw_anatomy(&self, fb: &mut Framebuffer) {
-        let all = cards::cards();
-        let card = Card::new("treefrog_air", "venomous", Rarity::Rare);
-        let Ok(unit) = all.unit(&card) else { return };
+        let Some((card, unit)) = explained() else { return };
         let (cx, cy) = ((W - CARD_W) / 2, 64);
-        card::draw(fb, cx, cy, &card, &unit);
+        if let Some(f) = card::face(&card, &unit) {
+            card::draw_face(fb, &self.colours(), cx, cy, &f);
+        }
         let (white, dim) = (palette::WHITE, palette::TEXT_DIM);
         // Where the labels on the left end, and the ones on the right start.
         let (lx, rx) = (cx - 34, cx + CARD_W + 34);

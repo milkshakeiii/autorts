@@ -1,6 +1,8 @@
 //! What's on screen: the camera's view of the map, and the bottom panel with the
 //! minimap and, in a game, each player's resources and supply.
 
+use std::sync::Arc;
+
 use autorts_sim::data::Resource;
 use autorts_sim::combat::Target;
 use autorts_sim::game::{Game, GatherPhase, Job, Task};
@@ -13,7 +15,7 @@ use crate::map_art::MapArt;
 use crate::palette::{self, Index};
 use crate::present::{FB_H, FB_W, Framebuffer};
 use crate::shadows::Shadows;
-use crate::unit_art::MatchArt;
+use crate::unit_art::{Colours, MatchArt, Shown};
 
 /// Height of the bottom panel, in logical pixels.
 pub const PANEL_H: i32 = 120;
@@ -183,8 +185,15 @@ fn draw_on_art(fb: &mut Framebuffer, map: &Map, cam: Camera, (tx0, ty0, tx1, ty1
     }
 }
 
+/// The colours for a map shown by itself, over its art: its matter patches'.
+pub(crate) fn patch_colours() -> Arc<Colours> {
+    let mut shown = Shown::default();
+    shown.matter_patches();
+    Colours::of(&shown)
+}
+
 /// The matter patches of a map shown by itself, over its art: each an outcrop standing
-/// on its tile's bottom edge, in the sprites' colors as drawn, over the shadows they cast.
+/// on its tile's bottom edge, over the shadows they cast.
 fn draw_patches(fb: &mut Framebuffer, map: &Map, cam: Camera, shadows: &Shadows) {
     let set = crate::sprites::SpriteSet::shared();
     let Some(f) = set.prop("patch") else { return };
@@ -195,9 +204,10 @@ fn draw_patches(fb: &mut Framebuffer, map: &Map, cam: Camera, shadows: &Shadows)
     let ty1 = (((cam.y + VIEW_H) / TILE_PX) as usize + 2).min(map.height());
     let tiles = || (ty0..ty1).flat_map(|ty| (tx0..tx1).map(move |tx| (tx as i32, ty as i32))).filter(|&(tx, ty)| map.tile(tx as usize, ty as usize) == Tile::Matter);
     shadows.draw_standing(fb, set, map, cam, f, tiles().map(|(tx, ty)| patch_foot(tx, ty)));
+    let table = patch_colours().table(set.terrain(), [None; 2], 0);
     for (tx, ty) in tiles() {
         let (x, y) = patch_at(f, tx, ty);
-        set.draw(fb, f, x - cam.x, y - cam.y, VIEW_H);
+        set.draw(fb, f, (x - cam.x, y - cam.y), VIEW_H, &table);
     }
 }
 

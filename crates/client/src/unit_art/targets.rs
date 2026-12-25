@@ -115,7 +115,7 @@ fn targets_stay_inside_every_live_pose_and_steady_through_walks_and_wingbeats() 
             if (air && !s.flies()) || (!air && !s.walks()) {
                 continue;
             }
-            let k = KindArt { sprite, air, table: [0; 2], ring: (0, 0) };
+            let k = KindArt { sprite, air, skins: [None; 2], table: [0; 2], ring: (0, 0) };
             for face in 0..8 {
                 let p = steady(set, &k, face);
                 let cycle = if air { &s.fly[face] } else { &s.walk[face] };

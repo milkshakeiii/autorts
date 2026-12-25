@@ -9,7 +9,6 @@ mod gaze;
 const FRAMES: usize = TOWER_FRAMES as usize;
 const TOWER_BASE: i32 = 12;
 type Point = (i32, i32);
-type Rgb = [u8; 3];
 
 struct Tower {
     // Lasers are drawn between the sockets and target instead of using a flying sprite.
@@ -31,6 +30,13 @@ struct Spec {
     shadow: &'static [u8],
     tower: Option<Tower>,
     sheet: OnceLock<Sheet>,
+}
+
+impl Spec {
+    /// Its place in `ART`.
+    fn place(&self) -> usize {
+        ART.iter().position(|s| s.name == self.name).expect("every spec is in the list")
+    }
 }
 
 macro_rules! file {
@@ -128,6 +134,8 @@ struct Sheet {
     shade: Vec<Frame>,
     shots: Vec<Frame>,
     inks: Vec<(Rgb, u8)>,
+    /// How many pixels each is.
+    uses: Vec<u32>,
     // Mean and peak luminance of the two recolourable materials.
     light: [(f32, f32); 2],
 }
@@ -145,16 +153,17 @@ fn lum([r, g, b]: Rgb) -> f32 {
 }
 
 // Match the original blue shade independently of the chosen team colour.
-fn team_inks(rgb: Rgb, blue: &[[f32; 3]]) -> [Index; 2] {
+fn team_inks(rgb: Rgb) -> [Index; 2] {
+    let blue = colors::team_band(colors::TEAM_AS_DRAWN).map(lab);
     let l = lab(rgb);
     let i = (0..blue.len()).min_by(|&a, &b| d2(l, blue[a]).total_cmp(&d2(l, blue[b]))).unwrap();
-    std::array::from_fn(|side| (colours().band + side * blue.len() + i) as Index)
+    std::array::from_fn(|side| (colours::band(side).start + i) as Index)
 }
 
 impl Sheet {
     fn load(spec: &Spec) -> Self {
         use png::ColorType::{Grayscale, Rgba};
-        let mut inks = Vec::new();
+        let (mut inks, mut uses) = (Vec::new(), Vec::new());
         let mut targets = Vec::new();
         let mut keys = std::collections::HashMap::new();
         let mut stats = [(0.0f64, 0u64, 0.0f32); 2];
@@ -195,10 +204,13 @@ impl Sheet {
                         *n += 1;
                         *max = max.max(v);
                     }
-                    *keys.entry((rgb, part)).or_insert_with(|| {
+                    let ink = *keys.entry((rgb, part)).or_insert_with(|| {
                         inks.push((rgb, part));
+                        uses.push(0);
                         u16::try_from(inks.len() - 1).unwrap()
-                    })
+                    });
+                    uses[ink as usize] += 1;
+                    ink
                 };
                 let (x, y) = (i % w, i / w);
                 cells[y / ch * cols + x / cw].push(Dot {
@@ -236,31 +248,39 @@ impl Sheet {
         }
         let light = stats.map(|(sum, n, max)| ((sum / n.max(1) as f64).max(1.) as f32, max));
         let projections = (0..spec.rows).map(|_| OnceLock::new()).collect();
-        Self { body, projections, idle, lanterns, targets, shade, shots, inks, light }
+        Self { body, projections, idle, lanterns, targets, shade, shots, inks, uses, light }
     }
 
-    fn tables(&self, skins: [Option<Rgb>; 2]) -> [Vec<Index>; 2] {
-        let c = colours();
-        let blue: Vec<_> = c.band([40, 80, 220]).into_iter().map(lab).collect();
-        std::array::from_fn(|side| {
-            self.inks
-                .iter()
-                .map(|&(rgb, part)| {
-                    if part == 1 {
-                        return team_inks(rgb, &blue)[side];
-                    }
-                    if part >= 2 {
-                        let k = part as usize - 2;
-                        if let Some(base) = skins[k] {
-                            let (mean, peak) = self.light[k];
-                            return c.nearest(colors::shade(base, lum(rgb) / mean, peak / mean));
-                        }
-                    }
-                    c.nearest(rgb)
-                })
-                .collect()
-        })
+    /// The colour an ink is drawn in, in the building's skins.
+    fn worn(&self, (rgb, part): (Rgb, u8), skins: Skins) -> Rgb {
+        let Some(k) = (part as usize).checked_sub(2) else { return rgb };
+        let (mean, peak) = self.light[k];
+        skins[k].map_or(rgb, |base| colors::shade(base, lum(rgb) / mean, peak / mean))
     }
+
+    fn tables(&self, c: &Colours, skins: Skins) -> [Vec<Index>; 2] {
+        let inks: Vec<[Index; 2]> = self.inks.iter()
+            .map(|&(rgb, part)| if part == 1 { team_inks(rgb) } else { [c.nearest(self.worn((rgb, part), skins)); 2] })
+            .collect();
+        std::array::from_fn(|side| inks.iter().map(|i| i[side]).collect())
+    }
+}
+
+/// A building's colours in its skins, for a match's to be fitted to: its fixed materials and
+/// its two recolourable ones, near shades together, each weighing the square root of its
+/// pixels, as a creature's do.
+pub(super) fn colours_of(art: usize, skins: Skins) -> Vec<colours::Group> {
+    let sheet = ART[art].sheet.get_or_init(|| Sheet::load(&ART[art]));
+    let mut parts: [BTreeMap<[u8; 3], ([f32; 3], f32)>; 3] = Default::default();
+    for (&(rgb, part), &n) in sheet.inks.iter().zip(&sheet.uses).filter(|(i, _)| i.1 != 1) {
+        let c = sheet.worn((rgb, part), skins);
+        let (sum, all) = parts[(part as usize).saturating_sub(1)].entry(c.map(|v| v >> 3)).or_default();
+        for (s, v) in sum.iter_mut().zip(c) {
+            *s += v as f32 * n as f32;
+        }
+        *all += n as f32;
+    }
+    parts.map(|p| p.into_values().map(|(sum, n)| (sum.map(|s| (s / n).round() as u8), n.sqrt())).collect()).into()
 }
 
 pub(crate) fn sprite_names(armed: bool) -> impl Iterator<Item = &'static str> {
@@ -272,14 +292,22 @@ fn selected(name: Option<&str>, armed: bool) -> Option<&'static Spec> {
     ART.iter().find(|s| s.name == name && s.tower.is_some() == armed)
 }
 
-/// A thumbnail in the designer, using the same two materials and team ramp as a match.
+/// Adds a building's chosen art to what a screen shows. False if it has none.
+pub(crate) fn show(shown: &mut Shown, def: &autorts_sim::data::Building) -> bool {
+    let Some(spec) = selected(def.sprite.as_deref(), !def.attacks.is_empty()) else { return false };
+    shown.building(spec.place(), skins_of(def.skin.as_deref(), def.skin2.as_deref()));
+    true
+}
+
+/// A thumbnail in the designer, using the same two materials and team ramp as a match, in the
+/// screen's colours (`show`).
 pub(crate) fn preview(
-    fb: &mut Framebuffer, def: &autorts_sim::data::Building, x: i32, y: i32, size: i32,
+    fb: &mut Framebuffer, c: &Colours, def: &autorts_sim::data::Building, x: i32, y: i32, size: i32,
 ) -> bool {
     let Some(spec) = selected(def.sprite.as_deref(), !def.attacks.is_empty()) else { return false };
     let sheet = spec.sheet.get_or_init(|| Sheet::load(spec));
     let frame = sheet.idle.as_ref().unwrap_or(&sheet.body[0]);
-    let tables = sheet.tables([colors::skin_rgb(def.skin.as_deref()), colors::skin_rgb(def.skin2.as_deref())]);
+    let tables = sheet.tables(c, skins_of(def.skin.as_deref(), def.skin2.as_deref()));
     let bounds = |coord: fn(&Dot) -> i32| {
         let lo = frame.iter().map(coord).min().unwrap();
         (lo, frame.iter().map(coord).max().unwrap() - lo + 1)
@@ -331,12 +359,19 @@ struct Kind {
     spec: &'static Spec,
     sheet: &'static Sheet,
     tables: [Vec<Index>; 2],
+    /// Its set's building site, painted when it's first drawn.
+    site: OnceLock<construction::Painted>,
     // Only Sun Gates and Clutch Vaults need history. Units are 1/TICKS_PER_SECOND of a frame.
     motion: BTreeMap<u32, u64>,
 }
 
 pub(crate) struct Buildings {
     kinds: Vec<Option<Kind>>,
+    colours: Arc<Colours>,
+    /// The site of a building with no art of its own.
+    site: OnceLock<construction::Painted>,
+    /// The Stone Gaze's beam.
+    heat: [Index; 5],
     // Tower id, launch tick and weapon slot. A fast tower can have several shots in flight.
     shots: BTreeMap<(u32, u64, u32), TowerShot>,
 }
@@ -452,31 +487,49 @@ impl Kind {
     }
 }
 
+/// Each kind of building's art and skins, None for one drawn without any.
+pub(super) type Chosen = Vec<Option<(usize, Skins)>>;
+
+pub(super) fn chosen(g: &Game) -> Chosen {
+    g.building_kinds
+        .iter()
+        .enumerate()
+        .map(|(i, k)| {
+            let def = g.factions[k.faction].buildings.iter().find(|d| d.id == k.id)?;
+            let chosen = selected(def.sprite.as_deref(), !g.building_combat[i].attacks.is_empty());
+            if chosen.is_none() && (k.w < 2 || k.h < 2) { return None; }
+            // Compact buildings (e.g. a 2x2 technology annex) use the narrow
+            // spire. Never resample a sprite to fit another team's footprint.
+            let name = match (role(g, i), k.w) {
+                ("observatory" | "warren", 2) => "roost",
+                ("great_nest", 2..=3) => "supply_pod",
+                (name, _) => name,
+            };
+            let spec = chosen.or_else(|| ART.iter().find(|s| s.name == name))?;
+            Some((spec.place(), skins_of(def.skin.as_deref(), def.skin2.as_deref())))
+        })
+        .collect()
+}
+
+/// The colours the buildings' effects are drawn in, for the match's to be fitted to.
+pub(super) fn hues(chosen: &Chosen) -> impl Iterator<Item = Rgb> {
+    let gazes = chosen.iter().flatten().any(|&(art, _)| ART[art].name == "stone_gaze");
+    gaze::HEAT.into_iter().filter(move |_| gazes)
+}
+
 impl Buildings {
-    pub(super) fn new(g: &Game) -> Self {
+    pub(super) fn new(g: &Game, chosen: &Chosen, c: &Arc<Colours>) -> Self {
+        let kind = |&(art, skins): &(usize, Skins)| {
+            let spec = &ART[art];
+            let sheet = spec.sheet.get_or_init(|| Sheet::load(spec));
+            Kind { spec, sheet, tables: sheet.tables(c, skins), site: OnceLock::new(), motion: BTreeMap::new() }
+        };
         let mut art = Self {
             shots: BTreeMap::new(),
-            kinds: g
-                .building_kinds
-                .iter()
-                .enumerate()
-                .map(|(i, k)| {
-                    let def = g.factions[k.faction].buildings.iter().find(|d| d.id == k.id)?;
-                    let chosen = selected(def.sprite.as_deref(), !g.building_combat[i].attacks.is_empty());
-                    if chosen.is_none() && (k.w < 2 || k.h < 2) { return None; }
-                    // Compact buildings (e.g. a 2x2 technology annex) use the narrow
-                    // spire. Never resample a sprite to fit another team's footprint.
-                    let name = match (role(g, i), k.w) {
-                        ("observatory" | "warren", 2) => "roost",
-                        ("great_nest", 2..=3) => "supply_pod",
-                        (name, _) => name,
-                    };
-                    let spec = chosen.or_else(|| ART.iter().find(|s| s.name == name))?;
-                    let skins = [colors::skin_rgb(def.skin.as_deref()), colors::skin_rgb(def.skin2.as_deref())];
-                    let sheet = spec.sheet.get_or_init(|| Sheet::load(spec));
-                    Some(Kind { spec, sheet, tables: sheet.tables(skins), motion: BTreeMap::new() })
-                })
-                .collect(),
+            kinds: chosen.iter().map(|k| k.as_ref().map(kind)).collect(),
+            colours: c.clone(),
+            site: OnceLock::new(),
+            heat: gaze::HEAT.map(|rgb| c.nearest(rgb)),
         };
         art.advance(g, 0);
         art
@@ -506,8 +559,9 @@ impl Buildings {
             let kind = self.kinds[b.kind].as_ref();
             let reveal = if !b.complete {
                 let def = &g.building_kinds[b.kind];
-                let site = kind.map(|k| k.spec.site);
-                let Some(phase) = construction::draw_site(fb, b, def, cam, site) else { continue };
+                let (slot, kit) = kind.map_or((&self.site, construction::beetles as fn() -> _), |k| (&k.site, k.spec.site));
+                let site = slot.get_or_init(|| kit().painted(&self.colours));
+                let Some(phase) = construction::draw_site(fb, b, def, cam, site, kind.is_some()) else { continue };
                 Some(phase)
             } else {
                 None
@@ -572,7 +626,7 @@ impl Buildings {
                     b.kind == shot.kind && b.swings.iter().flatten().any(|sw| sw.at == launched)
                         && k.pose(g, b).0 == shot.row
                 });
-                gaze::draw(fb, cam, shot, g.world.tick.saturating_sub(1), aligned, k.sheet);
+                gaze::draw(fb, cam, shot, g.world.tick.saturating_sub(1), aligned, k.sheet, self.heat);
                 continue;
             }
             let frame = &k.sheet.shots[shot.row * shot.travel * 2 + i];
@@ -645,7 +699,7 @@ mod tests {
             }
             assert_eq!(sheet.shade.len(), s.rows * s.shadow_frames);
             assert!(sheet.shade.iter().all(|f| !f.is_empty()), "{}", s.name);
-            let tables = sheet.tables([None, None]);
+            let tables = sheet.tables(&Colours::of(&Shown::default()), [None; 2]);
             for f in &sheet.body {
                 assert!(f.iter().any(|p| tables[0][p.ink as usize] != tables[1][p.ink as usize]), "{}", s.name);
             }
@@ -681,7 +735,7 @@ mod tests {
             factions,
             &[0, 1],
         );
-        let buildings = Buildings::new(&g);
+        let buildings = MatchArt::new(&g).buildings;
         for (k, kind) in g.building_kinds.iter().zip(&buildings.kinds) {
             assert!(kind.is_some(), "{}", k.id);
         }
@@ -736,7 +790,7 @@ mod tests {
         let depot = g.building_kind_index(0, "supply_depot").unwrap();
         let hall = g.building_kind_index(0, "command_center").unwrap();
         let id = g.add_building(hall, 1, 2, 2, false);
-        let art = Buildings::new(&g);
+        let art = MatchArt::new(&g).buildings;
         assert!(art.has(g.building(id).unwrap()));
         g.buildings[0].complete = true;
         let k = art.kinds[hall].as_ref().unwrap();
@@ -752,7 +806,7 @@ mod tests {
         }
         assert_ne!(pose, k.pose(&g, &g.buildings[0]));
         for skin in [[Some([72, 168, 120]), None], [None, Some([216, 176, 72])]] {
-            let changed = k.sheet.tables(skin);
+            let changed = k.sheet.tables(&art.colours, skin);
             assert_ne!(k.tables[0], changed[0]);
             for (i, &(_, part)) in k.sheet.inks.iter().enumerate() {
                 if part <= 1 {
@@ -784,7 +838,7 @@ mod tests {
         let gate = g.add_building(hall, 1, 1, 1, true);
         let old = g.add_building(depot, 1, 7, 1, true);
         let vault = g.add_building(depot, 1, 10, 1, false);
-        let mut art = Buildings::new(&g);
+        let mut art = MatchArt::new(&g).buildings;
         let pose = |art: &Buildings, g: &Game, id| {
             let b = g.building(id).unwrap();
             art.kinds[b.kind].as_ref().unwrap().pose(g, b)

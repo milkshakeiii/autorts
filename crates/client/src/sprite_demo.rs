@@ -42,6 +42,7 @@
 
 use std::collections::VecDeque;
 use std::f32::consts::{SQRT_2, TAU};
+use std::sync::Arc;
 
 use autorts_sim::map::{Map, TILE_PX, Tile};
 use autorts_sim::terrain::{FLY, Pos, SUB, WALK};
@@ -53,7 +54,8 @@ use crate::font::{text, text_shadowed, text_width};
 use crate::jumps::{self, Face, Hop, JumpPath, Timing};
 use crate::palette::{self, Palette};
 use crate::present::{FB_H, Framebuffer};
-use crate::sprites::{Frame, Paint, SpriteSet, UnitSprites, body_fade};
+use crate::sprites::{Frame, SpriteSet, Table, UnitSprites, body_fade};
+use crate::unit_art::{Colours, Shown, Skins};
 use crate::view::{Camera, MINIMAP_X, MINIMAP_Y, VIEW_H, VIEW_W, draw_frame_with, minimap_size};
 
 mod battle;
@@ -378,9 +380,10 @@ struct Shot {
 }
 
 impl Shot {
-    fn flame(&self, set: &SpriteSet) -> Option<Flame> {
+    fn flame(&self, set: &SpriteSet, tables: &[[Table; 2]]) -> Option<Flame> {
+        let table = &tables[self.sprite][0];
         Flame::launch(set, &set.units[self.sprite], (self.from.0, self.from.1 - self.lift),
-            self.ticks, ACT_FPS as f32 / TICKS_PER_SECOND as f32, |i| i)
+            self.ticks, ACT_FPS as f32 / TICKS_PER_SECOND as f32, |i| table[i as usize])
     }
 
     /// Where it is now: its shadow on the ground, and how high above it.
@@ -511,6 +514,11 @@ pub struct SpriteDemo {
     /// (C and X cycle them). Its team band is blue, the red side's red; the red side is otherwise
     /// as drawn.
     skins: [Option<usize>; 2],
+    /// The colours for the units and patches in those skins, and each sprite's on each side,
+    /// and the patches' (`wear`).
+    colours: Arc<Colours>,
+    tables: Vec<[Table; 2]>,
+    patch: Table,
     /// In the walks scene, each unit's circuit, and the columns' labels (world pixels).
     circuits: Vec<Option<Circuit>>,
     labels: Vec<(i32, i32, String)>,
@@ -556,6 +564,22 @@ fn radius_px(size: u32) -> i32 {
         3 => 16,
         _ => 22,
     }
+}
+
+/// The colours for the sprites and the matter patches, each sprite's on each side (the blue
+/// side's in its skins, the red side's as drawn), and the patches'.
+fn wear(sprites: &SpriteSet, skins: [Option<usize>; 2]) -> (Arc<Colours>, Vec<[Table; 2]>, Table) {
+    let blue: Skins = skins.map(|s| s.map(|i| colors::SKINS[i].1));
+    let mut shown = Shown::default();
+    shown.matter_patches();
+    for s in &sprites.units {
+        shown.palette(s.palette, blue);
+        shown.palette(s.palette, [None; 2]);
+    }
+    let c = Colours::of(&shown);
+    let tables = sprites.units.iter().map(|s| [c.table(s.palette, blue, 0), c.table(s.palette, [None; 2], 1)]).collect();
+    let patch = c.table(sprites.terrain(), [None; 2], 0);
+    (c, tables, patch)
 }
 
 impl SpriteDemo {
@@ -632,8 +656,9 @@ impl SpriteDemo {
         let trips = vec![None; world.units.len()];
         let legs = vec![(0, 0, false, false); LEGS.len()];
         let circuits = vec![None; world.units.len()];
+        let (colours, tables, patch) = wear(&sprites, [None; 2]);
         SpriteDemo {
-            world, sprites, shadows: shadows::Shadows::default(), skin, air_kind, timings, hops, looks, trips,
+            world, colours, tables, patch, sprites, shadows: shadows::Shadows::default(), skin, air_kind, timings, hops, looks, trips,
             selected: Vec::new(), scripted, legs, flash: None, skins: [None; 2], circuits, labels: Vec::new(),
             showcase: None, star: ("megabeast", &SHOWCASE), shots: Vec::new(), hits: Vec::new(),
             fighters: Vec::new(), battle: None,
@@ -994,11 +1019,8 @@ impl SpriteDemo {
     /// The palette: the debug colors, and the sprites' own, in each side's colors.
     pub fn palette(&self) -> Palette {
         let mut pal = Palette::debug();
-        self.sprites.set_palette(&mut pal);
         shadows::set_palette(&mut pal);
-        let skin = |s: Option<usize>| s.map(|i| colors::SKINS[i].1);
-        self.sprites.set_paint(&mut pal, 0, &Paint { team: Some(colors::TEAM[1].1), main: skin(self.skins[0]), second: skin(self.skins[1]) });
-        self.sprites.set_paint(&mut pal, 1, &Paint { team: Some(colors::TEAM[0].1), ..Paint::default() });
+        self.colours.set(&mut pal, [colors::TEAM[1].1, colors::TEAM[0].1]);
         pal
     }
 
@@ -1010,6 +1032,7 @@ impl SpriteDemo {
             Some(i) if i + 1 < colors::SKINS.len() => Some(i + 1),
             Some(_) => None,
         };
+        (self.colours, self.tables, self.patch) = wear(&self.sprites, self.skins);
     }
 
     /// The camera at the start: the plateau in the middle of the view, the map's top
@@ -1254,7 +1277,7 @@ impl SpriteDemo {
         for shot in &mut self.shots {
             shot.t += 1;
             if shot.t >= shot.ticks {
-                self.hits.push(Hit { sprite: shot.sprite, flame: shot.flame(&self.sprites), at: shot.to, t: 0 });
+                self.hits.push(Hit { sprite: shot.sprite, flame: shot.flame(&self.sprites, &self.tables), at: shot.to, t: 0 });
                 landed.push(*shot);
             }
         }
@@ -1528,8 +1551,9 @@ impl SpriteDemo {
                     let (l, t, _, _) = self.frame_rect(i);
                     let at = (l - cam.x, t - cam.y);
                     let side = (units[i].owner == RED) as usize;
+                    let table = &self.tables[self.skin[units[i].kind]][side];
                     if let Some(age) = self.looks[i].dead && let Some(keep) = body_fade((BODY_LIES - age) as u64) {
-                        self.sprites.draw_side_where(fb, self.frame(i), at, VIEW_H, side, keep);
+                        self.sprites.draw_where(fb, self.frame(i), at, VIEW_H, table, keep);
                     } else {
                         let f = self.frame(i);
                         if self.looks[i].work.is_some() && let Some(tool) = self.sprites.work_tools.get(&(f.x, f.y)) {
@@ -1538,20 +1562,16 @@ impl SpriteDemo {
                             let sites = [(6,14), (23,10), (30,0), (29,-10), (14,-14), (-29,-10), (-30,0), (-23,10)];
                             let (dx, dy) = sites[self.looks[i].facing];
                             let target = (worker.0 + dx, worker.1 + dy);
-                            if let Some(r) = self.sprites.regions.iter().find(|r| r.part == crate::sprites::Part::Team && r.shades.len() >= 3) {
-                                let first = if side == 0 { r.first } else { r.twin };
-                                let end = first + (r.shades.len() - 1) as u8;
-                                tool.draw_link(fb, worker, target, [end - 2, end - 1, end]);
-                            }
+                            tool.draw_link(fb, worker, target, table);
                             let t = &tool.frame;
-                            self.sprites.draw_side(fb, t, target.0 - t.ax as i32, target.1 - t.ay as i32, VIEW_H, side);
+                            self.sprites.draw(fb, t, (target.0 - t.ax as i32, target.1 - t.ay as i32), VIEW_H, table);
                         }
-                        self.sprites.draw_side(fb, f, at.0, at.1, VIEW_H, side);
+                        self.sprites.draw(fb, f, at, VIEW_H, table);
                     }
                 }
                 (Drawn::Patch(tx, ty), Some(f)) => {
                     let (x, y) = (tx * TILE_PX + TILE_PX / 2, (ty + 1) * TILE_PX);
-                    self.sprites.draw(fb, f, (x as f32 - f.ax).round() as i32 - cam.x, (y as f32 - f.ay).round() as i32 - cam.y, VIEW_H);
+                    self.sprites.draw(fb, f, ((x as f32 - f.ax).round() as i32 - cam.x, (y as f32 - f.ay).round() as i32 - cam.y), VIEW_H, &self.patch);
                 }
                 (Drawn::Patch(..), None) => {}
             }
@@ -1580,17 +1600,17 @@ impl SpriteDemo {
                 flame.tail(fb, cam, (h.at.0, h.at.1 - height), h.t);
             }
             let f = &s.hit[hit_frame(s, h.t).min(s.hit.len() - 1)];
-            self.sprites.draw(fb, f, (h.at.0 - f.ax).round() as i32 - cam.x, (h.at.1 - f.ay).round() as i32 - cam.y, VIEW_H);
+            self.sprites.draw(fb, f, ((h.at.0 - f.ax).round() as i32 - cam.x, (h.at.1 - f.ay).round() as i32 - cam.y), VIEW_H, &self.tables[h.sprite][0]);
         }
         for shot in &self.shots {
             let s = &self.sprites.units[shot.sprite];
-            if let (Some(flame), Some(height)) = (shot.flame(&self.sprites), shot.strike) {
+            if let (Some(flame), Some(height)) = (shot.flame(&self.sprites, &self.tables), shot.strike) {
                 flame.draw(fb, cam, (shot.to.0, shot.to.1 - height), shot.t);
                 continue;
             }
             let ((x, y), lift) = shot.place();
             let f = &s.shot[shot.frame(s.shot.len())];
-            self.sprites.draw(fb, f, (x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y, VIEW_H);
+            self.sprites.draw(fb, f, ((x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y), VIEW_H, &self.tables[shot.sprite][0]);
         }
         if let Some((x, y, ticks)) = self.flash {
             let r = 2 + ticks as i32 / 2;
@@ -1673,7 +1693,7 @@ impl SpriteDemo {
             fb.fill_rect(x, y, ICON_BOX, ICON_BOX, palette::PANEL_DARK);
             fb.rect_outline(x, y, ICON_BOX, ICON_BOX, palette::TEXT_DIM);
             match self.sprites.icon(&self.sprites.units[s].name, air) {
-                Some(f) => self.sprites.draw_side(fb, f, x + (ICON_BOX - f.w as i32) / 2, y + (ICON_BOX - f.h as i32) / 2, FB_H as i32, (side == RED) as usize),
+                Some(f) => self.sprites.draw(fb, f, (x + (ICON_BOX - f.w as i32) / 2, y + (ICON_BOX - f.h as i32) / 2), FB_H as i32, &self.tables[s][(side == RED) as usize]),
                 None => {
                     let name = shown_name(&self.sprites.units[s].name).to_uppercase();
                     text(fb, x + 3, y + 3, &name, palette::TEXT_DIM);
@@ -2772,12 +2792,23 @@ mod tests {
         assert!(tiles_of(&d, "dinosaur").iter().all(|&t| t == Tile::Low));
     }
     /// C and X cycle the blue side's main colors 1 and 2 through the skins and back to as drawn:
-    /// the blue side's shell entries take the skin, shaded as drawn; the red side's stay as drawn.
+    /// the blue side's shells take the skin, shaded as drawn; the red side's stay as drawn.
     #[test]
     fn c_and_x_cycle_the_blue_sides_colors() {
         let mut d = SpriteDemo::new(false);
-        let main = d.sprites.regions.iter().find(|r| r.part == crate::sprites::Part::Main).unwrap().clone();
-        let drawn = d.palette().rgb(main.twin);
+        use crate::sprites::{OWN_FIRST, Part};
+        // How far the Megabeast's shell is drawn from a skin's shades, or its own, on a side.
+        let far = |d: &SpriteDemo, side: usize, skin: Option<colors::Rgb>| {
+            let u = d.sprites.units.iter().position(|u| u.name == "megabeast").unwrap();
+            let (own, pal) = (&d.sprites.palettes[d.sprites.units[u].palette], d.palette());
+            let shell = own.colours.iter().enumerate().filter(|(_, c)| c.part == Part::Main);
+            shell.map(|(k, c)| {
+                let want = skin.map_or(c.rgb, |s| colors::shade(s, c.shade, own.top(Part::Main)));
+                let got = pal.rgb(d.tables[u][side][OWN_FIRST + k]);
+                got.iter().zip(want).map(|(a, b)| a.abs_diff(b)).max().unwrap()
+            }).max().unwrap()
+        };
+        assert!(far(&d, 0, None) < 32 && far(&d, 1, None) < 32, "{} {}", far(&d, 0, None), far(&d, 1, None));
         for want in 0..colors::SKINS.len() {
             d.cycle_skin(0);
             assert_eq!(d.skins[0], Some(want));
@@ -2788,11 +2819,8 @@ mod tests {
         d.cycle_skin(1);
         d.cycle_skin(1);
         assert_eq!(d.skins, [Some(0), Some(1)]);
-        let pal = d.palette();
-        let top = main.shades.iter().copied().fold(1.0, f32::max);
-        for (k, &t) in main.shades.iter().enumerate() {
-            assert_eq!(pal.rgb(main.first + k as palette::Index), colors::shade(colors::SKINS[0].1, t, top));
-        }
-        assert_eq!(pal.rgb(main.twin), drawn);
+        let skin = Some(colors::SKINS[0].1);
+        assert!(far(&d, 0, skin) < 32 && far(&d, 0, None) > 32, "{} {}", far(&d, 0, skin), far(&d, 0, None));
+        assert!(far(&d, 1, None) < 32 && far(&d, 1, skin) > 32, "{} {}", far(&d, 1, None), far(&d, 1, skin));
     }
 }

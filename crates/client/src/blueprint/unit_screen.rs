@@ -56,7 +56,8 @@ use autorts_sim::terrain::{Pos, SUB, TILE};
 use super::*;
 use crate::play::{Action, Selection};
 use crate::present::FB_W;
-use crate::sprites::Frame;
+use crate::sprites::{Frame, Table};
+use crate::unit_art::{MatchArt, Skins};
 use crate::view::{Camera, VIEW_H};
 
 /// The columns: the looks on the left, the yard in the middle, the stats on the right, where
@@ -126,6 +127,8 @@ struct Yard {
     posts: Vec<Pos>,
     /// Window ticks since the unit or every enemy has been gone.
     over: u32,
+    /// Whether its colours have the sprite picker's in them.
+    picking: bool,
 }
 
 /// What a yard's enemy is doing.
@@ -340,7 +343,7 @@ fn yard(team: &Faction, id: &str, cam: Camera) -> Result<Yard, String> {
     let hp = foes.iter().map(|&f| play.game.fighter(f).map_or(0, |f| f.hp)).collect();
     let mut guards = Guards { foes: foes.clone(), posts: posts.clone(), state: vec![Guard::Rest; foes.len()], hp };
     play.hook = Some(Box::new(move |g| guards.tick(g)));
-    Ok(Yard { play, cam, ours, foes, posts, over: 0 })
+    Ok(Yard { play, cam, ours, foes, posts, over: 0, picking: false })
 }
 
 fn back_rect() -> Rect {
@@ -389,15 +392,15 @@ fn cell_rect(shown: i32) -> Rect {
 }
 
 /// Draws a frame at `scale` times its size, its top left at a point, its colours through a
-/// table (the yard's for the unit), keeping to a box.
-fn blit(fb: &mut Framebuffer, f: &Frame, (x, y): (i32, i32), scale: i32, table: Option<&[Index; 256]>, (cx, cy, cw, ch): Rect) {
+/// table, keeping to a box.
+fn blit(fb: &mut Framebuffer, f: &Frame, (x, y): (i32, i32), scale: i32, table: &Table, (cx, cy, cw, ch): Rect) {
     let set = SpriteSet::shared();
     for r in 0..f.h {
         for c in 0..f.w {
             let i = set.pixel(f, c, r);
             let (px, py) = (x + c as i32 * scale, y + r as i32 * scale);
             if i != 0 && px >= cx && py >= cy && px + scale <= cx + cw && py + scale <= cy + ch {
-                fb.fill_rect(px, py, scale, scale, table.map_or(i, |t| t[i as usize]));
+                fb.fill_rect(px, py, scale, scale, table[i as usize]);
             }
         }
     }
@@ -486,8 +489,15 @@ impl Editor {
         if idle && self.unit.as_deref().is_some_and(|u| u.made_from != self.faction.to_toml()) {
             self.make_yard();
         }
+        // The picker's sprites have a share of the yard's colours while it's open.
+        let mut picked = Shown::default();
+        self.show_picker(&mut picked);
         let Some(u) = self.unit.as_deref_mut() else { return };
         let Ok(y) = &mut u.yard else { return };
+        if y.picking != u.picker.is_some() {
+            y.picking = u.picker.is_some();
+            y.play.art = MatchArt::showing(&y.play.game, picked);
+        }
         y.play.step();
         let g = &y.play.game;
         let done = g.world.unit(y.ours).is_none() || y.foes.iter().all(|&f| g.world.unit(f).is_none());
@@ -513,12 +523,28 @@ impl Editor {
         self.unit.as_deref()?.yard.as_ref().ok().map(|y| y.play.art.palette())
     }
 
-    /// The colours the unit is drawn in, in the yard: each sprite index to the palette's.
-    fn unit_table(&self) -> Option<&[Index; 256]> {
-        let u = self.unit.as_deref()?;
-        let y = u.yard.as_ref().ok()?;
-        let k = y.play.game.unit_kind_index(0, &u.id)?;
-        Some(y.play.art.table_of(k, 1))
+    /// The colours a sprite would be drawn in as the unit's: each of its indices to the
+    /// palette's.
+    fn unit_table(&self, form: &Form) -> Table {
+        let yard = self.unit.as_deref().and_then(|u| u.yard.as_ref().ok());
+        let colours = yard.map_or_else(|| self.colours(), |y| y.play.art.colours().clone());
+        colours.form(&form.name, self.unit_skins())
+    }
+
+    fn unit_skins(&self) -> Skins {
+        let u = self.unit_open().and_then(|id| self.faction.unit(id));
+        u.map_or([None; 2], |u| skins_of(u.skin.as_deref(), u.skin2.as_deref()))
+    }
+
+    /// Adds the picker's sprites to what the screen shows, if it's open: every form that moves
+    /// as the unit does, in the unit's colours.
+    pub(super) fn show_picker(&self, shown: &mut Shown) {
+        if self.unit.as_deref().is_some_and(|u| u.picker.is_some()) {
+            let flies = self.unit_flies();
+            for f in autorts_sim::art::forms().iter().filter(|f| f.air == flies) {
+                shown.form(&f.name, self.unit_skins());
+            }
+        }
     }
 
     /// Whether the unit flies: its sprites are flying forms.
@@ -945,7 +971,7 @@ impl Editor {
         if let Some(f) = icon(form) {
             let s = if f.w.max(f.h) as i32 * 2 <= BOX - 4 { 2 } else { 1 };
             let (fw, fh) = (f.w as i32 * s, f.h as i32 * s);
-            blit(fb, f, (x + (BOX - fw) / 2, y + (BOX - fh) / 2), s, self.unit_table(), (x + 1, y + 1, BOX - 2, BOX - 2));
+            blit(fb, f, (x + (BOX - fw) / 2, y + (BOX - fh) / 2), s, &self.unit_table(form), (x + 1, y + 1, BOX - 2, BOX - 2));
         }
         let tx = x + BOX + 6;
         text(fb, tx, y + 4, &form.set.to_uppercase(), palette::TEXT_DIM);
@@ -1067,13 +1093,12 @@ impl Editor {
         text(fb, x0 + w - 8 - text_width(&count), y0 + 23, &count, palette::TEXT_DIM);
         let unit = self.faction.unit(&u.id);
         let cur = autorts_sim::art::form(unit.map_or("", |u| u.sprite.as_str()), flies);
-        let table = self.unit_table();
         for s in 0..SHOWN_ROWS * COLS {
             let Some(form) = list.get((s + pk.top * COLS) as usize) else { break };
             let (cx, cy, cw, ch) = cell_rect(s);
             fb.fill_rect(cx, cy, cw, ch, palette::PANEL_DARK);
             if let Some(f) = icon(form) {
-                blit(fb, f, (cx + (cw - f.w as i32) / 2, cy + (ch - f.h as i32) / 2), 1, table, (cx, cy, cw, ch));
+                blit(fb, f, (cx + (cw - f.w as i32) / 2, cy + (ch - f.h as i32) / 2), 1, &self.unit_table(form), (cx, cy, cw, ch));
             }
             let on = form.name == cur.name;
             let pointed = self.pointer.is_some_and(|p| inside((cx, cy, cw, ch), p));

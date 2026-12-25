@@ -38,10 +38,11 @@ fn silhouettes(sheet: &Sheet) -> &'static [Vec<bool>; 8] {
     })
 }
 
-pub(super) fn draw(fb: &mut Framebuffer, cam: Camera, shot: &TowerShot, tick: u64, aligned: bool, sheet: &Sheet) {
-    static HEAT: OnceLock<[Index; 5]> = OnceLock::new();
-    let &[red, orange, yellow, cream, white] = HEAT
-        .get_or_init(|| [[220, 50, 40], [255, 132, 24], [250, 221, 24], [255, 246, 188], [250; 3]].map(nearest_entry));
+/// The beam's colours: red, orange, yellow, cream and white.
+pub(super) const HEAT: [Rgb; 5] = [[220, 50, 40], [255, 132, 24], [250, 221, 24], [255, 246, 188], [250; 3]];
+
+pub(super) fn draw(fb: &mut Framebuffer, cam: Camera, shot: &TowerShot, tick: u64, aligned: bool, sheet: &Sheet, heat: [Index; 5]) {
+    let [red, orange, yellow, cream, white] = heat;
     let (cx, cy) = CENTRES[shot.row];
     let (left, top) = (shot.from.0 - cam.x - cx - 48, shot.from.1 - cam.y - cy - 100);
     let end = (shot.to.0 - cam.x, shot.to.1 - cam.y);

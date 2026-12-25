@@ -55,7 +55,7 @@ fn fog_and_invisibility_hide_marks_flashes_and_ground_effects() {
     let hidden = draw(&g, &art, Some(1), &[]);
     assert!(hidden.px.iter().all(|&p| p == palette::LOW));
     let visible = draw(&g, &art, Some(2), &[]);
-    assert!(visible.px.iter().any(|&p| p == Hue::Frost.ink()[1]));
+    assert!(visible.px.iter().any(|&p| p == art.effects.of(Hue::Frost)[1]));
     assert!(visible.px[VIEW_H as usize * crate::present::FB_W..].iter().all(|&p| p == palette::LOW));
 
     let mut g = flat_game(30, 15);
@@ -197,7 +197,8 @@ fn a_veil_comes_down_over_a_unit_and_its_enemy_only_sees_it_go() {
     g.step();
     art.update(&g);
     let drawn = |fb: &Framebuffer| -> Vec<usize> { (0..fb.px.len()).filter(|&i| fb.px[i] != palette::LOW).collect() };
-    let rim = |fb: &Framebuffer| fb.px.iter().filter(|&&c| c == veil_ink()[1]).count();
+    let veil = art.effects.veil()[1];
+    let rim = |fb: &Framebuffer| fb.px.iter().filter(|&&c| c == veil).count();
     let whole = drawn(&draw(&g, &art, Some(2), &[]));
     g.cast(id, "Cloak", CastTarget::Myself).unwrap();
     while !g.invisible(id) {
@@ -241,7 +242,7 @@ fn a_veil_comes_down_over_a_unit_and_its_enemy_only_sees_it_go() {
 #[test]
 fn the_new_abilities_are_drawn() {
     use autorts_sim::fights::game_changed;
-    let count = |fb: &Framebuffer, hue: Hue| fb.px.iter().filter(|&&p| p == hue.ink()[1]).count();
+    let count = |art: &MatchArt, fb: &Framebuffer, hue: Hue| fb.px.iter().filter(|&&p| p == art.effects.of(hue)[1]).count();
     let cast = |ability: &str, name: &str, aim: Option<CastTarget>, hue: Hue| {
         let mut g = game_changed(30, 15, |f| {
             for u in f.units.iter_mut().filter(|u| u.id == "marine" || u.id == "hydralisk") {
@@ -257,7 +258,7 @@ fn the_new_abilities_are_drawn() {
         g.step();
         let mut art = MatchArt::new(&g);
         art.update(&g);
-        let before = count(&draw(&g, &art, None, &[]), hue);
+        let before = count(&art, &draw(&g, &art, None, &[]), hue);
         if let Some(aim) = aim {
             let aim = if matches!(aim, CastTarget::Unit(_)) { CastTarget::Unit(foe) } else { aim };
             g.cast(m, name, aim).unwrap();
@@ -266,7 +267,7 @@ fn the_new_abilities_are_drawn() {
         for _ in 0..48 {
             g.step();
             art.update(&g);
-            most = most.max(count(&draw(&g, &art, None, &[]), hue));
+            most = most.max(count(&art, &draw(&g, &art, None, &[]), hue));
         }
         assert!(most > before + 3, "{name}: {before} to {most}");
     };
@@ -314,7 +315,7 @@ fn burnt_mana_drains_off_a_bar() {
         let s = &art.set.units[art.kinds[u.kind].sprite];
         let row = y - s.stand[art.looks[&foe].facing].ay.round() as i32 - 2;
         let count = |hues: &[Index]| (x - w / 2 + 1..x + w / 2 - 1).filter(|&i| hues.contains(&fb.get(i as usize, row as usize))).count();
-        seen.push((count(&[Hue::Pulse.ink()[1]]), count(&[Hue::Fire.ink()[1], Hue::Fire.ink()[3]])));
+        seen.push((count(&[art.effects.of(Hue::Pulse)[1]]), count(&[art.effects.of(Hue::Fire)[1], art.effects.of(Hue::Fire)[3]])));
         g.step();
     }
     let inside = 2 * art.kinds[g.world.unit(foe).unwrap().kind].ring.0 as usize - 2;

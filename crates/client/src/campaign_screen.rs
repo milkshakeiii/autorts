@@ -34,16 +34,19 @@
 //! far left back towards it), and the cards' layout.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use autorts_sim::campaign::{self, Genre, Level, Progress, levels};
 use autorts_sim::data::{Faction, Movement};
 
+use crate::colors;
 use crate::font::{text, text_scaled, text_width};
-use crate::palette::{self, Index};
+use crate::palette::{self, Index, Palette};
 use crate::play::{HUMAN_BOT, Play, Result_};
 use crate::present::{FB_H, FB_W, Framebuffer};
 use crate::screens::{ScreenButton, button, clock_seed, inside};
-use crate::sprites::{Frame, SpriteSet};
+use crate::sprites::{Frame, SpriteSet, Table};
+use crate::unit_art::{Colours, Shown};
 
 const W: i32 = FB_W as i32;
 const H: i32 = FB_H as i32;
@@ -160,6 +163,13 @@ struct World {
     levels: Vec<usize>,
 }
 
+impl World {
+    /// The creature shown on it, by its form's name.
+    fn creature(&self) -> Option<&'static str> {
+        autorts_sim::art::forms().iter().find(|f| f.set == self.set && !f.air).map(|f| f.name.as_str())
+    }
+}
+
 /// The worlds, in the order they're first met. The first is home, where it
 /// starts and ends: the top right. The others run from the far left back towards
 /// it, up and down by turns, so the way home is the way across the map.
@@ -216,14 +226,14 @@ fn disc(fb: &mut Framebuffer, (cx, cy): (i32, i32), r: i32, c: Index) {
 }
 
 /// A sprite's frame, its middle at a point, at `scale` times its size.
-fn blit(fb: &mut Framebuffer, f: &Frame, (cx, cy): (i32, i32), scale: i32) {
+fn blit(fb: &mut Framebuffer, f: &Frame, table: &Table, (cx, cy): (i32, i32), scale: i32) {
     let set = SpriteSet::shared();
     let (x, y) = (cx - f.w as i32 * scale / 2, cy - f.h as i32 * scale / 2);
     for r in 0..f.h {
         for c in 0..f.w {
             let i = set.pixel(f, c, r);
             if i != 0 {
-                fb.fill_rect(x + c as i32 * scale, y + r as i32 * scale, scale, scale, i);
+                fb.fill_rect(x + c as i32 * scale, y + r as i32 * scale, scale, scale, table[i as usize]);
             }
         }
     }
@@ -502,6 +512,25 @@ impl Campaign {
         }
     }
 
+    pub fn palette(&self) -> Palette {
+        self.colours().screen(colors::team_of(None))
+    }
+
+    /// The colours for the creatures shown, all as they're drawn: the map's worlds have one
+    /// each on them, and the pick its heroes.
+    fn colours(&self) -> Arc<Colours> {
+        let mut shown = Shown::default();
+        for c in worlds().iter().filter_map(World::creature) {
+            shown.form(c, [None; 2]);
+        }
+        for (a, ..) in self.buttons() {
+            if let CampaignAction::Pick(id) = a && let Some(u) = self.team.units.iter().find(|u| u.id == id) {
+                shown.form(&u.sprite, [None; 2]);
+            }
+        }
+        Colours::of(&shown)
+    }
+
     /// The three heroes, each as it's drawn, over its name.
     fn draw_pick(&self, fb: &mut Framebuffer) {
         self.draw_card(fb, &self.level().world, &campaign::socket_name(&self.team, campaign::ARMY_HERO), None, &[]);
@@ -513,7 +542,7 @@ impl Campaign {
             let form = autorts_sim::art::form(&u.sprite, u.movement.contains(&Movement::Fly));
             if let Some(f) = SpriteSet::shared().icon(form.name.trim_end_matches("_air"), form.air) {
                 let scale = if f.w.max(f.h) as i32 * 2 <= PICK_H - 8 { 2 } else { 1 };
-                blit(fb, f, (x + w / 2, PICK_Y + PICK_H / 2), scale);
+                blit(fb, f, &self.colours().form(&form.name, [None; 2]), (x + w / 2, PICK_Y + PICK_H / 2), scale);
             }
         }
     }
@@ -548,13 +577,14 @@ impl Campaign {
             }
         }
         // The worlds: a disc each, one of its creatures on it, its name over it.
+        let colours = self.colours();
         const FILL: [Index; 5] = [palette::BASE, palette::WATER, palette::HIGH, palette::DRY, palette::ROCK];
         for (k, w) in worlds.iter().enumerate() {
             disc(fb, w.at, WORLD_R, palette::TEXT_DIM);
             disc(fb, w.at, WORLD_R - 1, FILL[k % FILL.len()]);
-            let creature = autorts_sim::art::forms().iter().find(|f| f.set == w.set && !f.air).and_then(|f| SpriteSet::shared().icon(&f.name, false));
-            if let Some(f) = creature.filter(|f| (f.w.max(f.h) as i32) < 2 * WORLD_R) {
-                blit(fb, f, w.at, 1);
+            let creature = w.creature().and_then(|c| Some((c, SpriteSet::shared().icon(c, false)?)));
+            if let Some((name, f)) = creature.filter(|(_, f)| (f.w.max(f.h) as i32) < 2 * WORLD_R) {
+                blit(fb, f, &colours.form(name, [None; 2]), w.at, 1);
             }
             let name = w.name.to_uppercase();
             text(fb, w.at.0 - text_width(&name) / 2, w.at.1 - WORLD_R - 14, &name, palette::TEXT_DIM);

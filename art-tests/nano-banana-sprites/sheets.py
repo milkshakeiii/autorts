@@ -642,6 +642,47 @@ def frame_count(action: dict, facing: str) -> int:
     return counts[SHORT[facing]] if isinstance(counts, dict) else counts
 
 
+def shadow_art(m: dict, folder: Path, index: list, contacts: dict, casts: dict) -> None:
+    """Expand a feet-band profile or read projected heights. Only the profile mirrors with the art."""
+    spec = m.get("shadow", {})
+    if not spec:
+        return
+    name = m["name"]
+    assert spec.keys() <= {"contacts", "sheet", "cell", "point", "rows"}, (name, "unknown shadow field")
+    for side, points in spec.get("contacts", {}).items():
+        assert m["form"] == "ground" and side in m["facings"], (name, side)
+        assert len(points) >= 2 and all(len(p) == 2 for p in points), (name, side)
+        assert np.isfinite(points).all() and all(y >= 0 for x, y in points), (name, side)
+        assert all(a[0] < b[0] for a, b in zip(points, points[1:])), (name, side)
+        contacts[LONG[side]] = ("left", points)
+        if m["mirror_west"]:
+            for mirror, src in MIRROR.items():
+                if src == LONG[side]:
+                    contacts[mirror] = ("right", points)
+    if spec.keys() == {"contacts"}:
+        return
+
+    # A cast sheet uses the same frame numbers, with explicit rows even for flipped poses.
+    with Image.open(folder / spec["sheet"]) as image:
+        assert image.mode == "L", (name, "shadow sheet must be 8-bit grayscale")
+        sheet = np.asarray(image)
+    w, h = spec["cell"]
+    px, py = spec["point"]
+    assert all(type(t) is int for t in (w, h, px, py)) and w > 0 and h > 0, name
+    assert sheet.shape[0] % h == sheet.shape[1] % w == 0 and spec["rows"], name
+    actions = dict(index)
+    for action, rows in spec["rows"].items():
+        assert action in actions and action in m and rows, (name, action)
+        for side, row in rows.items():
+            facing = LONG[side]
+            src = MIRROR.get(facing, facing) if m["mirror_west"] else facing
+            count = frame_count(m[action], src)
+            assert type(row) is int and 0 <= row < sheet.shape[0] // h and count * w <= sheet.shape[1], name
+            for i in range(count):
+                cell = sheet[row*h:(row+1)*h, i*w:(i+1)*w]
+                casts[facing, actions[action], i] = (cell, px, py)
+
+
 def load(unit: str) -> dict:
     """A unit from its sheets, in export_demo.unit_art's shape, all eight facings, the west side
     flipped; with masks, the colour regions of each frame by id, as its mask sheet marks them; and
@@ -649,12 +690,14 @@ def load(unit: str) -> dict:
     ground, air, shot = FORMS[unit]
     SET = SET_OF[unit]
     frames, masks, strides, launches, effects, icons = [], {}, {}, {}, [], {}
+    contacts, casts = {}, {}
     others, burst, volleys = {}, None, {}
     apex = air_fps = 0.0
     for name, index in ((ground, GROUND), (air, AIR)):
         if name is None:
             continue
         m = manifest(name)
+        shadow_art(m, ART / SET, index, contacts, casts)
         sheet = np.asarray(Image.open(ART / SET / m["sheet"]).convert("RGBA"))
         team = np.asarray(Image.open(ART / SET / m["mask"]))
         icons[m["form"]] = (np.asarray(Image.open(ART / SET / m["icon"]).convert("RGBA")),
@@ -703,7 +746,8 @@ def load(unit: str) -> dict:
                     burst = dict(until=a["until"], rate=a["rate"], spread=a["spread"])
     if shot is None:
         return dict(frames=frames, masks=masks, strides=strides, launches=launches, others=others, burst=burst,
-                    volleys=volleys, effects=effects, straight=None, apex=apex, air_fps=air_fps, icons=icons)
+                    volleys=volleys, effects=effects, straight=None, apex=apex, air_fps=air_fps, icons=icons,
+                    contacts=contacts, casts=casts)
     m = manifest(shot)
     sheet = np.asarray(Image.open(ART / SET / m["sheet"]).convert("RGBA"))
     W, H = m["cell"]
@@ -724,7 +768,7 @@ def load(unit: str) -> dict:
     straight = (m["speed"], m["hit"]["ticks_per_frame"], m["strike_height"]) if m["flight"] == "straight" else None
     return dict(frames=frames, masks=masks, strides=strides, launches=launches, others=others, burst=burst,
                 volleys=volleys, effects=effects, straight=straight, stream_frames=m["shot"].get("stream_frames", 0),
-                apex=apex, air_fps=air_fps, icons=icons)
+                apex=apex, air_fps=air_fps, icons=icons, contacts=contacts, casts=casts)
 
 
 def _box(f: np.ndarray) -> tuple[int, int, int, int] | None:

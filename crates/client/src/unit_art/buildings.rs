@@ -19,6 +19,7 @@ struct Tower {
 }
 
 struct Spec {
+    site: fn() -> &'static construction::Kit,
     name: &'static str,
     footprint: Point,
     rows: usize,
@@ -34,13 +35,18 @@ struct Spec {
 
 macro_rules! file {
     ($set:ident, $name:literal, $suffix:literal) => {
-        include_bytes!(concat!("../../../../art/", stringify!($set), "/buildings/", $name, $suffix, ".png"))
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"), "/../../art/", stringify!($set), "/buildings/", $name, $suffix, ".png"
+        ))
     };
 }
+
+mod construction;
 
 macro_rules! sprite {
     ($set:ident, $name:literal, $size:expr, $rows:literal, $anchor:expr, $shade:expr, $frames:expr, $tower:expr) => {
         Spec {
+            site: construction::$set,
             name: $name,
             footprint: $size,
             rows: $rows,
@@ -57,7 +63,7 @@ macro_rules! sprite {
 }
 
 #[rustfmt::skip]
-static ART: [Spec; 25] = [
+static ART: [Spec; 31] = [
     sprite!(beetles, "great_nest",  (4, 3), 1, (64, 119), (62, 42), 1, None),
     sprite!(beetles, "supply_pod",  (2, 2), 3, (32, 59),  (25, 30), 1, None),
     sprite!(beetles, "extractor",   (2, 2), 1, (32, 57),  (28, 27), 1, None),
@@ -94,6 +100,12 @@ static ART: [Spec; 25] = [
     sprite!(dinosaurs, "stone_gaze", (2, 2), 8, (48, 100), (31, 29), FRAMES, Some(Tower {
         shot: None, travel: 10, muzzle: gaze::CENTRES,
     })),
+    sprite!(robots, "turbine", (2, 2), 1, (32, 60), (31, 33), 1, None),
+    sprite!(robots, "relay", (3, 3), 1, (48, 107), (42, 47), FRAMES, None),
+    sprite!(robots, "works", (4, 3), 1, (64, 121), (60, 59), 1, None),
+    sprite!(aliens, "cube_cache", (2, 2), 1, (32, 73), (28, 26), 1, None),
+    sprite!(aliens, "phase_gate", (3, 3), 1, (48, 103), (42, 38), 1, None),
+    sprite!(aliens, "player_hub", (4, 3), 1, (64, 126), (61, 61), 1, None),
 ];
 
 /// Only opaque pixels, in coordinates relative to the ground anchor. Cache the
@@ -108,6 +120,7 @@ type Frame = Vec<Dot>;
 
 struct Sheet {
     body: Vec<Frame>,
+    projections: Vec<OnceLock<construction::Projection>>,
     idle: Option<Frame>,
     lanterns: Vec<Frame>,
     /// One fixed target per variant or facing, relative to the drawn anchor.
@@ -129,6 +142,13 @@ fn decode(bytes: &[u8], format: png::ColorType) -> (usize, usize, Vec<u8>) {
 
 fn lum([r, g, b]: Rgb) -> f32 {
     0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32
+}
+
+// Match the original blue shade independently of the chosen team colour.
+fn team_inks(rgb: Rgb, blue: &[[f32; 3]]) -> [Index; 2] {
+    let l = lab(rgb);
+    let i = (0..blue.len()).min_by(|&a, &b| d2(l, blue[a]).total_cmp(&d2(l, blue[b]))).unwrap();
+    std::array::from_fn(|side| (colours().band + side * blue.len() + i) as Index)
 }
 
 impl Sheet {
@@ -215,7 +235,8 @@ impl Sheet {
             }
         }
         let light = stats.map(|(sum, n, max)| ((sum / n.max(1) as f64).max(1.) as f32, max));
-        Self { body, idle, lanterns, targets, shade, shots, inks, light }
+        let projections = (0..spec.rows).map(|_| OnceLock::new()).collect();
+        Self { body, projections, idle, lanterns, targets, shade, shots, inks, light }
     }
 
     fn tables(&self, skins: [Option<Rgb>; 2]) -> [Vec<Index>; 2] {
@@ -226,10 +247,7 @@ impl Sheet {
                 .iter()
                 .map(|&(rgb, part)| {
                     if part == 1 {
-                        // Match the original blue shade independently of the chosen team colour.
-                        let l = lab(rgb);
-                        let i = (0..blue.len()).min_by(|&a, &b| d2(l, blue[a]).total_cmp(&d2(l, blue[b]))).unwrap();
-                        return (c.band + side * blue.len() + i) as Index;
+                        return team_inks(rgb, &blue)[side];
                     }
                     if part >= 2 {
                         let k = part as usize - 2;
@@ -479,16 +497,22 @@ impl Buildings {
     }
 
     pub(crate) fn has(&self, b: &Building) -> bool {
-        b.complete && self.kinds[b.kind].is_some()
+        !b.complete || self.kinds[b.kind].is_some()
     }
 
     pub(crate) fn draw(&self, fb: &mut Framebuffer, g: &Game, cam: Camera) {
         let mut visible = Vec::with_capacity(g.buildings.len());
         for b in &g.buildings {
-            if !self.has(b) {
-                continue;
-            }
-            let k = self.kinds[b.kind].as_ref().unwrap();
+            let kind = self.kinds[b.kind].as_ref();
+            let reveal = if !b.complete {
+                let def = &g.building_kinds[b.kind];
+                let site = kind.map(|k| k.spec.site);
+                let Some(phase) = construction::draw_site(fb, b, def, cam, site) else { continue };
+                Some(phase)
+            } else {
+                None
+            };
+            let Some(k) = kind else { continue };
             let at = k.position(g, b, cam);
             if at.0 < -128 || at.0 >= VIEW_W + 128 || at.1 < -128 || at.1 >= VIEW_H + k.spec.anchor.1 {
                 continue;
@@ -496,17 +520,29 @@ impl Buildings {
             let (row, f) = k.pose(g, b);
             let n = k.spec.shadow_frames;
             let shade = &k.sheet.shade[row * n + f % n];
-            paint(fb, shade, at, None);
+            if let Some(phase) = reveal {
+                construction::shadow(fb, shade, at, phase);
+            } else {
+                paint(fb, shade, at, None);
+            }
             let idle = k.sheet.idle.as_ref().filter(|_| b.active.is_empty());
             let frame = idle.unwrap_or(&k.sheet.body[row * FRAMES + f]);
-            visible.push((at, frame, &k.tables[side(b.owner)], &k.sheet.lanterns));
+            visible.push((at, k, row, frame, side(b.owner), reveal));
         }
         visible.sort_by_key(|(at, ..)| at.1);
-        for (at, frame, table, lanterns) in visible {
+        for (at, k, row, frame, owner, reveal) in visible {
+            let table = &k.tables[owner];
+            if let Some(phase) = reveal {
+                // A moving idle loop must keep the same silhouette throughout the scan.
+                let first = k.sheet.idle.as_ref().unwrap_or(&k.sheet.body[row * FRAMES]);
+                let scan = k.sheet.projections[row].get_or_init(|| construction::Projection::new(first, k));
+                scan.paint(fb, at, first, table, owner, phase);
+                continue;
+            }
             paint(fb, frame, at, Some(table));
-            if !lanterns.is_empty() {
+            if !k.sheet.lanterns.is_empty() {
                 let f = g.world.tick * 18 / TICKS_PER_SECOND as u64;
-                paint(fb, &lanterns[f as usize % FRAMES], at, Some(table));
+                paint(fb, &k.sheet.lanterns[f as usize % FRAMES], at, Some(table));
             }
         }
     }
@@ -701,7 +737,7 @@ mod tests {
         let hall = g.building_kind_index(0, "command_center").unwrap();
         let id = g.add_building(hall, 1, 2, 2, false);
         let art = Buildings::new(&g);
-        assert!(!art.has(g.building(id).unwrap()));
+        assert!(art.has(g.building(id).unwrap()));
         g.buildings[0].complete = true;
         let k = art.kinds[hall].as_ref().unwrap();
         assert_eq!(k.pose(&g, &g.buildings[0]), (0, 0));

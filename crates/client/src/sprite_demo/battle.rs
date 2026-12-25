@@ -177,7 +177,7 @@ fn stats(name: &str) -> Stats {
     match name {
         // Its gore, then its crystal shot, which lands with the crystal (`Shot`).
         "megabeast" => Stats {
-            hp: 370,
+            hp: 410,
             sight: 240.0,
             weapons: &[
                 Weapon { act: Act::Melee, reach: 8.0, damage: 60, cooldown: 30, strike: 4 },

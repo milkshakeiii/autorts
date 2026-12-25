@@ -148,7 +148,8 @@ pub fn face(map: &Map, x: i32, y: i32) -> Option<Face> {
 /// - Beside a face looking east or west a sprite is seen side on, so the point is as far
 ///   back as the feet. The face slopes across its tile, from the cliff's height on the
 ///   plateau's side to nothing on the low ground's, and the plateau is solid below its
-///   height.
+///   height. (That's the demo's face. A match's is a straight wall at the low side, which
+///   `plan` keeps clear of too.)
 /// - In the shadow under a north-facing edge, the plateau stands in front: a point drawn
 ///   below the edge is behind it.
 ///
@@ -271,8 +272,9 @@ fn highest(fs: &[&Frame], f: impl Fn(&Frame) -> f32) -> f32 {
 ///   lands the carried distance onto the plateau.
 ///
 /// On the low ground, where it walks up and crouches or lands and walks away, no part of
-/// it below the cliff's height reaches into the rock (`in_rock`): a long head or tail
-/// moves the takeoff or landing back from the cliff. `outline` gives a frame's opaque
+/// it below the cliff's height reaches into the rock (`in_rock`), or over the rim of a
+/// match's straight side cliff: a long head or tail moves the takeoff or landing back
+/// from the cliff. `outline` gives a frame's opaque
 /// pixels, each as its x from the ground point and its height above it.
 pub fn plan(
     c: &Crossing, lateral: f32, sprite: &UnitSprites, timing: &Timing, outline: &dyn Fn(&Frame) -> Vec<(f32, f32)>,
@@ -289,10 +291,12 @@ pub fn plan(
     let lands: Vec<&Frame> = jump[(timing.a1 + 1).min(n - 1)..].iter().collect();
     let walk: Vec<&Frame> = walk.iter().collect();
     let points = |fs: &[&Frame]| fs.iter().flat_map(|&f| outline(f)).collect::<Vec<_>>();
-    // How far frames reach along x (`sgn`), below the cliff's height, past their height:
-    // a face slopes one tile across for its height, so a point may be as far into the
-    // face's tile as it is high.
-    let reach = |fs: &[&Frame], sgn: f32| points(fs).into_iter().filter(|&(_, h)| h < C).map(|(dx, h)| sgn * dx - h.max(0.0) + CLEAR).fold(0.0, f32::max);
+    // How far frames reach along x (`sgn`), below the cliff's height: a match's side cliffs
+    // drop straight from the rim to the low ground (`map_art`).
+    let reach = |fs: &[&Frame], sgn: f32| points(fs).into_iter().filter(|&(_, h)| h < C).map(|(dx, _)| sgn * dx + CLEAR).fold(0.0, f32::max);
+    // The same past their height, on the demo's side cliffs, which slope one tile across for
+    // their height. `side_clearance` is space added to this one.
+    let slope = |fs: &[&Frame], sgn: f32| points(fs).into_iter().filter(|&(_, h)| h < C).map(|(dx, h)| sgn * dx - h.max(0.0) + CLEAR).fold(0.0, f32::max);
     // How far below the ground point frames draw.
     let drop = |fs: &[&Frame]| points(fs).into_iter().map(|(_, h)| CLEAR - h).fold(f32::NEG_INFINITY, f32::max);
     fn both<'a>(a: &[&'a Frame], b: &[&'a Frame]) -> Vec<&'a Frame> {
@@ -359,7 +363,8 @@ pub fn plan(
             });
             let (tx, lx) = if c.down {
                 // Landing, the tail is toward the cliff; it lands at least far enough out.
-                let mut out = (d - sgn * back).max(reach(&both(&lands, &walk), -sgn)) + space;
+                let behind = both(&lands, &walk);
+                let mut out = ((d - sgn * back).max(slope(&behind, -sgn)) + space).max(reach(&behind, -sgn));
                 if sprite.side_clearance.is_some() {
                     // Even the raised tail tip should finish in front of the wall.
                     let tail = lands.iter().flat_map(|f| outline(f))
@@ -370,7 +375,7 @@ pub fn plan(
             } else {
                 // Walking up and crouching, the head is toward the cliff.
                 let approach = both(&crouch, &walk);
-                let mut back_off = (d + sgn * front).max(reach(&approach, sgn)) + space;
+                let mut back_off = ((d + sgn * front).max(slope(&approach, sgn)) + space).max(reach(&approach, sgn));
                 if let Some(gap) = sprite.rim_clearance {
                     // A floating tool can reach farther than the feet even above the sloping face.
                     let extent = highest(&approach, |f| if sgn > 0. { f.w as f32 - f.ax } else { f.ax + 1. });
@@ -388,14 +393,14 @@ pub fn plan(
 /// that `stand`, its standing picture in the crossing's facing, draws clear of it, and
 /// never nearer than the middle of the tile past it. Up, nothing of it hangs back over the
 /// face: Henry, of the 2x2 beetle landing a tile onto the plateau with its back half over
-/// the face, "the west-facing jump lands too early". Down, a point may reach as far into the
-/// face's tile as it is high, as a jumper's landing may (`plan`).
+/// the face, "the west-facing jump lands too early". Down, nothing of it lower than the cliff
+/// reaches back over the wall, as with a jumper's landing (`plan`).
 pub fn flier_lands_x(c: &Crossing, stand: &Frame, outline: &dyn Fn(&Frame) -> Vec<(f32, f32)>) -> f32 {
     let sgn = c.dir().0 as f32;
     let far = c.tile.0 as f32 * C + if sgn > 0.0 { C } else { 0.0 };
     let points = outline(stand);
     let back = if c.down {
-        points.iter().filter(|&&(_, h)| h < C).map(|&(dx, h)| -sgn * dx - h.max(0.0) + CLEAR).fold(0.0, f32::max)
+        points.iter().filter(|&&(_, h)| h < C).map(|&(dx, _)| -sgn * dx + CLEAR).fold(0.0, f32::max)
     } else {
         points.iter().map(|&(dx, _)| -sgn * dx + CLEAR).fold(0.0, f32::max)
     };
@@ -816,6 +821,33 @@ mod tests {
                         assert!(p.take.1 - far >= base, "{name}: {p:?}");
                         assert!(p.land().1 < base, "{name}: {p:?}");
                     }
+                }
+            }
+        }
+    }
+
+    /// Henry, 2026-12-25, of the cliffs' sides: "And east/west?" A match draws them as straight
+    /// walls, and the Megabeast's tusks and the third robot's gun lay over the rim.
+    #[test]
+    fn nothing_low_hangs_over_the_rim_of_a_side_cliff() {
+        let set = SpriteSet::shared();
+        for u in set.units.iter().filter(|u| u.name != "scout" && !u.walk[Crossing { face: Face::East, down: false, tile: (5, 5) }.facing()].is_empty()) {
+            for face in [Face::East, Face::West] {
+                for down in [false, true] {
+                    let c = Crossing { face, down, tile: (5, 5) };
+                    let l = leap(&c, u, &|f| set.outline(f));
+                    let jump = &u.jump[c.facing()];
+                    let frames: Vec<&Frame> = if jump.is_empty() {
+                        vec![&u.stand[c.facing()]]
+                    } else {
+                        let t = Timing::with_air(jump, u.air_fps);
+                        if down { jump[(t.a1 + 1).min(jump.len() - 1)..].iter().collect() } else { jump[1..t.a0.max(2)].iter().collect() }
+                    };
+                    let sgn = c.dir().0 as f32;
+                    let (gap, toward) = if down { (l.land, -sgn) } else { (l.take, sgn) };
+                    let over = frames.iter().flat_map(|f| set.outline(f)).filter(|&(_, h)| h < C)
+                        .map(|(x, _)| toward * x - gap as f32).fold(f32::MIN, f32::max);
+                    assert!(over <= 0.0, "{} {c:?}: {over} px over the rim", u.name);
                 }
             }
         }

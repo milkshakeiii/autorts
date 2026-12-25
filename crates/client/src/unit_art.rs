@@ -41,6 +41,7 @@ use std::sync::{Arc, OnceLock};
 use autorts_sim::combat::{CastTarget, Target};
 use autorts_sim::data::{AttackType, Resource};
 use autorts_sim::game::{Game, GatherPhase, Task};
+use autorts_sim::jump::{Jump, Part};
 use autorts_sim::map::TILE_PX;
 use autorts_sim::terrain::{Pos, SUB};
 use autorts_sim::world::TICKS_PER_SECOND;
@@ -48,6 +49,7 @@ use autorts_sim::world::TICKS_PER_SECOND;
 use crate::colors::{self, Rgb};
 use crate::shadows;
 use crate::flame::Flame;
+use crate::jumps::{self, Wing};
 use crate::map_art::MapArt;
 use crate::palette::{self, Index, Palette};
 use crate::present::{FB_W, Framebuffer};
@@ -203,6 +205,8 @@ struct Look {
     builder: bool,
     /// The transformation it's going through, if any.
     morph: Option<Morph>,
+    /// The jump over a cliff it's in the middle of, if any.
+    jump: Option<Jump>,
     /// Whether it's invisible, and when it last turned so or back.
     hid: bool,
     turned: Option<u64>,
@@ -617,7 +621,7 @@ impl MatchArt {
             alive.insert(u.id);
             let ka = &self.kinds[u.kind];
             let s = &set.units[ka.sprite];
-            let p = px(u.pos);
+            let p = self.at(u);
             let fresh = !self.looks.contains_key(&u.id);
             let l = self.looks.entry(u.id).or_insert_with(|| Look::new(u.kind, u.owner, p, None));
             (l.kind, l.owner) = (u.kind, u.owner);
@@ -633,6 +637,17 @@ impl MatchArt {
             l.beat = l.beat.wrapping_add(n as u64);
             if u.hidden {
                 (l.act, l.work, l.still) = (None, None, STAND_AFTER);
+                continue;
+            }
+            // A jump over a cliff: nothing else shows till it has landed.
+            l.jump = u.jump;
+            if let Some(j) = &u.jump {
+                (l.act, l.work, l.morph, l.still, l.vel) = (None, None, None, 0, (0.0, 0.0));
+                l.facing = j.crossing.facing();
+                l.want = l.facing;
+                if matches!(j.part().0, Part::Approach | Part::Out) {
+                    l.phase += d.0.hypot(d.1) / s.stride[2].max(0.1);
+                }
                 continue;
             }
             let nf = n as f32;
@@ -761,8 +776,10 @@ impl MatchArt {
                 let s = &set.units[self.kinds[l.kind].sprite];
                 let len = s.death[l.facing].len().max(s.air_death[l.facing].len()) as u64;
                 let remove_at = clock + len * TICKS_PER_SECOND as u64 / ACT_FPS + BODY_LIES;
+                // (One that dies in the air comes down where it was going to land, not on the rock.)
+                let pos = l.jump.filter(Jump::in_air).map_or(l.pos, |j| px(j.land));
                 self.bodies.push(Body {
-                    kind: l.kind, owner: l.owner, pos: l.pos, facing: l.facing, died: clock, remove_at,
+                    kind: l.kind, owner: l.owner, pos, facing: l.facing, died: clock, remove_at,
                 });
             }
         }
@@ -894,6 +911,9 @@ impl MatchArt {
         let ka = &self.kinds[l.kind];
         let s = &self.set.units[ka.sprite];
         let f = l.facing;
+        if let Some((frame, _)) = l.jump.as_ref().and_then(|j| jumps::frame(s, j)) {
+            return frame;
+        }
         if let Some(m) = &l.morph {
             let clip = match m.how {
                 Change::Flight { up } => Some((&s.land[m.facing], up)),
@@ -925,6 +945,15 @@ impl MatchArt {
         if l.still >= STAND_AFTER || s.walk[f].is_empty() { &s.stand[f] } else { &s.walk[f][l.phase as usize % s.walk[f].len()] }
     }
 
+    /// Where a unit is drawn, in world pixels: where it stands, or on its way over a cliff,
+    /// up in the air.
+    fn at(&self, u: &autorts_sim::world::Unit) -> (f32, f32) {
+        match &u.jump {
+            Some(j) => jumps::place(&self.set.units[self.kinds[u.kind].sprite], j).0,
+            None => px(u.pos),
+        }
+    }
+
     /// A body's frame: its death, the last frame held.
     fn body_frame(&self, b: &Body) -> &Frame {
         let ka = &self.kinds[b.kind];
@@ -945,7 +974,7 @@ impl MatchArt {
             .filter_map(|u| {
                 let l = self.looks.get(&u.id)?;
                 let f = self.frame(l);
-                let (x, y) = px(u.pos);
+                let (x, y) = self.at(u);
                 let (left, top) = ((x - f.ax).round() as i32, (y - f.ay).round() as i32);
                 let inside = (left..left + f.w as i32).contains(&wx) && (top..top + f.h as i32).contains(&wy);
                 (inside && self.set.pixel(f, (wx - left) as usize, (wy - top) as usize) != 0).then_some(((self.kinds[u.kind].air, u.pos.y, u.id), u.id))
@@ -965,6 +994,17 @@ impl MatchArt {
             None => (l.kind, l.facing, self.frame(l)),
         };
         let k = &self.kinds[kind];
+        // One in a jump casts its shadow from as high as it is, not from what's under it.
+        if let Some(j) = &l.jump {
+            let sprite = &self.set.units[k.sprite];
+            let motion = match jumps::frame(sprite, j) {
+                Some((_, Some(Wing::Beat))) => shadows::Motion::Flying,
+                Some((_, Some(Wing::Strip))) => shadows::Motion::Landing,
+                _ => shadows::Motion::Ground,
+            };
+            let height = (shadows::RISE as f32 * jumps::place(sprite, j).1).round() as i32;
+            return shadows::Pose { sprite, facing, frame, at, motion, jump_height: Some(height), ticks_left: None };
+        }
         let motion = match &l.morph {
             Some(Morph { how: Change::Flight { .. }, .. }) => shadows::Motion::Landing,
             _ if k.air => shadows::Motion::Flying,
@@ -989,7 +1029,7 @@ impl MatchArt {
         let sees_unit = |u: &autorts_sim::world::Unit| !u.hidden && player.is_none_or(|p| u.owner == p || g.can_see(p, Target::Unit(u.id)));
         let sees = |(x, y): (f32, f32)| player.is_none_or(|p| g.visible(p, (x / TILE_PX as f32) as i32, (y / TILE_PX as f32) as i32));
         let shown: Vec<(&autorts_sim::world::Unit, &Look)> = g.world.units.iter().filter(|u| sees_unit(u)).filter_map(|u| Some((u, self.looks.get(&u.id)?))).collect();
-        let poses = shown.iter().filter(|(u, _)| !g.invisible(u.id)).map(|(u, l)| self.shadow_pose(l, px(u.pos)));
+        let poses = shown.iter().filter(|(u, _)| !g.invisible(u.id)).map(|(u, l)| self.shadow_pose(l, self.at(u)));
         let bodies = self.bodies.iter().filter(|b| sees(b.pos));
         let fallen = bodies.clone().map(|b| {
             let k = &self.kinds[b.kind];
@@ -1003,7 +1043,8 @@ impl MatchArt {
         effects::Layer { art: self, game: g, cam, player, fb }.ground(&shown, selected, buildings);
         for (u, _) in shown.iter().filter(|(u, _)| selected.contains(&u.id)) {
             let (rx, ry) = self.kinds[u.kind].ring;
-            let (x, y) = (u.pos.x / SUB - cam.x, u.pos.y / SUB - cam.y);
+            let (x, y) = self.at(u);
+            let (x, y) = (x as i32 - cam.x, y as i32 - cam.y);
             ellipse(fb, x, y - ry + RING_BELOW, rx, ry);
         }
         let shots: Vec<(&ShotArt, (f32, f32), f32, &Frame)> = self.shots.values().filter(|a| sees(a.aim) || sees(a.start)).map(|a| {
@@ -1029,7 +1070,7 @@ impl MatchArt {
             if let Drawn::Unit(u, Look { morph: Some(m @ Morph { how: Change::Whirl(pairs), .. }), .. }) = d
                 && !pairs.is_empty()
             {
-                let p = px(u.pos);
+                let p = self.at(u);
                 let at = |f: &Frame| ((p.0 - f.ax).round() as i32 - cam.x, (p.1 - f.ay).round() as i32 - cam.y);
                 let (from, into) = (rest(self.set, &self.kinds, u.kind, m.facing), rest(self.set, &self.kinds, m.into, m.facing));
                 transform::draw(fb, pairs, at(from), at(into), p.0 - cam.x as f32, m.done, m.total, &transform::glow(side(u.owner)));
@@ -1037,7 +1078,7 @@ impl MatchArt {
             }
             let (pos, f, table, veil) = match d {
                 // An invisible unit shows through its veil to its owner and to a detector.
-                Drawn::Unit(u, l) => (px(u.pos), self.frame(l), self.kinds[l.drawn_kind()].table[side(u.owner)], Veil { over: l.veil(clock), left: true, beat: clock + u.id as u64 * 11 }),
+                Drawn::Unit(u, l) => (self.at(u), self.frame(l), self.kinds[l.drawn_kind()].table[side(u.owner)], Veil { over: l.veil(clock), left: true, beat: clock + u.id as u64 * 11 }),
                 Drawn::Body(b) => (b.pos, self.body_frame(b), self.kinds[b.kind].table[side(b.owner)], Veil::default()),
                 Drawn::Vanished(v) => (v.pos, v.frame, v.table, Veil { over: (clock - v.at + 1) as f32 / VEIL_FALLS as f32, left: false, beat: 0 }),
             };
@@ -1058,7 +1099,8 @@ impl MatchArt {
         for (u, l) in &shown {
             let Some(Task::Gather { node: Some(n), phase: GatherPhase::ToDropoff { .. }, .. }) = g.tasks.get(&u.id) else { continue };
             let f = self.frame(l);
-            let (x, top) = (u.pos.x / SUB - cam.x, (u.pos.y as f32 / SUB as f32 - f.ay).round() as i32 - cam.y);
+            let at = self.at(u);
+            let (x, top) = (at.0 as i32 - cam.x, (at.1 - f.ay).round() as i32 - cam.y);
             if top - 6 < 0 || top > VIEW_H {
                 continue;
             }
@@ -1077,8 +1119,11 @@ impl MatchArt {
             let ka = &self.kinds[u.kind];
             let s = &self.set.units[ka.sprite];
             let top = if ka.air && !s.fly[l.facing].is_empty() { s.fly[l.facing][0].ay } else { s.stand[l.facing].ay };
-            let y = u.pos.y / SUB - top.round() as i32 - 5 - cam.y;
-            crate::view::health_bar(fb, u.pos.x / SUB - cam.x, y, 2 * ka.ring.0, f.hp, max);
+            // (Clear of the wings of one that flies over a cliff.)
+            let top = if l.jump.is_some() { top.max(self.frame(l).ay) } else { top };
+            let at = self.at(u);
+            let y = at.1 as i32 - top.round() as i32 - 5 - cam.y;
+            crate::view::health_bar(fb, at.0 as i32 - cam.x, y, 2 * ka.ring.0, f.hp, max);
         }
         for h in self.hits.iter().filter(|h| sees(h.at)) {
             let s = &self.set.units[self.projectiles[h.projectile].sprite];
@@ -1259,7 +1304,7 @@ const SHEEN_EVERY: u64 = 48;
 
 impl Look {
     fn new(kind: usize, owner: u8, pos: (f32, f32), swung: Option<u64>) -> Look {
-        Look { kind, owner, pos, facing: 0, want: 0, phase: 0.0, still: STAND_AFTER, vel: (0.0, 0.0), act: None, work: None, beat: 0, swung, cast: None, builder: false, morph: None, hid: false, turned: None }
+        Look { kind, owner, pos, facing: 0, want: 0, phase: 0.0, still: STAND_AFTER, vel: (0.0, 0.0), act: None, work: None, beat: 0, swung, cast: None, builder: false, morph: None, jump: None, hid: false, turned: None }
     }
 }
 

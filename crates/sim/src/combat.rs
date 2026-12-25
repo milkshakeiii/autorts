@@ -1389,6 +1389,11 @@ impl Game {
         if hidden || f.hp <= 0 || f.morph.is_some() {
             return;
         }
+        // In a jump: nothing else until it's landed (`crate::jump`).
+        if u.jump.is_some() {
+            self.fighters.get_mut(&id).unwrap().healing = None;
+            return;
+        }
         if f.locked > 0 {
             self.world.order_stop(&[id]);
             return;

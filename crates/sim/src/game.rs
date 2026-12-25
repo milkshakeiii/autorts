@@ -1281,6 +1281,9 @@ impl Game {
                 self.jobs.remove(&id);
                 continue;
             }
+            if self.world.unit(id).is_some_and(|u| u.jump.is_some()) {
+                continue;
+            }
             let task = self.tasks[&id].clone();
             match task {
                 Task::Idle => {

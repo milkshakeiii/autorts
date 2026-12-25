@@ -73,7 +73,7 @@ impl MatchArt {
         table: usize,
         tool: &WorkTool,
     ) {
-        let (x, y) = px(u.pos);
+        let (x, y) = self.at(u);
         let worker = (x.round() as i32, y.round() as i32);
         let Some((tx, ty)) = self.work_site(g, u.id, worker, face) else {
             return;

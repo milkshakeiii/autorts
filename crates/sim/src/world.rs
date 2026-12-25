@@ -8,7 +8,8 @@
 use crate::data::{Faction, Movement, Unit as UnitDef};
 use crate::map::Map;
 use crate::rng::Rng;
-use crate::terrain::{FAR, FLY, Field, Layer, NEIGHBOURS, Pos, SUB, TILE, CLIMB, SWIM, WALK, downhill_toward, field_at, short_of_lines};
+use crate::jump::{Hop, Jump, Leaps, takeoff};
+use crate::terrain::{FAR, FLY, Field, Layer, NEIGHBOURS, Next, Pos, SUB, TILE, CLIMB, SWIM, WALK, field_at, onward, short_of_lines};
 
 /// Ticks per simulated second.
 pub const TICKS_PER_SECOND: u32 = 24;
@@ -25,6 +26,8 @@ pub struct UnitKind {
     pub mask: u8,
     /// Index into the world's layers.
     pub layer: usize,
+    /// How its sprite jumps a cliff, for a climber.
+    pub leaps: Leaps,
 }
 
 impl UnitKind {
@@ -41,8 +44,8 @@ impl UnitKind {
         // Tiles a second → sub-pixels a tick, rounded once here.
         let speed = (d.speed * (TILE as f64) / TICKS_PER_SECOND as f64).round() as i32;
         // Its circle is its sprite's (Henry, 2026-12-11: radius per unit, from "The sprite").
-        let radius = crate::art::form(&d.sprite, mask & FLY != 0).radius as i32 * SUB;
-        UnitKind { id: d.id.clone(), name: d.name.clone(), radius, speed, mask, layer: 0 }
+        let form = crate::art::form(&d.sprite, mask & FLY != 0);
+        UnitKind { id: d.id.clone(), name: d.name.clone(), radius: form.radius as i32 * SUB, speed, mask, layer: 0, leaps: form.leaps }
     }
 
     pub fn flies(&self) -> bool {
@@ -102,6 +105,10 @@ pub struct Unit {
     order: Option<Order>,
     waypoint: Option<Pos>,
     waypoint_tile: (i32, i32),
+    /// The jump it makes from its waypoint, if that's where one takes off.
+    ahead: Option<Hop>,
+    /// The jump it's in the middle of (`crate::jump`).
+    pub jump: Option<Jump>,
     stuck: u32,
     /// The group whose move order this unit finished, for chain arrival.
     arrived_group: Option<u32>,
@@ -127,6 +134,11 @@ impl Unit {
 
     pub fn target(&self) -> Option<Pos> {
         self.order.as_ref().map(|o| o.target)
+    }
+
+    /// Where it goes on from: where it is, or where it comes down if it's in a jump.
+    fn foot(&self) -> Pos {
+        self.jump.map_or(self.pos, |j| j.out)
     }
 
     /// What's kept of its walk besides its place and where it's been ordered:
@@ -241,6 +253,8 @@ impl World {
             order: None,
             waypoint: None,
             waypoint_tile: (-1, -1),
+            ahead: None,
+            jump: None,
             stuck: 0,
             arrived_group: None,
             hidden: false,
@@ -259,6 +273,9 @@ impl World {
     pub fn set_kind(&mut self, id: u32, kind: usize) {
         let Some(i) = self.index_of(id) else { return };
         self.release(i);
+        // (Nothing changes kind in a jump of its own accord: `Game::check_ability`.)
+        self.units[i].pos = self.units[i].foot();
+        self.units[i].jump = None;
         self.units[i].kind = kind;
         let layer = &self.layers[self.kinds[kind].layer];
         let pos = self.units[i].pos;
@@ -279,6 +296,7 @@ impl World {
     pub fn place(&mut self, id: u32, pos: Pos) {
         let Some(i) = self.index_of(id) else { return };
         self.release(i);
+        self.units[i].jump = None;
         self.units[i].pos = pos;
     }
 
@@ -380,7 +398,9 @@ impl World {
         }
         for u in self.units.iter_mut() {
             let layer = &self.layers[self.kinds[u.kind].layer];
+            // (One in a jump sees to it when it lands.)
             if !u.hidden
+                && u.jump.is_none()
                 && !layer.open_at(u.pos)
                 && let Some((nx, ny)) = layer.open_near_of(u.pos, &[], self.homes.get((u.owner as usize).wrapping_sub(1)).copied())
             {
@@ -480,7 +500,7 @@ impl World {
             let within = |v: i32, tile: i32| v >= tile * TILE && v <= (tile + 1) * TILE;
             let t = if within(target.x, goal.0) && within(target.y, goal.1) { target } else { Pos::tile_center(goal.0, goal.1) };
             let fi = self.flow_for(layer_i, goal);
-            let (ux, uy) = self.units[i].pos.tile();
+            let (ux, uy) = self.units[i].foot().tile();
             let layer = &self.layers[layer_i];
             let reachable = field_at(layer, self.flows[fi].as_mut().unwrap().field.reach(layer, ux, uy), ux, uy) != FAR;
             self.units[i].order = Some(Order { target: t, flow: Some(fi), group, arrive });
@@ -497,7 +517,7 @@ impl World {
         let Some(i) = self.index_of(id) else { return };
         let kind = &self.kinds[self.units[i].kind];
         let layer = &self.layers[kind.layer];
-        let pos = self.units[i].pos;
+        let pos = self.units[i].foot();
         if kind.flies() || (pos.dist2(target) < (12 * TILE as i64).pow(2) && layer.open_at(target) && layer.line_open(pos, target)) {
             self.release(i);
             let group = self.next_group;
@@ -535,7 +555,8 @@ impl World {
     }
 
     /// The point a ground unit heads for next: the farthest tile down its flow field
-    /// that it can see in a straight line, or the target itself.
+    /// that it can see in a straight line, or the target itself; or where it takes off, when
+    /// the next of its way is a jump from the tile it's on (`Unit::ahead`).
     fn waypoint(&mut self, i: usize) -> Pos {
         let u = &self.units[i];
         let o = u.order.as_ref().unwrap();
@@ -555,7 +576,18 @@ impl World {
         let (mut x, mut y) = tile;
         let mut reached_goal = tile == flow.goal;
         for _ in 0..10 {
-            let Some((nx, ny)) = downhill_toward(layer, dist, x, y, &[target, u.pos]) else { break };
+            let (nx, ny) = match onward(layer, dist, x, y, &[target, u.pos], 0) {
+                Some(Next::Step(t)) => t,
+                Some(Next::Jump(hop)) if (x, y) == tile => {
+                    let kind = &self.kinds[u.kind];
+                    let wp = takeoff(&hop, kind.leaps.of(&hop.crossing), layer.clear, u.pos);
+                    let u = &mut self.units[i];
+                    (u.waypoint, u.waypoint_tile, u.ahead) = (Some(wp), tile, Some(hop));
+                    return wp;
+                }
+                // (It walks to the edge first.)
+                Some(Next::Jump(_)) | None => break,
+            };
             (x, y) = (nx, ny);
             let c = Pos::tile_center(x, y);
             if best.is_none() || layer.line_open(u.pos, c) {
@@ -574,15 +606,38 @@ impl World {
             best.unwrap_or(target)
         };
         let u = &mut self.units[i];
-        u.waypoint = Some(wp);
-        u.waypoint_tile = tile;
+        (u.waypoint, u.waypoint_tile, u.ahead) = (Some(wp), tile, None);
         wp
+    }
+
+    /// Takes a unit through the next tick of its jump.
+    fn go_on_jumping(&mut self, i: usize) {
+        let u = &mut self.units[i];
+        let Some(j) = u.jump.as_mut() else { return };
+        j.ticks += 1;
+        u.pos = j.at();
+        if j.over() {
+            u.pos = j.out;
+            (u.jump, u.waypoint, u.stuck) = (None, None, 0);
+            // (A building may have gone up there.)
+            let layer = &self.layers[self.kinds[u.kind].layer];
+            let (pos, owner) = (u.pos, u.owner);
+            if !layer.open_at(pos)
+                && let Some((x, y)) = layer.open_near_of(pos, &[], self.home(owner))
+            {
+                self.units[i].pos = Pos::tile_center(x, y);
+            }
+        }
     }
 
     /// Advances the world one tick.
     pub fn step(&mut self) {
         self.tick += 1;
         for i in 0..self.units.len() {
+            if self.units[i].jump.is_some() {
+                self.go_on_jumping(i);
+                continue;
+            }
             let Some(o) = self.units[i].order.as_ref() else { continue };
             if self.units[i].hidden || self.units[i].rooted {
                 continue;
@@ -603,6 +658,18 @@ impl World {
             let wp = if flies || direct { target } else { self.waypoint(i) };
             let (vx, vy) = ((wp.x - pos.x) as i64, (wp.y - pos.y) as i64);
             let len = pos.dist(wp);
+            // At the edge, or as near it as this one can stand: over it goes.
+            if !flies
+                && !direct
+                && let Some(hop) = self.units[i].ahead
+                && (len <= speed || !self.layers[layer_i].line_open(pos, wp))
+            {
+                let kind = &self.kinds[self.units[i].kind];
+                let leap = kind.leaps.of(&hop.crossing);
+                self.units[i].jump = Some(Jump::new(&hop, leap, self.layers[layer_i].clear, pos, speed));
+                self.go_on_jumping(i);
+                continue;
+            }
             if len == 0 {
                 self.units[i].waypoint = None;
                 continue;
@@ -708,6 +775,12 @@ impl World {
         if ki.flies() != kj.flies() {
             return;
         }
+        // One in the air is over the others. On the ground at either end of a jump it stays
+        // where it is, and they make room.
+        let jumping = [i, j].map(|n| self.units[n].jump);
+        if jumping.iter().flatten().any(Jump::in_air) {
+            return;
+        }
         // A worker walking to its place at a node goes through its own side's workers
         // standing at theirs: no two places overlap, so nothing it could be pushed
         // off by is where it's going, and a row of them can't shut it out.
@@ -756,10 +829,10 @@ impl World {
         let push_j = overlap * share_j / 4;
         let ni = short_of_lines(pi, Pos::new(pi.x - (dx * push_i / d) as i32, pi.y - (dy * push_i / d) as i32));
         let nj = short_of_lines(pj, Pos::new(pj.x + (dx * push_j / d) as i32, pj.y + (dy * push_j / d) as i32));
-        if self.layers[li].can_move(pi, ni) {
+        if jumping[0].is_none() && self.layers[li].can_move(pi, ni) {
             self.units[i].pos = ni;
         }
-        if self.layers[lj].can_move(pj, nj) {
+        if jumping[1].is_none() && self.layers[lj].can_move(pj, nj) {
             self.units[j].pos = nj;
         }
         // Chain arrival.
@@ -790,6 +863,9 @@ impl World {
             eat(u.pos.x as u32 as u64);
             eat(u.pos.y as u32 as u64);
             eat(u.order.is_some() as u64);
+            if let Some(j) = &u.jump {
+                eat(j.ticks as u64);
+            }
         }
         h
     }

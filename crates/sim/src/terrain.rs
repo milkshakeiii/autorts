@@ -3,13 +3,15 @@
 //!
 //! A wall stands wherever high ground meets low ground with no ramp between: a
 //! north-facing cliff, which has no row of rock tiles of its own (Henry,
-//! 2026-12-05: "north-facing cliffs don't have a blocked-off row"). Walkers can't
-//! cross a wall; climbers and fliers can.
+//! 2026-12-05: "north-facing cliffs don't have a blocked-off row"). Only fliers go
+//! over a wall. A climber stands where a walker does, and has jumps from one side of a
+//! cliff to the other besides (`crate::jump`).
 //!
 //! Positions are fixed-point: [`SUB`] sub-pixels per world pixel, so every step of
 //! the simulation is whole-number arithmetic and repeats exactly.
 
 
+use crate::jump::{Crossing, Hop, Hops};
 use crate::map::{Map, TILE_PX, Tile};
 
 /// Sub-pixels per world pixel.
@@ -92,14 +94,14 @@ pub const CLIMB: u8 = 2;
 pub const SWIM: u8 = 4;
 pub const FLY: u8 = 8;
 
-/// Whether a unit with these movement bits can be on a tile.
+/// Whether a unit with these movement bits can stand on a tile.
 pub fn can_enter(tile: Tile, mask: u8) -> bool {
     if mask & FLY != 0 {
         return true;
     }
     match tile {
         Tile::Low | Tile::High | Tile::Ramp | Tile::Base | Tile::Start(_) => mask & WALK != 0,
-        Tile::Cliff => mask & CLIMB != 0,
+        Tile::Cliff => false,
         Tile::Water => mask & SWIM != 0,
         Tile::Matter | Tile::Energy => false,
     }
@@ -160,8 +162,12 @@ pub struct Layer {
     pub h: i32,
     open: Vec<bool>,
     heights: Vec<u8>,
-    /// Climbers and fliers go over walls.
+    /// Fliers go over walls.
     over_walls: bool,
+    /// The cliffs a climber can jump, and the jumps it can make as things stand; none for
+    /// anything else.
+    faces: Vec<Crossing>,
+    hops: Hops,
     /// For each open tile, which of the eight steps from it are allowed
     /// (`step_ok`): a bit each, in the order of `NEIGHBOURS`. It's what making a
     /// flow field spends its time asking, so it's worked out once, the first
@@ -184,7 +190,7 @@ impl Layer {
         let (w, h) = (map.width() as i32, map.height() as i32);
         let flies = mask & FLY != 0;
         let heights = heights(map);
-        let over_walls = mask & (FLY | CLIMB) != 0;
+        let over_walls = flies;
         let crossable = |ax: i32, ay: i32, bx: i32, by: i32| {
             over_walls || (heights[(ay * w + ax) as usize] as i32 - heights[(by * w + bx) as usize] as i32).abs() < 2
         };
@@ -206,7 +212,11 @@ impl Layer {
                 .map(|(x, y)| (-clear..=clear).all(|dy| (-clear..=clear).all(|dx| at(x + dx, y + dy) && crossable(x, y, x + dx, y + dy))))
                 .collect()
         };
-        Layer { mask, clear, w, h, open, heights, over_walls, steps: std::sync::OnceLock::new(), grounds: std::sync::OnceLock::new() }
+        let faces = if mask & CLIMB != 0 && !flies { crate::jump::faces(map, &heights) } else { Vec::new() };
+        let mut layer =
+            Layer { mask, clear, w, h, open, heights, over_walls, faces, hops: Hops::default(), steps: std::sync::OnceLock::new(), grounds: std::sync::OnceLock::new() };
+        layer.hops = Hops::over(&layer.faces, &layer);
+        layer
     }
 
     /// Takes in that the tiles of a rectangle are taken by a building now, or free again
@@ -227,6 +237,7 @@ impl Layer {
             self.open[i] = on;
         }
         self.grounds = std::sync::OnceLock::new();
+        self.hops = Hops::over(&self.faces, self);
         // (A step is allowed or not by the tiles it's from, to and between.)
         if let Some(mut steps) = self.steps.take() {
             for (tx, ty) in near(c + 1) {
@@ -241,9 +252,19 @@ impl Layer {
         self.over_walls || (self.heights[self.idx(ax, ay)] as i32 - self.heights[self.idx(bx, by)] as i32).abs() < 2
     }
 
+    /// The jumps that can be made from a tile: a climber's, from beside a cliff.
+    pub fn hops_from(&self, tx: i32, ty: i32) -> &[Hop] {
+        self.hops.from(self.idx(tx, ty))
+    }
+
+    /// All the jumps there are on this layer.
+    pub fn hops(&self) -> &Hops {
+        &self.hops
+    }
+
     /// Which stretch of ground a tile is part of, if it's open: two tiles have the same
-    /// one where a unit of this layer can walk from either to the other. The numbers
-    /// mean nothing but that.
+    /// one where a unit of this layer can walk from either to the other, or jump. The
+    /// numbers mean nothing but that.
     pub fn ground(&self, tx: i32, ty: i32) -> Option<u32> {
         if !self.open(tx, ty) {
             return None;
@@ -270,6 +291,13 @@ impl Layer {
                             }
                         }
                     }
+                    for hop in self.hops.from(tile) {
+                        let to = self.idx(hop.to.0, hop.to.1);
+                        if grounds[to] == 0 {
+                            grounds[to] = next;
+                            todo.push(to);
+                        }
+                    }
                 }
             }
             grounds
@@ -279,6 +307,7 @@ impl Layer {
 
     /// Which of the `NEIGHBOURS` of each tile can be stepped to from it, a bit for each in
     /// their order: for whoever makes a flow field of their own (bot v5's careful ways do).
+    /// A climber's jumps come on top of them (`hops_from`).
     pub fn steps(&self) -> &[u8] {
         self.steps.get_or_init(|| {
             (0..self.h).flat_map(|y| (0..self.w).map(move |x| (x, y))).map(|(x, y)| self.steps_from(x, y)).collect()
@@ -453,7 +482,8 @@ pub fn step_ok(layer: &Layer, x: i32, y: i32, dx: i32, dy: i32) -> bool {
 /// sorting is needed. With each tile's allowed steps looked up and not worked
 /// out again, a field takes a few times less to make than it did with a
 /// sorted queue. The costs come out the same: the cheapest path's cost is
-/// what it is, whatever order the tiles are gone through in.)
+/// what it is, whatever order the tiles are gone through in. A climber's jump costs more
+/// than a step (`Hop::cost`), so a field that has any keeps a longer ring.)
 pub fn flow_field(layer: &Layer, goal: (i32, i32)) -> Vec<u32> {
     let mut field = Field::default();
     field.start(layer, goal);
@@ -474,14 +504,16 @@ pub fn flow_field(layer: &Layer, goal: (i32, i32)) -> Vec<u32> {
 #[derive(Clone, Debug, Default)]
 pub struct Field {
     dist: Vec<u32>,
-    ring: [Vec<u32>; RING],
+    ring: Vec<Vec<u32>>,
     /// How many tiles are in the lists, and the cost it's got to: tiles that
     /// cost less have been gone out from.
     waiting: usize,
     at: u32,
 }
 
+/// How many lists a field's tiles are kept in: more than any step costs, and any jump.
 const RING: usize = 15;
+pub const RING_WITH_JUMPS: usize = 128;
 
 impl Field {
     /// Begins it again for a goal, keeping what room it has.
@@ -489,6 +521,7 @@ impl Field {
         self.dist.clear();
         self.dist.resize((layer.w * layer.h) as usize, FAR);
         self.ring.iter_mut().for_each(Vec::clear);
+        self.ring.resize_with(if layer.hops.is_empty() { RING } else { RING_WITH_JUMPS }, Vec::new);
         (self.waiting, self.at) = (0, 0);
         if layer.open(goal.0, goal.1) {
             let start = layer.idx(goal.0, goal.1);
@@ -515,12 +548,13 @@ impl Field {
         }
         let steps = layer.steps();
         let to: [i32; 8] = NEIGHBOURS.map(|(dx, dy, _)| dy * layer.w + dx);
+        let ring = self.ring.len();
         while !done(self) {
             let d = self.at;
-            let slot = d as usize % RING;
+            let slot = d as usize % ring;
             if !self.ring[slot].is_empty() {
                 // (Nothing's added to this list while it's gone through: a step
-                // on from here costs 10 or 14, never a multiple of 15.)
+                // on from here costs less than the ring has lists.)
                 let mut tiles = std::mem::take(&mut self.ring[slot]);
                 self.waiting -= tiles.len();
                 for &tile in &tiles {
@@ -537,7 +571,17 @@ impl Field {
                         let nd = d + c;
                         if nd < self.dist[next] {
                             self.dist[next] = nd;
-                            self.ring[nd as usize % RING].push(next as u32);
+                            self.ring[nd as usize % ring].push(next as u32);
+                            self.waiting += 1;
+                        }
+                    }
+                    // (Each jump can be made the other way for as much.)
+                    for hop in layer.hops.from(tile as usize) {
+                        let next = layer.idx(hop.to.0, hop.to.1);
+                        let nd = d + hop.cost();
+                        if nd < self.dist[next] {
+                            self.dist[next] = nd;
+                            self.ring[nd as usize % ring].push(next as u32);
                             self.waiting += 1;
                         }
                     }
@@ -587,6 +631,47 @@ pub fn downhill_toward(layer: &Layer, field: &[u32], x: i32, y: i32, toward: &[P
     best.map(|(_, t)| t)
 }
 
+/// What comes next on the way down a flow field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Next {
+    Step((i32, i32)),
+    /// A jump across a cliff, from this tile.
+    Jump(Hop),
+}
+
+impl Next {
+    pub fn tile(&self) -> (i32, i32) {
+        match self {
+            Next::Step(t) => *t,
+            Next::Jump(hop) => hop.to,
+        }
+    }
+}
+
+/// What comes next on the way down a flow field from (x, y), if anything: a step, as
+/// `downhill_toward` has it, or a jump, where that's the shortest way and no step is as
+/// short. Of two such jumps, it's the one that lands nearest the first of `toward`, and so
+/// on, as of two steps. `extra` is what the field adds to this tile's cost for its danger,
+/// if it's one that does (bot v5's careful ways).
+pub fn onward(layer: &Layer, field: &[u32], x: i32, y: i32, toward: &[Pos], extra: u32) -> Option<Next> {
+    let hops = layer.hops_from(x, y);
+    if !hops.is_empty() {
+        let here = field[layer.idx(x, y)];
+        let leads = |t: (i32, i32), cost: u32| field[layer.idx(t.0, t.1)].checked_add(cost + extra).is_some_and(|d| d == here);
+        if here != FAR && !NEIGHBOURS.iter().any(|&(dx, dy, c)| step_ok(layer, x, y, dx, dy) && leads((x + dx, y + dy), c)) {
+            let middle = Pos::new(layer.w * TILE / 2, layer.h * TILE / 2);
+            let key = |hop: &&Hop| {
+                let c = Pos::tile_center(hop.to.0, hop.to.1);
+                (toward.first().map_or(0, |p| c.dist2(*p)), toward.get(1).map_or(0, |p| c.dist2(*p)), c.dist2(middle))
+            };
+            if let Some(&hop) = hops.iter().filter(|h| leads(h.to, h.cost())).min_by_key(key) {
+                return Some(Next::Jump(hop));
+            }
+        }
+    }
+    downhill_toward(layer, field, x, y, toward).map(Next::Step)
+}
+
 /// The flow-field cost at a tile.
 pub fn field_at(layer: &Layer, field: &[u32], tx: i32, ty: i32) -> u32 {
     if tx < 0 || ty < 0 || tx >= layer.w || ty >= layer.h {
@@ -626,6 +711,13 @@ mod tests {
                 if nd < dist[i] {
                     dist[i] = nd;
                     heap.push(Reverse((nd, ny, nx)));
+                }
+            }
+            for hop in layer.hops_from(x, y) {
+                let i = layer.idx(hop.to.0, hop.to.1);
+                if d + hop.cost() < dist[i] {
+                    dist[i] = d + hop.cost();
+                    heap.push(Reverse((dist[i], hop.to.1, hop.to.0)));
                 }
             }
         }
@@ -739,7 +831,7 @@ mod tests {
     fn walkers_swimmers_climbers_and_fliers_enter_the_right_tiles() {
         assert!(can_enter(Tile::Low, WALK) && can_enter(Tile::Ramp, WALK) && !can_enter(Tile::Cliff, WALK));
         assert!(!can_enter(Tile::Water, WALK) && can_enter(Tile::Water, WALK | SWIM));
-        assert!(can_enter(Tile::Cliff, WALK | CLIMB));
+        assert!(!can_enter(Tile::Cliff, WALK | CLIMB), "a climber jumps it, and can't stand on it");
         assert!(!can_enter(Tile::Matter, WALK | CLIMB | SWIM) && can_enter(Tile::Matter, FLY));
     }
 
@@ -799,14 +891,15 @@ mod tests {
         let walk = Layer::new(&map, WALK, 0);
         let climb = Layer::new(&map, WALK | CLIMB, 0);
         assert!(walk.open(3, 1) && walk.open(3, 2), "both sides are ground");
-        assert!(!walk.crossable(3, 1, 3, 2) && climb.crossable(3, 1, 3, 2));
+        assert!(!walk.crossable(3, 1, 3, 2) && !climb.crossable(3, 1, 3, 2));
         assert!(!step_ok(&walk, 3, 1, 0, 1) && !step_ok(&walk, 3, 1, 1, 1));
-        // The walk goes round by the ramp; the climb goes straight over.
+        // The walk goes round by the ramp; the climb jumps up over the edge.
         let f = flow_field(&walk, (3, 3));
         let f2 = flow_field(&climb, (3, 3));
         assert!(field_at(&walk, &f, 3, 1) > field_at(&climb, &f2, 3, 1) + 40);
+        assert!(matches!(onward(&climb, &f2, 3, 1, &[], 0), Some(Next::Jump(h)) if h.from == (3, 1) && h.to == (3, 2)));
         let (a, b) = (Pos::tile_center(3, 1), Pos::tile_center(3, 3));
-        assert!(!walk.line_open(a, b) && climb.line_open(a, b));
+        assert!(!walk.line_open(a, b) && !climb.line_open(a, b), "and it's no straight walk");
         assert!(!walk.can_move(Pos::new(a.x, 2 * TILE - 1), Pos::new(a.x, 2 * TILE + 1)));
         // A wide unit keeps a tile away from the wall.
         let wide = Layer::new(&map, WALK, 1);

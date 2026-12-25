@@ -500,6 +500,12 @@ fn pocket(l: &Layer, at: (i32, i32)) -> Vec<(i32, i32)> {
                 found.push(to);
             }
         }
+        // (A climber gets out over a cliff.)
+        for hop in l.hops_from(x, y) {
+            if !found.contains(&hop.to) {
+                found.push(hop.to);
+            }
+        }
         if found.len() > POCKET {
             return Vec::new();
         }

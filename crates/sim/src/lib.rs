@@ -13,6 +13,7 @@ pub mod data;
 pub mod edit;
 pub mod fights;
 pub mod game;
+pub mod jump;
 pub mod map;
 pub mod opening;
 pub mod points;

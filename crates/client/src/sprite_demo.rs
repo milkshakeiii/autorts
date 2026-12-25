@@ -616,7 +616,7 @@ impl SpriteDemo {
             radius: radius_px(s.size) * SUB,
             speed: ((if air { s.fly_speed } else { s.speed }) * SUB as f32 / TICKS_PER_SECOND as f32).round() as i32,
             mask: if air { FLY } else { WALK },
-            layer: 0,
+            layer: 0, leaps: Default::default(),
         };
         let mut kinds: Vec<UnitKind> = sprites.units.iter().map(|s| kind(s, false)).collect();
         let mut skin: Vec<usize> = (0..kinds.len()).collect();

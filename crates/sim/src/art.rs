@@ -48,6 +48,7 @@ use std::sync::OnceLock;
 use toml::Value;
 
 use crate::data::AttackType;
+use crate::jump::{Leap, Leaps};
 use crate::world::TICKS_PER_SECOND;
 
 /// Every manifest: the unit forms, in the order the army builder offers them, then the
@@ -101,6 +102,10 @@ const MANIFESTS: [(&str, &str); 47] = [
     ("flame", include_str!("../../../art/amphibians/flame.toml")),
     ("pulse", include_str!("../../../art/robots/pulse.toml")),
 ];
+
+/// How each ground form jumps a cliff, worked out from its frames by the client, which has
+/// them (`jumps::table`): what the manifests say of a jump is how it's drawn.
+const JUMPS: &str = include_str!("../../../art/jumps.toml");
 
 /// The facings a manifest draws, in its order; the west side is the east side flipped.
 const DRAWN: [&str; 5] = ["S", "SE", "E", "NE", "N"];
@@ -185,6 +190,8 @@ pub struct Form {
     pub melee: Option<Swing>,
     pub ranged: Option<Swing>,
     pub special: Option<Swing>,
+    /// How it jumps a cliff, for a ground form (`JUMPS`).
+    pub leaps: Leaps,
 }
 
 impl Form {
@@ -240,6 +247,7 @@ fn num(v: &Value, key: &str) -> Option<u32> {
 /// The forms' attack animations, from their manifests.
 pub fn read() -> Result<Vec<Form>, String> {
     let mut out = Vec::new();
+    let jumps = JUMPS.parse::<Value>().map_err(|e| format!("jumps: {e}"))?;
     for (name, text) in MANIFESTS {
         // The projectiles are read with the forms that throw them.
         if text.parse::<Value>().map_err(|e| format!("{name}: {e}"))?.get("kind").and_then(Value::as_str) == Some("projectile") {
@@ -255,6 +263,14 @@ pub fn read() -> Result<Vec<Form>, String> {
         let radius = num(&m, "radius").filter(|&r| r > 0).ok_or(format!("{name}: radius"))?;
         let set = m.get("set").and_then(Value::as_str).ok_or(format!("{name}: set"))?.to_string();
         let mut form = Form { name: name.to_string(), set, air, twin, radius, ..Form::default() };
+        if !air {
+            let its = jumps.get(name).ok_or(format!("{name} has no jumps: write them with cargo run -p autorts-client --example jump_table"))?;
+            for (leap, way) in form.leaps.leaps.iter_mut().zip(Leaps::NAMES) {
+                let n: Vec<i64> = its.get(way).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_integer).collect()).unwrap_or_default();
+                let [take, land, crouch, air, settle] = n[..] else { return Err(format!("{name}: {way} jumps {n:?}")) };
+                *leap = Leap { take: take as i32, land: land as i32, crouch: crouch as u32, air: (air as u32).max(1), settle: settle as u32 };
+            }
+        }
         for (anim, slot) in [("melee", &mut form.melee), ("ranged", &mut form.ranged), ("special", &mut form.special)] {
             let Some(a) = m.get(anim) else { continue };
             let frames = num(a, "frames").ok_or(format!("{name} {anim}: frames"))?;

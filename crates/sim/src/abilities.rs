@@ -29,7 +29,7 @@ impl Game {
         let u = self.world.unit(unit).ok_or(Refusal::NotYours)?;
         let f = self.fighters.get(&unit).ok_or(Refusal::NotYours)?;
         let a = &self.combat_kinds[u.kind].abilities[ai];
-        if f.locked > 0 || f.morph.is_some() || u.hidden || f.casting.is_some() {
+        if f.locked > 0 || f.morph.is_some() || u.hidden || f.casting.is_some() || u.jump.is_some() {
             return Err(Refusal::Busy);
         }
         if let Some(r) = &a.research

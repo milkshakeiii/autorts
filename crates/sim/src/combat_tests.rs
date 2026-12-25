@@ -1470,3 +1470,43 @@ fn big_units_strike_the_building_they_are_sent_at() {
         }
     }
 }
+
+/// A unit in the middle of a jump over a cliff does nothing else until it's landed: it doesn't
+/// strike, and can't cast or be made to. It can be hit all the while.
+#[test]
+fn a_unit_jumping_a_cliff_does_nothing_else_till_it_lands_and_can_be_hit() {
+    use crate::data::{Faction, Movement, RULES_TOML, Rules, TERRAN_TOML};
+    use crate::game::MapResources;
+    use crate::map::Map;
+    let mut f = Faction::parse(TERRAN_TOML).unwrap();
+    let climber = f.units.iter_mut().find(|u| u.id == "firebat").unwrap();
+    (climber.sprite, climber.movement) = ("raptor".into(), vec![Movement::Walk, Movement::Climb]);
+    // A strip of high ground across the middle, its face to the south.
+    let map: Vec<String> = (0..14).map(|y| match y { 0..6 => "'", 6 => "#", _ => "." }.repeat(20)).collect();
+    let mut g = Game::new(Map::parse(&map.join("\n")).unwrap(), MapResources { matter_per_patch: 0, energy_per_node: 0 }, Rules::parse(RULES_TOML).unwrap(), vec![f.clone(), f], &[0, 1]);
+    let kinds = [(1, "firebat"), (2, "marine")].map(|(p, id)| g.unit_kind_index(g.player(p).faction, id).unwrap());
+    let a = g.spawn_unit(1, kinds[0], Pos::tile_center(10, 9));
+    let b = g.spawn_unit(2, kinds[1], Pos::tile_center(12, 3));
+    g.order_hold(&[b]);
+    g.order_move_units(&[a], Pos::tile_center(10, 3));
+    let (mut jumping, mut hit) = (0, false);
+    for _ in 0..10 * T {
+        let was = (g.world.unit(a).unwrap().jump.is_some(), hp(&g, a), hp(&g, b));
+        if was.0 {
+            jumping += 1;
+            assert_eq!(g.cast(a, "Stim", CastTarget::Myself), Err(Refusal::Busy));
+            // (Told to fight in the middle of it, it still lands first.)
+            g.order_attack(&[a], Target::Unit(b));
+        }
+        g.step();
+        if was.0 && g.world.unit(a).is_some_and(|u| u.jump.is_some()) {
+            assert_eq!(hp(&g, b), was.2, "it strikes nobody");
+            hit |= hp(&g, a) < was.1;
+        }
+        if hp(&g, b) < 40_000 {
+            break;
+        }
+    }
+    assert!(jumping > 10 && hit, "{jumping} ticks in a jump, hit in it: {hit}");
+    assert!(hp(&g, b) < 40_000, "and then it fights");
+}

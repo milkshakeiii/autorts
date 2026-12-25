@@ -1112,3 +1112,59 @@ fn casts_and_healing_play_their_animations() {
     }
     assert!(healing > 24, "healed for {healing} ticks");
 }
+
+/// A climber in a match shows its own jump over a cliff: its jump's pictures (or, for a beetle or
+/// the flying robot, its wings'), in the air between the two sides, facing the way it goes, and
+/// its walk again when it's over.
+#[test]
+fn a_climber_in_a_match_shows_its_jump_over_a_cliff() {
+    use autorts_sim::data::{Faction, Movement, RULES_TOML, Rules, TERRAN_TOML};
+    use autorts_sim::game::MapResources;
+    use autorts_sim::jump::Part;
+    use autorts_sim::map::Map;
+    let map: Vec<String> = (0..16).map(|y| match y { 0..7 => "'", 7 => "#", _ => "." }.repeat(20)).collect();
+    let map = Map::parse(&map.join("\n")).unwrap();
+    for sprite in ["raptor", "toad", "beetle1", "beetle2", "robot2", "robot2_buggy", "megabeast"] {
+        let mut f = Faction::parse(TERRAN_TOML).unwrap();
+        let marine = f.units.iter_mut().find(|u| u.id == "marine").unwrap();
+        (marine.sprite, marine.movement) = (sprite.into(), vec![Movement::Walk, Movement::Climb]);
+        let mut g = Game::new(map.clone(), MapResources { matter_per_patch: 0, energy_per_node: 0 }, Rules::parse(RULES_TOML).unwrap(), vec![f.clone(), f], &[0, 1]);
+        let k = g.unit_kind_index(0, "marine").unwrap();
+        let id = g.spawn_unit(1, k, Pos::tile_center(10, 12));
+        let mut art = MatchArt::new(&g);
+        art.update(&g);
+        let s = art.set.units.iter().find(|u| u.name == sprite).unwrap();
+        g.order_move_units(&[id], Pos::tile_center(10, 3));
+        let (mut aloft, mut after, mut last) = (0, 0, f32::MAX);
+        for _ in 0..24 * 12 {
+            g.step();
+            art.update(&g);
+            let (u, l) = (g.world.unit(id).unwrap(), &art.looks[&id]);
+            let shown = art.frame(l);
+            let in_strip = |strip: &[Frame]| strip.iter().any(|f| std::ptr::eq(f, shown));
+            let Some(j) = &u.jump else {
+                assert!(l.jump.is_none());
+                after += (aloft > 0) as u32;
+                assert_eq!(l.pos, px(u.pos), "{sprite}: it's drawn where it stands");
+                assert!(aloft == 0 || in_strip(&s.walk[l.facing]) || std::ptr::eq(shown, &s.stand[l.facing]), "{sprite}: it walks on");
+                continue;
+            };
+            assert_eq!(l.facing, 4, "{sprite}: it faces up the cliff");
+            match j.part().0 {
+                Part::Air => {
+                    aloft += 1;
+                    let fits = if !s.jump[4].is_empty() { in_strip(&s.jump[4]) } else if s.flies() { in_strip(&s.land[4]) || in_strip(&s.fly[4]) } else { std::ptr::eq(shown, &s.stand[4]) };
+                    assert!(fits, "{sprite}: its jump's picture");
+                    // Never lower than where it took off.
+                    assert!(l.pos.1 <= j.take.y as f32 / SUB as f32 + 0.5, "{sprite}");
+                }
+                Part::Out => {
+                    assert!(l.pos.1 <= last + 0.5, "{sprite}: it goes on, not back");
+                    last = l.pos.1;
+                }
+                _ => {}
+            }
+        }
+        assert!(aloft > 5 && after > 5, "{sprite}: {aloft} ticks in the air, {after} after");
+    }
+}

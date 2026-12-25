@@ -144,6 +144,12 @@ impl Layer<'_> {
         self.player.is_none_or(|p| self.game.visible(p, x.div_euclid(TILE_PX), y.div_euclid(TILE_PX)))
     }
 
+    /// Where a unit's drawn, to a pixel.
+    fn at(&self, u: &Unit) -> Point {
+        let (x, y) = self.art.at(u);
+        (x as i32, y as i32)
+    }
+
     fn in_view(&self, (x, y): Point, pad: i32) -> bool {
         let (x, y) = (x - self.cam.x, y - self.cam.y);
         x >= -pad && y >= -pad && x < VIEW_W + pad && y < VIEW_H + pad
@@ -345,7 +351,7 @@ impl Layer<'_> {
         let (left, all) = (along(now), along(was));
         let end = left + (all - left) * (18 - age).clamp(0, 12) / 12;
         let (blue, fire) = (self.ink(Hue::Pulse), self.ink(Hue::Fire));
-        let (x, y) = point(u.pos);
+        let (x, y) = self.at(u);
         let corner = (x - w / 2, y - self.rest(u, l).ay.round() as i32 - 3);
         for i in 0..w {
             let c = match i - 1 {
@@ -522,7 +528,7 @@ impl Layer<'_> {
                                 self.ring(a, size * (10 - age) / 10, ink, age, 6);
                             }
                         } else if age < 12 {
-                            let up = self.game.world.unit(*caster).zip(self.art.looks.get(caster)).map_or(0, |(u, l)| self.art.body_pixel(l).1 - point(u.pos).1);
+                            let up = self.game.world.unit(*caster).zip(self.art.looks.get(caster)).map_or(0, |(u, l)| self.art.body_pixel(l).1 - self.at(u).1);
                             let (a, b) = (add(a, 0, up), add(b, 0, up));
                             self.burst(a, age, ink, 12);
                             self.link(a, b, age, ink);
@@ -686,11 +692,11 @@ impl Layer<'_> {
                 continue;
             }
             if g.combat_kinds[u.kind].detects() {
-                self.aura(point(u.pos), g.sight(u.owner, u.kind), (Hue::Pulse, Hue::Frost));
+                self.aura(self.at(u), g.sight(u.owner, u.kind), (Hue::Pulse, Hue::Frost));
             }
             for a in &g.combat_kinds[u.kind].abilities {
                 if let AbilityRules::Buff { on: BuffOn::Aura, radius, .. } = a.rules {
-                    self.aura(point(u.pos), radius, (Hue::Power, Hue::Power));
+                    self.aura(self.at(u), radius, (Hue::Power, Hue::Power));
                 }
             }
         }
@@ -730,7 +736,7 @@ impl Layer<'_> {
         let kind = &g.combat_kinds[u.kind];
         let k = &self.art.kinds[u.kind];
         let rest = self.rest(u, l);
-        let (x, y) = point(u.pos);
+        let (x, y) = self.at(u);
         let top = y - rest.ay.round() as i32;
         let mid = self.art.body_pixel(l);
         let phase = ((self.art.clock() + u.id as u64 * 5) % 24) as i32;
@@ -832,7 +838,7 @@ impl Layer<'_> {
     pub(super) fn foreground(&mut self, shown: &[(&Unit, &Look)], selected: &[u32]) {
         self.events(false);
         for &(u, l) in shown {
-            if self.in_view(point(u.pos), 160) {
+            if self.in_view(self.at(u), 160) {
                 self.marks(u, l, selected.contains(&u.id));
             }
         }

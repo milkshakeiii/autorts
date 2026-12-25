@@ -14,17 +14,27 @@
 //!   "can you add more 'up' to the arc? aka make it a taller arc?"
 //! - **Takeoff and landing**, by the feet: see `plan`.
 //!
-//! The sim doesn't know about jumps yet (`FIRST_PLAYABLE.md`, Stage 7), so the
-//! movement demo plans routes with them here and moves the unit itself while it jumps.
+//! In a match the rules make the jump (`autorts_sim::jump`), by what each sprite's frames say
+//! here: `table` writes `art/jumps.toml`, and `frame` and `place` show a unit in the middle of
+//! one. The movement demo, which came first and tries sprites out before they're in a team,
+//! plans routes with jumps itself and moves the unit while it jumps.
+//!
+//! **In a match, sprites with no jump of their own.** The beetles and the walking robot take
+//! off, cross and land on their flying form's own frames (Henry, of the beetle: "we can use
+//! take-off then land for jumping"), a frame a tick, so that it takes about a second (*Claude's
+//! pick*). One with neither, like the buggy, which only the army builder can have climbing,
+//! goes over in a plain hop as it stands.
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+pub use autorts_sim::jump::{Crossing, Face};
+use autorts_sim::jump::{Jump, Leap, Leaps, Part};
 use autorts_sim::map::{Map, TILE_PX, Tile};
-use autorts_sim::terrain::{Layer, NEIGHBOURS, step_ok};
+use autorts_sim::terrain::{Layer, NEIGHBOURS, SUB, step_ok};
 use autorts_sim::world::TICKS_PER_SECOND;
 
-use crate::sprites::{Frame, UnitSprites};
+use crate::sprites::{Frame, SpriteSet, UnitSprites};
 
 /// Seconds a crouch, air or first landing frame shows.
 const FRAME_S: f32 = 0.1;
@@ -99,19 +109,6 @@ impl Timing {
     }
 }
 
-/// Which way a cliff faces: the side its low ground is on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Face {
-    /// A tile-tall rock face, the plateau to the north.
-    South,
-    /// No face: the plateau's edge, with low ground in its shadow north of it. In the
-    /// sim it's still a row of cliff tiles; on screen that row is the shadow.
-    North,
-    /// A one-tile column of face, the plateau to the west.
-    East,
-    West,
-}
-
 fn tile_at(map: &Map, x: i32, y: i32) -> Option<Tile> {
     (x >= 0 && y >= 0 && (x as usize) < map.width() && (y as usize) < map.height()).then(|| map.tile(x as usize, y as usize))
 }
@@ -183,65 +180,30 @@ pub fn in_rock(map: &Map, feet: (f32, f32), x: f32, h: f32, touch: f32) -> bool 
     }
 }
 
-/// A jump across one cliff tile.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Crossing {
-    pub face: Face,
-    /// Down off the cliff, or up it.
-    pub down: bool,
-    pub tile: (i32, i32),
+/// The tile a jump takes off from and the one it lands on, on a map where a cliff facing north
+/// is a row of cliff tiles too, the shadow at the plateau's foot, as the movement demo's is
+/// (a match's isn't: `autorts_sim::jump`). The height is an illusion: a cliff is drawn a tile
+/// tall, so a jump down an east or west face also moves a tile south, and one up it a tile
+/// north.
+fn ends(c: &Crossing) -> ((i32, i32), (i32, i32)) {
+    let (x, y) = c.tile;
+    let (dx, dy) = c.dir();
+    match (c.vertical(), c.down) {
+        (true, _) => ((x - dx, y - dy), (x + dx, y + dy)),
+        (false, true) => ((x - dx, y), (x + dx, y + 1)),
+        (false, false) => ((x - dx, y + 1), (x + dx, y)),
+    }
 }
 
-impl Crossing {
-    /// The facing it jumps in, its way over the ground: S, N, E or W, as indices into
-    /// `sprites::FACINGS`.
-    pub fn facing(&self) -> usize {
-        match (self.face, self.down) {
-            (Face::South, true) | (Face::North, false) => 0,
-            (Face::South, false) | (Face::North, true) => 4,
-            (Face::East, true) | (Face::West, false) => 2,
-            (Face::East, false) | (Face::West, true) => 6,
-        }
+/// Whether the ground fits a jump: east or west, the low ground a row south of the cliff
+/// tile, and the face continuing down beside it.
+fn fits(c: &Crossing, map: &Map) -> bool {
+    if c.vertical() {
+        return true;
     }
-
-    /// Its way over the ground, in tiles.
-    pub fn dir(&self) -> (i32, i32) {
-        match self.facing() {
-            0 => (0, 1),
-            4 => (0, -1),
-            2 => (1, 0),
-            _ => (-1, 0),
-        }
-    }
-
-    pub fn vertical(&self) -> bool {
-        matches!(self.face, Face::South | Face::North)
-    }
-
-    /// The tile it takes off from and the one it lands on. The height is an illusion: a
-    /// cliff is drawn a tile tall, so a jump down an east or west face also moves a tile
-    /// south, and one up it a tile north. Facing north, the cliff tile is the shadow at
-    /// the plateau's foot, so the jump crosses the edge between it and the plateau.
-    pub fn ends(&self) -> ((i32, i32), (i32, i32)) {
-        let (x, y) = self.tile;
-        let (dx, dy) = self.dir();
-        match (self.vertical(), self.down) {
-            (true, _) => ((x - dx, y - dy), (x + dx, y + dy)),
-            (false, true) => ((x - dx, y), (x + dx, y + 1)),
-            (false, false) => ((x - dx, y + 1), (x + dx, y)),
-        }
-    }
-
-    /// Whether the ground fits: east or west, the low ground a row south of the cliff
-    /// tile, and the face continuing down beside it.
-    fn fits(&self, map: &Map) -> bool {
-        if self.vertical() {
-            return true;
-        }
-        let (x, y) = self.tile;
-        let low_dx = if self.face == Face::East { 1 } else { -1 };
-        low(tile_at(map, x + low_dx, y + 1)) && tile_at(map, x, y + 1) == Some(Tile::Cliff)
-    }
+    let (x, y) = c.tile;
+    let low_dx = if c.face == Face::East { 1 } else { -1 };
+    low(tile_at(map, x + low_dx, y + 1)) && tile_at(map, x, y + 1) == Some(Tile::Cliff)
 }
 
 /// A jump's path: the ground point at takeoff, a part moved evenly with the air phase,
@@ -434,6 +396,175 @@ pub fn flier_lands_x(c: &Crossing, stand: &Frame, outline: &dyn Fn(&Frame) -> Ve
     far + sgn * back.max(C / 2.0)
 }
 
+/// How a sprite shows a jump in a match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Style {
+    /// Its own jump.
+    Drawn,
+    /// Its flying form's take-off (its landing, backwards), wing beats and landing.
+    Wings,
+    /// As it stands.
+    Plain,
+}
+
+/// The frames of a landing nearest the air, which show with the unit on its way over, and how
+/// long it beats its wings between take-off and landing, in ticks.
+const ALOFT: usize = 3;
+const BEATS: usize = 6;
+/// A plain hop: how long it crouches, is in the air and lands, in ticks, how far from the edge
+/// of a cliff that faces north or south it takes off and lands, and how high it goes over the
+/// top.
+const PLAIN: (u32, u32, u32) = (2, 9, 3);
+const PLAIN_EDGE: f32 = 6.0;
+const PLAIN_APEX: f32 = 6.0;
+
+fn style(sprite: &UnitSprites) -> Style {
+    if sprite.jump.iter().all(|j| !j.is_empty()) {
+        Style::Drawn
+    } else if sprite.land.iter().all(|l| l.len() > 2 * ALOFT) {
+        Style::Wings
+    } else {
+        Style::Plain
+    }
+}
+
+/// How a sprite makes a jump, as the rules have it (`Leap`): from its frames.
+pub fn leap(c: &Crossing, sprite: &UnitSprites, outline: &dyn Fn(&Frame) -> Vec<(f32, f32)>) -> Leap {
+    let i = c.facing();
+    let sgn = (c.dir().0 + c.dir().1) as f32;
+    let ticks = |s: f32| (s * TICKS_PER_SECOND as f32).round() as u32;
+    let style = style(sprite);
+    if style == Style::Drawn {
+        let t = Timing::with_air(&sprite.jump[i], sprite.air_fps);
+        let p = plan(c, 0.0, sprite, &t, outline);
+        let along = |p: (f32, f32)| sgn * if c.vertical() { p.1 } else { p.0 };
+        let start = if c.vertical() { c.tile.1 } else { c.tile.0 } as f32 * C;
+        let (near, far) = if c.face == Face::North { (start + C, start + C) } else if sgn > 0.0 { (start, start + C) } else { (start + C, start) };
+        return Leap {
+            take: (sgn * near - along(p.take)).round() as i32,
+            land: (along(p.land()) - sgn * far).round() as i32,
+            crouch: ticks(t.air_start),
+            air: ticks(t.air_len).max(1),
+            settle: ticks(t.total - t.air_start - t.air_len),
+        };
+    }
+    // It takes off and lands clear of the cliff as it stands.
+    let stand = &sprite.stand[i];
+    let ahead = outline(stand).iter().map(|&(dx, _)| sgn * dx + CLEAR).fold(0.0, f32::max);
+    let past = |c: &Crossing| sgn * (flier_lands_x(c, stand, outline) - c.tile.0 as f32 * C - if sgn > 0.0 { C } else { 0.0 });
+    let (take, land) = match (c.vertical(), style) {
+        (true, Style::Wings) => (C / 2.0, C / 2.0),
+        (true, _) => (PLAIN_EDGE, PLAIN_EDGE),
+        (false, _) => (ahead.max(C / 2.0), past(c)),
+    };
+    let (crouch, air, settle) = match style {
+        Style::Wings => {
+            let strip = (sprite.land[i].len() - ALOFT) as u32;
+            (strip, (2 * ALOFT + BEATS) as u32, strip)
+        }
+        _ => PLAIN,
+    };
+    Leap { take: take.round() as i32, land: land.round() as i32, crouch, air, settle }
+}
+
+/// `art/jumps.toml`: how each ground sprite makes each jump. `cargo run -p autorts-client
+/// --example jump_table` writes it.
+pub fn table(set: &SpriteSet) -> String {
+    let mut out = String::from(
+        "# How each ground sprite jumps a cliff, for the rules (crates/sim/src/jump.rs), worked out\n\
+         # from its frames (crates/client/src/jumps.rs). Don't edit it: after a sprite's jump,\n\
+         # landing, walk or standing pictures change, or a new one comes in, write it again with\n\
+         #   cargo run -p autorts-client --example jump_table\n\
+         #\n\
+         # Down and up a cliff that faces each way (west is east, turned round): how many pixels\n\
+         # short of the cliff it takes off and how many past it lands, and how many ticks it\n\
+         # crouches, is in the air and takes to land.\n",
+    );
+    for u in set.units.iter().filter(|u| u.walks() && !TEST_UNITS.contains(&u.name.as_str())) {
+        out += &format!("\n[{}]\n", u.name);
+        for (k, name) in Leaps::NAMES.iter().enumerate() {
+            let face = [Face::South, Face::East, Face::North][k / 2];
+            let l = leap(&Crossing { face, down: k % 2 == 0, tile: (5, 5) }, u, &|f| set.outline(f));
+            out += &format!("{name} = [{}, {}, {}, {}, {}]\n", l.take, l.land, l.crouch, l.air, l.settle);
+        }
+    }
+    out
+}
+
+/// The movement demo's first two, which no team can have.
+const TEST_UNITS: [&str; 2] = ["scout", "dinosaur"];
+
+/// The picture of a unit in the middle of a jump, for as long as it isn't walking (None: on its
+/// way to where it takes off, or on from where it landed), and whether that's one of its flying
+/// form's: on the wing, or coming off the ground or down.
+pub(crate) fn frame<'a>(sprite: &'a UnitSprites, j: &Jump) -> Option<(&'a Frame, Option<Wing>)> {
+    let i = j.crossing.facing();
+    let (part, k, n) = j.part();
+    if matches!(part, Part::Approach | Part::Out) {
+        return None;
+    }
+    let share = (k.max(1) as f32 - 0.5) / n as f32;
+    Some(match style(sprite) {
+        Style::Drawn => {
+            let t = Timing::with_air(&sprite.jump[i], sprite.air_fps);
+            let land = t.air_start + t.air_len;
+            let at = match part {
+                Part::Crouch => share * t.air_start,
+                Part::Air => t.air_start + share * t.air_len,
+                _ => land + share * (t.total - land),
+            };
+            (&sprite.jump[i][t.frame_at(at)], None)
+        }
+        Style::Wings => {
+            let (land, k) = (&sprite.land[i], k.max(1) as usize);
+            let strip = |f: usize| (&land[f.min(land.len() - 1)], Some(Wing::Strip));
+            match part {
+                Part::Crouch => strip(land.len() - k),
+                Part::Air if k <= ALOFT => strip(ALOFT - k),
+                Part::Air if k > ALOFT + BEATS => strip(k - ALOFT - BEATS - 1),
+                Part::Air => (&sprite.fly[i][(k - ALOFT - 1) / 2 % sprite.fly[i].len()], Some(Wing::Beat)),
+                _ => strip(ALOFT + k - 1),
+            }
+        }
+        Style::Plain => (&sprite.stand[i], None),
+    })
+}
+
+/// Which of its flying form's pictures a jumper shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Wing {
+    /// Off the ground, or down onto it.
+    Strip,
+    Beat,
+}
+
+/// Where a unit in the middle of a jump is drawn, in world pixels, and how high it is over the
+/// low ground, in cliff heights.
+pub fn place(sprite: &UnitSprites, j: &Jump) -> ((f32, f32), f32) {
+    let px = |p: autorts_sim::terrain::Pos| (p.x as f32 / SUB as f32, p.y as f32 / SUB as f32);
+    let up = !j.crossing.down;
+    let (part, k, n) = j.part();
+    let s = match part {
+        Part::Approach | Part::Crouch => 0.0,
+        Part::Air => k as f32 / n as f32,
+        Part::Settle | Part::Out => 1.0,
+    };
+    let apex = if style(sprite) == Style::Plain { PLAIN_APEX } else { sprite.apex };
+    let high = |s: f32| {
+        let z = arc(if up { 1.0 } else { -1.0 }, apex / C, s);
+        if up { z } else { 1.0 + z }
+    };
+    if part != Part::Air {
+        return (px(j.at()), high(s));
+    }
+    let (take, land) = (px(j.take), px(j.land));
+    let height = if up { -C } else { C };
+    let path = JumpPath {
+        take, ground: (land.0 - take.0, land.1 - take.1 - height), height: (0.0, height), up, facing: j.crossing.facing(), apex,
+    };
+    (path.at(s), high(s))
+}
+
 /// A jump a unit can make: the crossing, and the open tiles it walks from and on to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hop {
@@ -451,10 +582,10 @@ pub fn hops(map: &Map, layer: &Layer) -> Vec<Hop> {
             let Some(face) = face(map, x, y) else { continue };
             for down in [true, false] {
                 let crossing = Crossing { face, down, tile: (x, y) };
-                if !crossing.fits(map) {
+                if !fits(&crossing, map) {
                     continue;
                 }
-                let ((ax, ay), (bx, by)) = crossing.ends();
+                let ((ax, ay), (bx, by)) = ends(&crossing);
                 let (dx, dy) = crossing.dir();
                 let from = [(ax, ay), (ax - dx, ay - dy)].into_iter().find(|&(x, y)| layer.open(x, y));
                 let to = [(bx, by), (bx + dx, by + dy)].into_iter().find(|&(x, y)| layer.open(x, y));
@@ -550,7 +681,13 @@ pub fn route(layer: &Layer, hops: &[Hop], start: (i32, i32), goal: (i32, i32), s
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sprites::SpriteSet;
+
+    /// The rules jump by numbers worked out from the frames: they have to be these frames'.
+    #[test]
+    fn the_rules_jump_as_the_frames_are_drawn() {
+        let file = include_str!("../../../art/jumps.toml").replace("\r\n", "\n");
+        assert!(file == table(SpriteSet::shared()), "write it again: cargo run -p autorts-client --release --example jump_table");
+    }
 
     #[test]
     fn the_scouts_jump_takes_about_two_thirds_of_a_second() {

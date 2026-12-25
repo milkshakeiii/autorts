@@ -159,7 +159,8 @@ impl Way {
         let layer = &g.world.layers[n];
         // From the goal outward, the cheapest first: a ring of lists, one for each cost there
         // can be at once, as `flow_field` has it.
-        const RING: usize = WORST as usize + 15;
+        // (A climber's jump costs more than a step.)
+        const RING: usize = WORST as usize + autorts_sim::terrain::RING_WITH_JUMPS;
         let mut field = vec![u32::MAX; danger.len()];
         let mut ring: Vec<Vec<u32>> = vec![Vec::new(); RING];
         let steps = layer.steps();
@@ -192,10 +193,25 @@ impl Way {
                         waiting += 1;
                     }
                 }
+                for hop in layer.hops_from(tile as i32 % layer.w, tile as i32 / layer.w) {
+                    let next = (hop.to.1 * layer.w + hop.to.0) as usize;
+                    let cost = d + hop.cost() + danger[next];
+                    if cost < field[next] {
+                        field[next] = cost;
+                        ring[cost as usize % RING].push(next as u32);
+                        waiting += 1;
+                    }
+                }
             }
             d += 1;
         }
         Way { layer: n, goal, field, danger, made: g.world.tick }
+    }
+
+    /// The next tile of it from one: the next step, or over a cliff for a climber.
+    fn next(&self, layer: &Layer, (x, y): (i32, i32), home: Pos) -> Option<(i32, i32)> {
+        let danger = self.danger[(y * layer.w + x) as usize];
+        autorts_sim::terrain::onward(layer, &self.field, x, y, &[home], danger).map(|n| n.tile())
     }
 
     /// The tile it's walked from at a place.
@@ -216,7 +232,7 @@ impl Way {
         let Some((mut x, mut y)) = self.from(g, intel, at).filter(|&(x, y)| self.field[(y * layer.w + x) as usize] != u32::MAX) else { return Vec::new() };
         let mut out = vec![(x, y)];
         while out.len() < most
-            && let Some(next) = autorts_sim::terrain::downhill_toward(layer, &self.field, x, y, &[intel.home])
+            && let Some(next) = self.next(layer, (x, y), intel.home)
         {
             (x, y) = next;
             out.push(next);
@@ -238,7 +254,7 @@ impl Way {
         }
         let mut end = Pos::tile_center(x, y);
         for n in 0..tiles.max(least) {
-            let Some(next) = autorts_sim::terrain::downhill_toward(layer, &self.field, x, y, &[intel.home]) else { break };
+            let Some(next) = self.next(layer, (x, y), intel.home) else { break };
             (x, y) = next;
             let to = Pos::tile_center(x, y);
             // Straight there costs no more than the way does, or hardly. (By the worst there's

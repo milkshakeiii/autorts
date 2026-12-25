@@ -107,6 +107,10 @@ pub struct Unit {
     waypoint_tile: (i32, i32),
     /// The jump it makes from its waypoint, if that's where one takes off.
     ahead: Option<Hop>,
+    /// Where it was a tick ago, and how long others have kept it from getting to the edge it
+    /// jumps from.
+    was: Pos,
+    kept: u32,
     /// The jump it's in the middle of (`crate::jump`).
     pub jump: Option<Jump>,
     stuck: u32,
@@ -254,6 +258,8 @@ impl World {
             waypoint: None,
             waypoint_tile: (-1, -1),
             ahead: None,
+            was: pos,
+            kept: 0,
             jump: None,
             stuck: 0,
             arrived_group: None,
@@ -658,11 +664,15 @@ impl World {
             let wp = if flies || direct { target } else { self.waypoint(i) };
             let (vx, vy) = ((wp.x - pos.x) as i64, (wp.y - pos.y) as i64);
             let len = pos.dist(wp);
-            // At the edge, or as near it as this one can stand: over it goes.
-            if !flies
-                && !direct
-                && let Some(hop) = self.units[i].ahead
-                && (len <= speed || !self.layers[layer_i].line_open(pos, wp))
+            // At the edge, or as near it as this one can stand: over it goes. So does one that
+            // others have kept from the edge for a quarter of a second, from where it is: units
+            // standing there to shoot would keep all those behind them down.
+            let ahead = self.units[i].ahead.filter(|_| !flies && !direct);
+            let u = &mut self.units[i];
+            u.kept = if ahead.is_some() && pos.dist(u.was) * 2 < speed { u.kept + 1 } else { 0 };
+            u.was = pos;
+            if let Some(hop) = ahead
+                && (len <= speed || self.units[i].kept > TICKS_PER_SECOND / 4 || !self.layers[layer_i].line_open(pos, wp))
             {
                 let kind = &self.kinds[self.units[i].kind];
                 let leap = kind.leaps.of(&hop.crossing);

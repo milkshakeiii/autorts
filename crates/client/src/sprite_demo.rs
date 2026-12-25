@@ -33,7 +33,7 @@
 //! what's selected as icons, one per kind and side.
 //!
 //! The scout, the Dinosaur and the Megabeast jump cliffs (`jumps`); the beetles fly over
-//! them. The sim doesn't know about jumps yet, so the demo plans a jumper's
+//! them. The sim didn't know about jumps when this was made, so the demo plans a jumper's
 //! way and moves it itself from the last tile before a cliff to the first one past it,
 //! taking it out of the sim's hands meanwhile. The sim walks it the rest of the way.
 //! Cliffs facing north are drawn as the plateau's edge with its shadow at the foot, as

@@ -21,7 +21,7 @@
 //! edge, to or from the low ground right behind it.
 
 use crate::map::{Map, Tile};
-use crate::terrain::{Layer, Pos, SUB, TILE, WALK, can_enter, isqrt};
+use crate::terrain::{Layer, Pos, SUB, TILE, WALK, can_enter, isqrt, short_of_lines};
 
 /// Which way a cliff faces: the side its low ground is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,10 +143,11 @@ pub struct Hop {
 
 impl Hop {
     /// What it costs in a flow field, ten to a tile: how far it goes, and a tile for the time
-    /// it takes. So a unit walks where that's about as short.
+    /// it takes. So a unit walks where that's about as short. (It's an odd number, and a step's
+    /// is even: a way with a jump in it is never just as short as one without.)
     pub fn cost(&self) -> u32 {
         let (dx, dy) = ((self.to.0 - self.from.0) as i64, (self.to.1 - self.from.1) as i64);
-        isqrt(((dx * dx + dy * dy) * 100) as u64) as u32 + 10
+        (isqrt(((dx * dx + dy * dy) * 100) as u64) as u32 + 10) | 1
     }
 }
 
@@ -292,10 +293,10 @@ pub fn takeoff(hop: &Hop, leap: &Leap, clear: i32, pos: Pos) -> Pos {
     spots(hop, leap, clear, pos).0
 }
 
-/// A place part of the way from one to another.
+/// A place part of the way from one to another, never exactly on the line between two tiles.
 fn between(a: Pos, b: Pos, k: u32, n: u32) -> Pos {
     let part = |a: i32, b: i32| a + ((b - a) as i64 * k as i64 / n.max(1) as i64) as i32;
-    Pos::new(part(a.x, b.x), part(a.y, b.y))
+    short_of_lines(a, Pos::new(part(a.x, b.x), part(a.y, b.y)))
 }
 
 impl Jump {
@@ -450,9 +451,37 @@ mod tests {
                 for t in 0..24 * 8 {
                     a.step();
                     b.step();
-                    assert_eq!(twin(a.unit(i).unwrap().pos), b.unit(j).unwrap().pos, "{} tick {t}", form.name);
+                    let (p, q) = (a.unit(i).unwrap().pos, b.unit(j).unwrap().pos);
+                    assert_eq!(twin(p), q, "{} tick {t}", form.name);
+                    assert_eq!((15 - p.tile().0, p.tile().1), q.tile(), "{} tick {t}: on the same side of the line", form.name);
                 }
             }
+        }
+    }
+
+    /// Units standing along the foot of a cliff to shoot don't keep the ones behind them down.
+    /// (Wide ones take off from a tile further back, which a row of them fills: those do, as
+    /// they'd keep each other from getting by anywhere.)
+    #[test]
+    fn those_standing_at_the_edge_keep_nobody_from_going_over() {
+        for form in climbers() {
+            let mut w = world(form);
+            if w.layers[0].clear > 0 {
+                continue;
+            }
+            // A row of them all the way along the south face, each right where one takes off.
+            let r = form.radius as i32 * SUB;
+            let hop = *w.layers[0].hops().all().iter().find(|h| h.crossing.face == Face::South && !h.crossing.down).unwrap();
+            let y = takeoff(&hop, form.leaps.of(&hop.crossing), w.layers[0].clear, Pos::tile_center(hop.from.0, hop.from.1)).y;
+            let y = y.max(12 * TILE + r);
+            let row: Vec<u32> = (0..12 * TILE / (2 * r)).map(|k| w.spawn(0, 1, Pos::new(2 * TILE + r + k * 2 * r, y))).collect();
+            let up = w.spawn(0, 1, Pos::new(8 * TILE - 700, 15 * TILE));
+            w.order_move(&[up], MIDDLE);
+            for _ in 0..24 * 8 {
+                w.units.iter_mut().filter(|u| row.contains(&u.id)).for_each(|u| u.rooted = true);
+                w.step();
+            }
+            assert!(w.unit(up).unwrap().pos.dist(MIDDLE) < 2 * TILE as i64, "{}: it's still at {:?}", form.name, w.unit(up).unwrap().pos);
         }
     }
 

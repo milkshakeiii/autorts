@@ -3834,9 +3834,14 @@ impl Tactics {
                 {
                     let d = s.pos.dist(m.pos).max(1);
                     let away = Pos::new(m.pos.x + ((m.pos.x - s.pos.x) as i64 * 3 * T / d) as i32, m.pos.y + ((m.pos.y - s.pos.y) as i64 * 3 * T / d) as i32);
-                    order_to(g, (self.level, self.home), &[m.id], away, false);
-                    self.kiting.insert(m.id);
-                    continue;
+                    // From level 5, one that jumps cliffs doesn't step back over one: its
+                    // weapon's ready again long before it's over and back.
+                    let layer = &g.world.layers[g.world.kinds[m.kind].layer];
+                    if self.level < 5 || layer.hops().is_empty() || layer.line_open(m.pos, away) {
+                        order_to(g, (self.level, self.home), &[m.id], away, false);
+                        self.kiting.insert(m.id);
+                        continue;
+                    }
                 }
             }
 

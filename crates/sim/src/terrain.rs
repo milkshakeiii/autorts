@@ -649,16 +649,17 @@ impl Next {
 }
 
 /// What comes next on the way down a flow field from (x, y), if anything: a step, as
-/// `downhill_toward` has it, or a jump, where that's the shortest way and no step is as
-/// short. Of two such jumps, it's the one that lands nearest the first of `toward`, and so
-/// on, as of two steps. `extra` is what the field adds to this tile's cost for its danger,
+/// `downhill_toward` has it, or a jump, where that's as short a way as any. (So a unit jumps
+/// where it comes to a cliff rather than further along, and a group spreads out along it.) Of
+/// two such jumps, it's the one that lands nearest the first of `toward`, and so on, as of
+/// two steps. `extra` is what the field adds to this tile's cost for its danger,
 /// if it's one that does (bot v5's careful ways).
 pub fn onward(layer: &Layer, field: &[u32], x: i32, y: i32, toward: &[Pos], extra: u32) -> Option<Next> {
     let hops = layer.hops_from(x, y);
     if !hops.is_empty() {
         let here = field[layer.idx(x, y)];
         let leads = |t: (i32, i32), cost: u32| field[layer.idx(t.0, t.1)].checked_add(cost + extra).is_some_and(|d| d == here);
-        if here != FAR && !NEIGHBOURS.iter().any(|&(dx, dy, c)| step_ok(layer, x, y, dx, dy) && leads((x + dx, y + dy), c)) {
+        if here != FAR {
             let middle = Pos::new(layer.w * TILE / 2, layer.h * TILE / 2);
             let key = |hop: &&Hop| {
                 let c = Pos::tile_center(hop.to.0, hop.to.1);

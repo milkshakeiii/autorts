@@ -27,6 +27,7 @@ What the newest bot does, how to tell whether a change to it is any good, and wh
 | Scouting and vision | `tactics/eyes.rs`, `route.rs` | One or two scouts all match, watchers ahead of the army, every open base spot looked at at least once ("it would be nice for it to scout out expansion locations"). |
 | Meeting a rush | `tactics.rs` (`safety`, `all_in`) | Knows an enemy that puts everything into fighters, by its places to make them, and holds the base before it grows. |
 | Spells and micro | `tactics/casting.rs` | Every spell is reckoned by what it would come to, and the best one is cast. |
+| Cliffs | `route.rs`, `tactics.rs` | Careful ways go over cliffs for units that climb. One that shoots doesn't step back between shots over a cliff: its weapon's ready again long before it's over and back. |
 | What it can't reach | `tactics/reach.rs` | Strikes something it can get at, instead of standing before what it can't. |
 | Unit choice | `planner/mixes.rs` | Tries whole mixes of its units against the enemy's army, all through the match. |
 | Economy and build order | `build/v4.rs` | Keeps miners at work, makes lost workers again, sees supply coming, saves for one thing after another (below), puts up a better building only for an army that's clearly better. |
@@ -126,4 +127,5 @@ These cost days to find out. Each is written up where it would have gone.
 - When a hidden unit could first be here is reckoned too early if the building that makes it needs another first: Terran puts up its detection two minutes before it could be wanted. Put right it wins no more (47 and a half of 96), and no drafted deck is touched.
 - Units that detect, drain mana or blink earn little of their price.
 - Trials count battles only, so units that are good at raiding aren't valued for it.
+- Several units sent to the same spot (where an enemy was last seen, a rally point) push each other off it and stand there still "moving", for as long as 20 to 48 seconds. That's the game's (`World::step` counts a unit as getting on before `separate` pushes it back), and walkers do it as climbers do.
 - A walking worker a tile wide or more can't gather at all. That's the game's, and none of the drafts' workers are.

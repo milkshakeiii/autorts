@@ -706,6 +706,43 @@ mod tests {
         assert!(later > rate * 40, "none for a while: {later}, at {rate} a second");
     }
 
+    /// An enemy that turns out to have more than it was reckoned at is reckoned higher for a
+    /// while, and then as before; one that's seen to have what it was thought to isn't.
+    #[test]
+    fn an_enemy_found_to_have_more_is_reckoned_higher_for_a_while() {
+        for (more, higher) in [(true, true), (false, false)] {
+            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let marine = kind(&g, "marine");
+            let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
+            for i in 0..10 {
+                g.spawn_unit(2, marine, off(home, enemy, 5, i - 5));
+            }
+            each_looks(&mut g, &mut bots);
+            let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
+            let known = t.enemy_worth(&g, intel, false).0;
+            assert!(known > FEW, "{known}");
+            t.reckoned = if more { known / 2 } else { known };
+            t.safety(&g, intel);
+            let until = t.low_until;
+            assert_eq!(until > g.world.tick, higher, "{known} known");
+            t.safety(&g, intel);
+            assert_eq!(t.low_until, until, "the same news twice");
+        }
+    }
+
+    /// Buildings that shoot are asked for against an enemy that's all in, and no other. (Bot v4
+    /// has them against any that would win.)
+    #[test]
+    fn towers_are_for_an_enemy_thats_all_in() {
+        for (bot, all_in, wanted) in [("v5", false, false), ("v5", true, true), ("v4", false, true)] {
+            let (mut g, mut bots) = crate::matches::Setup::new([0, 0], [bot, "idle"], 1, 5).start().unwrap();
+            let t = bots[0].tactics.as_mut().unwrap();
+            (t.towers_wanted, t.all_in) = (true, all_in);
+            bots[0].act(&mut g);
+            assert_eq!(bots[0].builder.as_ref().unwrap().towers_wanted, wanted, "{bot}, all in {all_in}");
+        }
+    }
+
     /// An enemy that's all in isn't taken to have grown as this side has.
     #[test]
     fn an_enemy_that_only_makes_fighters_has_its_own_workers_to_pay_for_them() {

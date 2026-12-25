@@ -293,7 +293,12 @@ impl Bot {
             trace::say(|| format!("player {} knows: {}", self.player, self.intel.says()));
         }
         if let Some(b) = self.builder.as_mut() {
-            b.towers_wanted = self.tactics.as_ref().is_some_and(|t| t.towers_wanted);
+            // (From level 5 buildings that shoot are only for an enemy that's all in: they can't go
+            // anywhere, and against one that grows the money's worth more as army. Up to 16 went
+            // up, before anything else. Without them it won 38 and lost 9 of 48 against itself with
+            // Skyfleet, 36 to 27 with Zerg and 28 to 19 with the Swarm, and as many against the
+            // rush, 2026-12-24.)
+            b.towers_wanted = self.tactics.as_ref().is_some_and(|t| t.towers_wanted && (b.level < 5 || t.all_in));
             // (From level 4 the two layers settle between them how big an
             // army is wanted: see `Tactics::safety`.)
             if b.level >= 4

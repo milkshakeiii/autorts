@@ -99,6 +99,16 @@ const ON_ITS_WAY: u64 = 20;
 /// their second base has been seen: by 3:30 in one of ten and one of twenty-five. Twice the lead
 /// was no better against either: 2026-12-23.)
 const ALL_IN_LEAD: u64 = 30;
+/// From level 5, an enemy that's seen to have a tenth more than it was reckoned at, unseen part
+/// and all, was reckoned too low: for this many seconds as much is taken for granted as bot v4
+/// does (`Tactics::safety`). But not for the first few fighters, worth `FEW` or less.
+///
+/// (A small team of cheap units that all come out of the hall, mostly unseen, was reckoned at 730
+/// when it had 1,070. With that team it went from 13 won of 48 against v4 to 22, and from 23 of
+/// 108 to 51 before. With other teams and with drafted decks it's the same with it as without:
+/// 49.4 +-2.0% of 168 matches, 2026-12-24.)
+const FOUND_LOW_FOR: u64 = 150;
+const FEW: u32 = 300;
 /// This side's army has to have been enough against one for so long before it counts as
 /// enough, in seconds. (Without that it won 7 fewer matches in a hundred, two and a half
 /// either way: bases and better buildings were begun between two waves.)
@@ -747,6 +757,9 @@ pub struct Tactics {
     enemy_lost: (u64, u64),
     /// When this side was last found to be exposed.
     exposed_at: u64,
+    /// Till when the enemy's army isn't reckoned low, having been found to be bigger
+    /// (`FOUND_LOW_FOR`).
+    low_until: u64,
     /// What this side's places could have made in fighters so far, and the enemy's that are
     /// known of (`tally`).
     pub(crate) places_made: (u64, u64),
@@ -1047,6 +1060,7 @@ impl Tactics {
             all_in: false,
             enemy_lost: (0, 0),
             exposed_at: 0,
+            low_until: 0,
             places_made: (0, 0),
             reckoned: 0,
             next_safety: 0,
@@ -2121,7 +2135,12 @@ impl Tactics {
         // exposed it makes hardly any workers.)
         let calm = self.level >= 5;
         let part = if fresh * 2 >= known as u64 && known > 0 { 4 } else { 2 };
-        let mut estimate = known + (unseen / if calm { part * 4 } else { part }) as u32;
+        // (Till it's found to have more than that.)
+        if calm && known > FEW && known as u64 * 10 > self.reckoned as u64 * 11 {
+            self.low_until = tick + FOUND_LOW_FOR * sec;
+        }
+        let low = calm && tick >= self.low_until;
+        let mut estimate = known + (unseen / if low { part * 4 } else { part }) as u32;
         // (But not of an enemy that's all in. Of bot rush's army it knew of less than half, and
         // reckoned it at a third to a half of what it was for as long as it mattered: it put up
         // a second base and better buildings behind three fighters with nine on their way,
@@ -2145,7 +2164,7 @@ impl Tactics {
         // could add, but adds nothing while the economy comes first, and it
         // takes a while to see that the enemy's has grown and to answer.)
         if !self.incoming {
-            estimate += (self.enemy_rate * if calm { AHEAD / 3 } else { AHEAD }) as u32;
+            estimate += (self.enemy_rate * if low { AHEAD / 3 } else { AHEAD }) as u32;
         }
         self.reckoned = estimate;
         let Some(units) = self.enemy_force_worth(g, intel, known, estimate) else {

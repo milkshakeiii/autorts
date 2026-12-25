@@ -1,0 +1,21 @@
+# A single team-coloured pulse from the staff.
+name = "ico_pulse"
+set = "aliens"
+kind = "projectile"
+sheet = "ico_pulse.png"
+mask = "ico_pulse.mask.png"
+cell = [37, 50]
+point = [18, 31]
+flight = "straight"
+speed = 14
+strike_height = 18
+
+[shot]
+row = 0
+frames = 16
+turns = true
+
+[hit]
+row = 1
+frames = 7
+ticks_per_frame = 1

@@ -22,7 +22,8 @@
 //!   - *safe* (not exposed): the economy first. Workers, then the buildings
 //!     on the list in order, then research (kept back for, once the units
 //!     it improves have cost several times as much), and the army gets
-//!     what's left. Bot v5 keeps money back for one thing at a time.
+//!     what's left. (While the next of those can't be paid for yet nothing
+//!     is left, so they're saved for one after another.)
 //!   - *army first* (exposed, and no further behind in workers and bases than
 //!     the enemy's seen to be; or the enemy's army is on its way): the army's
 //!     units and the buildings that make them, and the rest out of what's
@@ -227,7 +228,7 @@ impl Builder {
     }
 
     /// How many workers the nodes of a resource in reach keep busy.
-    fn rooms(&self, g: &Game, r: Resource) -> usize {
+    pub(super) fn rooms(&self, g: &Game, r: Resource) -> usize {
         let halls = self.hall_centres(g);
         self.workable(g, r, &halls).into_iter().map(|n| self.room(g, n, &halls)).sum()
     }
@@ -819,13 +820,6 @@ impl Builder {
                 return;
             }
         }
-    }
-
-    /// How many buildings a side that isn't in danger saves for at once. The army goes without
-    /// for each of them, so bot v5 saves for one, and for a research only when for none; bot v4
-    /// keeps back what everything on its list costs, and a research besides.
-    fn saves_for(&self) -> usize {
-        if self.level >= 5 { 1 } else { usize::MAX }
     }
 
     /// Something that's wanted is short of energy alone: energy's wanted, and
@@ -1433,11 +1427,9 @@ impl Builder {
                 self.build_listed(g, intel, Some(true), 1);
             }
             self.workers4(g, workers, want_workers, fast, false);
-            let kept = self.reserve;
-            self.build_listed(g, intel, None, self.saves_for());
+            self.build_listed(g, intel, None, usize::MAX);
             if self.plan.research {
-                let saving = self.level >= 5 && self.reserve != kept;
-                self.research(g, Some(SAVE_AT), saving);
+                self.research(g, Some(SAVE_AT));
             }
             if !hall_army {
                 self.change_units(g, intel);
@@ -1653,8 +1645,9 @@ mod tests {
         crate::matches::Setup::new([1, 1], [bot, "idle"], seed, 10).start().unwrap()
     }
 
-    /// A research that's short of energy keeps no money back from bot v5's army: it asks for
-    /// the energy. One that's only short of matter is saved for.
+    /// A research that's short of energy keeps no matter back from bot v5's army: it asks for the
+    /// energy, and has what there is of that kept for it if some's being gathered, which stops
+    /// nothing that costs none. One that's only short of matter is saved for.
     #[test]
     fn research_short_of_energy_holds_nothing_up() {
         for (bot, energy, keeps) in [("v5", 0, false), ("v4", 0, true), ("v5", 5000, true)] {
@@ -1669,29 +1662,44 @@ mod tests {
             let b = bots[0].builder.as_mut().unwrap();
             b.plan.army = vec![(zergling, 10)];
             (b.reserve, b.v4.energy_wanted) = (Cost::default(), false);
-            b.research(&mut g, Some(SAVE_AT), false);
+            b.research(&mut g, Some(SAVE_AT));
             assert_eq!(b.reserve.matter > 0, keeps, "{bot} with {energy} energy");
             assert_eq!(b.v4.energy_wanted, bot == "v5" && energy == 0, "{bot} with {energy} energy");
+            if bot == "v5" && energy == 0 {
+                assert_eq!(b.reserve.energy, 0, "nobody's gathering any");
+                put_up(&mut g, "extractor", true);
+                let worker = g.jobs.keys().copied().find(|&id| g.world.unit(id).is_some_and(|u| u.owner == 1)).unwrap();
+                g.set_job(worker, Resource::Energy);
+                b.research(&mut g, Some(SAVE_AT));
+                assert!(b.reserve.energy > 0 && b.reserve.matter == 0 && b.afford(&g, g.units[zergling].cost), "{:?}", b.reserve);
+            }
         }
     }
 
-    /// Bot v5 keeps back the cost of one thing at a time while it's safe, a building or a
-    /// research, and what's over goes on the army; bot v4 of all there is on its list.
+    /// A side that isn't in danger saves for the next building on its list: no unit's made till
+    /// that's paid for, however many of them the money would do for.
     #[test]
-    fn one_thing_is_saved_for_at_a_time() {
-        for (bot, at_once, kept) in [("v5", 1, 1), ("v4", usize::MAX, 3)] {
-            let (mut g, mut bots) = zerg(bot, 3);
+    fn the_next_building_is_saved_for_before_the_army() {
+        let made = |listed: bool| {
+            let (mut g, mut bots) = zerg("v5", 3);
             put_up(&mut g, "spawning_pool", true);
-            let chamber = g.building_kind_index(1, "evolution_chamber").unwrap();
-            let dear = g.building_kinds[chamber].cost.matter;
-            g.players[0].matter_milli = (dear as u64 - 1) * 1000;
+            let (zergling, chamber) = (g.unit_kind_index(1, "zergling").unwrap(), g.building_kind_index(1, "evolution_chamber").unwrap());
+            for i in 0..4 {
+                g.spawn_unit(1, zergling, Pos::tile_center(20 + i, 20));
+            }
+            g.players[0].supply_cap2 = 400;
+            g.players[0].matter_milli = (g.building_kinds[chamber].cost.matter as u64 - 1) * 1000;
             let (b, intel) = (bots[0].builder.as_mut().unwrap(), &bots[0].intel);
-            assert_eq!(b.saves_for(), at_once, "{bot}");
-            b.todo = (0..3).map(|_| (chamber, Site::Main)).collect();
-            b.reserve = Cost::default();
-            b.build_listed(&mut g, intel, None, b.saves_for());
-            assert_eq!(b.reserve.matter, kept * dear, "{bot}");
-        }
+            // (With its first base full, so that the hall isn't kept for workers.)
+            (b.plan.army, b.plan.max_workers, b.v4.first_base) = (vec![(zergling, 10)], 0, 1);
+            b.todo = listed.then_some((chamber, Site::Main)).into_iter().collect();
+            // (Its turn comes every twelve ticks.)
+            g.world.tick = 12 - b.turn as u64 * 5;
+            b.act(&mut g, intel);
+            assert!(!b.v4.exposed && b.todo.len() == listed as usize, "{:?} to put up", b.todo.iter().map(|t| &g.building_kinds[t.0].id).collect::<Vec<_>>());
+            b.making(&g, zergling)
+        };
+        assert!(made(true) == 0 && made(false) > 0, "{} with a building to save for, {} without", made(true), made(false));
     }
 
     /// A building that's been upgraded still stands for what it was, and one being upgraded for

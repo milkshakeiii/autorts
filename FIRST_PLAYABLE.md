@@ -981,9 +981,10 @@ As the game stood, a team's better start took 63% of the matches it decided (Cov
 
 **Bot v5, made with the drafted teams (2026-12-22 to 24).** Henry, with the five setups done: "With these new draft teams that showcase a wide range of units and abilities, let's do a round of bot improvements. Other than just better micro and ability usage, I'm also interested in unit choice and build order (make sure the player auto feature gets the unit choice portion of that), and better scouting, vision control, worker harassment, and keeping engaged as much as possible." What it does, how good it is, how a change to it is tried and what didn't pay are in [`design/bots.md`](design/bots.md).
 
-- **It wins 91% against bot v4** with drafted decks and with the older teams, and its army is kept at home 5% of the time it has one, where v4's is 30%.
-- **The player's units are run by the same layer** (`HUMAN_BOT`), scouting and raids included, and AUTOMATE chooses units the way the bot does. A side that only presses buttons wins 87% against v4.
-- **Four things changed in the game itself.** Workers walk right up to what they gather from, and allow for the wait at a patch that's taken. Big units that fight hand to hand can strike buildings. The Hauler carries 10 at a time in 3.92 seconds, for 12 in 5.5, so that it doesn't queue. A unit that takes no supply can be made over the supply limit.
+- **It wins 90% against bot v4** with drafted decks and with the older teams, and its army is kept at home 7% of the time it has one, where v4's is 31%.
+- **It saves for one thing after another and spends the rest.** Henry: "Usually in RTSs you rarely want to pool resources. You tech but you do it saving for one building/tech at a time." Looking for money that sat turned up a handful of faults, none of them the whole of it, and mending them took Zerg, played by v5 against v4 with it, from about half to 91%.
+- **The player's units are run by the same layer** (`HUMAN_BOT`), scouting and raids included, and AUTOMATE chooses units the way the bot does. A side that only presses buttons wins 89% against v4.
+- **Four things changed in the game itself.** Workers walk right up to what they gather from, allow for the wait at a patch that's taken, and unload from where they stand if a crowd keeps them from the hall. Big units that fight hand to hand can strike buildings. The Hauler carries 10 at a time in 3.92 seconds, for 12 in 5.5, so that it doesn't queue. A unit that takes no supply can be made over the supply limit.
 
 **The question this whole plan exists to answer:** is placing buildings and queueing units while the bot fights fun?
 

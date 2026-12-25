@@ -672,9 +672,12 @@ impl Builder {
             .collect()
     }
 
+    /// Whether something can be paid for beside what's promised and what's kept back.
     fn afford(&self, g: &Game, c: Cost) -> bool {
         let r = g.promised(self.player);
-        g.player(self.player).can_afford(Cost { matter: c.matter + r.matter + self.reserve.matter, energy: c.energy + r.energy + self.reserve.energy })
+        // (Energy that's being saved for is no matter to what costs none.)
+        let energy = if self.level >= 5 && c.energy == 0 { 0 } else { c.energy + r.energy + self.reserve.energy };
+        g.player(self.player).can_afford(Cost { matter: c.matter + r.matter + self.reserve.matter, energy })
     }
 
     fn live_energy(&self, g: &Game, b: &autorts_sim::game::Building) -> bool {
@@ -1259,7 +1262,7 @@ impl Builder {
 
         // Research, in the plan's order, in buildings that aren't busy.
         if !saving && !threatened && self.plan.research {
-            self.research(g, None, false);
+            self.research(g, None);
         }
 
         if self.level >= 1 && !saving {
@@ -1583,9 +1586,8 @@ impl Builder {
     /// Research: whatever improves the army most for its cost, in a building
     /// that isn't busy. With `save`, one that can't be paid for yet has its
     /// cost set aside, so that what comes after spends only what's over: if
-    /// the units there are that it improves cost that many times as much, and nothing else is
-    /// being saved for already (`saving`).
-    fn research(&mut self, g: &mut Game, save: Option<u32>, saving: bool) {
+    /// the units there are that it improves cost that many times as much.
+    fn research(&mut self, g: &mut Game, save: Option<u32>) {
         let p = self.player;
         let mut can: Vec<(f64, u32, String, Cost)> = Vec::new();
         let army = self.to_improve(g);
@@ -1621,19 +1623,26 @@ impl Builder {
                 return;
             }
             let Some(times) = save else { continue };
-            // (From level 5 nothing's kept back for one that's short of energy: the matter has
-            // other uses till that's in, and energy's wanted. A side with 10,000 in the bank and
-            // every place empty waited two and a half minutes for 150 that nobody was getting.)
-            if self.level >= 5 && g.spendable(p).1 < (cost.energy + self.reserve.energy) as u64 {
-                self.v4.energy_wanted = true;
-                continue;
-            }
-            if saving {
-                return;
-            }
             let fights = |u: usize| self.level < 5 || g.units[u].gather.is_empty();
             let improved: u32 = g.world.units.iter().filter(|u| u.owner == p && fights(u.kind) && crate::planner::improves(g, u.kind, &id)).map(|u| crate::planner::worth(g, u.kind)).sum();
-            if improved >= (cost.matter + cost.energy) * times {
+            let worth_it = improved >= (cost.matter + cost.energy) * times;
+            // (From level 5 no matter's kept back for one that's short of energy: it has other
+            // uses till that's in, and there are to be workers on energy, if there's a building to
+            // gather it with. (None goes up for a research alone.) A side with 10,000 in the bank
+            // and every place empty waited two and a half minutes for 150 that nobody was getting.
+            // What energy there is does wait for it, if more's being gathered, or units that want
+            // it too take it as it comes: with three workers on it for a person's four Hatcheries,
+            // one research was got under way in four minutes, and with this five.)
+            if self.level >= 5 && g.spendable(p).1 < (cost.energy + self.reserve.energy) as u64 {
+                self.v4.energy_wanted = true;
+                let coming = || self.rooms(g, Resource::Energy) > 0 && g.jobs.iter().any(|(id, r)| *r == Resource::Energy && g.world.unit(*id).is_some_and(|u| u.owner == p));
+                if worth_it && coming() {
+                    self.reserve.energy += cost.energy;
+                    return;
+                }
+                continue;
+            }
+            if worth_it {
                 self.reserve = Cost { matter: self.reserve.matter + cost.matter, energy: self.reserve.energy + cost.energy };
                 return;
             }

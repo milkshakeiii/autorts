@@ -74,7 +74,8 @@ pub(crate) const MICRO_EVERY: u64 = 6;
 const HOLD: u32 = 100;
 /// From level 5, of what an enemy that's all in could have besides what's known of its army, the
 /// share in a hundred it's taken to have (`Tactics::all_in`). Of any other's it's an eighth or a
-/// sixteenth: most of that went on workers and bases.
+/// sixteenth (a half or a quarter for a while after that's been too low: `FOUND_LOW_FOR`): most
+/// of that went on workers and bases.
 ///
 /// That's for whether its base is safe. Whether its army goes out is by `enemy_worth`, all in or
 /// not: with this share there too it won exactly as much against bot rush (0.0 points, 1.7

@@ -29,24 +29,50 @@ What the newest bot does, how to tell whether a change to it is any good, and wh
 | Spells and micro | `tactics/casting.rs` | Every spell is reckoned by what it would come to, and the best one is cast. |
 | What it can't reach | `tactics/reach.rs` | Strikes something it can get at, instead of standing before what it can't. |
 | Unit choice | `planner/mixes.rs` | Tries whole mixes of its units against the enemy's army, all through the match. |
-| Economy and build order | `build/v4.rs` | Keeps miners at work, makes lost workers again, sees supply coming, saves for dear units, puts up a better building only for an army that's clearly better. |
+| Economy and build order | `build/v4.rs` | Keeps miners at work, makes lost workers again, sees supply coming, saves for one thing after another (below), puts up a better building only for an army that's clearly better. |
 | AUTOMATE | `build/v4/handed.rs` | A person's handed-over buildings are run by the bot's own build layer, unit choice included. |
 
-The game itself changed too. Workers walk right up to what they gather from (they stopped 12 to 17 pixels short), and allow for the wait at a patch that's taken. Units a tile wide and more that fight hand to hand can strike buildings: a lone Bullfrog couldn't at all. Units that take no supply can be made over the supply limit.
+### How it spends
+
+Henry, 2026-12-24: "Maybe it needs to know how badly it needs to build units now vs waiting for the best army? Usually in RTSs you rarely want to pool resources. You tech but you do it saving for one building/tech at a time. That's not a hard rule though." It came of a fault found with Zerg, which is only for testing: v5 won about half its matches against v4 with it, and 90% with drafted decks. Henry: "the bot should be able to play it well because generality is our goal, so this looks like it might be pointing at a real issue".
+
+While it's safe, in this order: supply, workers, the buildings on its list, research, and what's left goes on units. While the next of those can't be paid for yet nothing's left, so it saves for one thing after another, and the army waits. In danger the units come first (`build/v4.rs`, at the top). That much v4 does too. (A rule that kept back the cost of one building and not of the whole list was written, and taken out again: a cost is only kept back when it's more than there is, and then nothing else can be bought whether it's one or five. 158 matches were the same in every number with it and without.) What v5 does besides:
+
+- At least 30% of the army it plans is always what it can make now, however much better what waits on a building would be.
+- Another place to make units goes up if any unit that's planned out of it is short, and not only the one it'd be put up for.
+- A research short of energy keeps no matter back. Workers are sent for the energy, and what there is of it waits for the research, or units take it as it comes in. (That's mostly for a person's side: with four Hatcheries handed over and three workers on energy, one research was got under way in four minutes, and with this five. For the bot it's all one, 52% of 64 against itself without, with Zerg.)
+- A building for research waits for an army worth three times its cost. Money in the bank used to count as army.
+- A building that's been upgraded counts as what it was, and one that's being upgraded as what it'll be: Zerg turned five Hatcheries into Lairs, one after another, for want of one.
+- Supply is bought for the places about to be done, too.
+- Buildings that shoot go up only against an enemy that's all in. They can't go anywhere, and the money's worth more as army.
+- An enemy found to have more than it was reckoned at isn't reckoned low again for two and a half minutes.
+
+No one of them is what mended Zerg. Taken out one at a time, over the same 64 matches against v4 (90% with all of them in):
+
+| Without | Wins |
+|---|---|
+| 30% of what can be made now | 83% |
+| Another place if any unit of its is short | 92% |
+| Research keeping no matter back | 100% (97% on fresh matches, where it's 95% with: chance) |
+| The building for research waiting for an army | 89% |
+| All four | 70% |
+
+The game itself changed too. Workers walk right up to what they gather from (they stopped 12 to 17 pixels short), and allow for the wait at a patch that's taken. One that a crowd keeps from its hall for a second unloads from where it stands. Units a tile wide and more that fight hand to hand can strike buildings: a lone Bullfrog couldn't at all. Units that take no supply can be made over the supply limit.
 
 ## How good it is
 
-Measured on 2026-12-24, with the round finished, on decks nothing had been tried on (seeds 200 to 209):
+Measured on 2026-12-24, with the round finished, on decks nothing had been tried on (seeds 215 to 226):
 
 | | |
 |---|---|
-| Against bot v4, drafted decks | 205 of 224 won, 91.5% (give or take 2) |
-| A person's side that only presses buttons (`person5`) against v4 | 97 of 112, 87% (give or take 3) |
-| Against the rush, drafted decks | 78 of 112, 70% (give or take 4); 72 of 112 on other decks the day before, so 67% over both |
-| Against v4 with the older teams, the same team on both sides | 138 won, 12 lost, 2 not over, 91% |
+| Against bot v4, drafted decks | 202 of 224 won, 90% (give or take 2) |
+| A person's side that only presses buttons (`person5`) against v4 | 100 of 112, 89% (give or take 3) |
+| Against the rush, drafted decks | 79 of 112, 71% (give or take 4); 78 and 72 of 112 on other decks before that, so 68% over the three |
+| Against v4 with the 19 older teams, the same team on both sides | 135 won, 14 lost, 3 not over, 90% |
+| The two of those that were weakest | Zerg 58 of 64 (about half until the last day, "How it spends"); Bulwark 34 of 48 |
 | A match beside its image, for 25 minutes | 32 of 32 the same |
 | The longest tick in five whole matches | 13 thousandths of a second |
-| The campaign's matches, with the newest layer running the player's units | all six won, in 5 to 10 minutes |
+| The campaign's matches, with the newest layer running the player's units | all six won, in 5 to 10½ minutes |
 
 About the rush, Henry: "scoring about 63 65% vs a well orchestrated rush seems about right. It means rushing is possible but not a dominant strategy", and "Balance levers would be the thing that should actually move rush ofc. AI is just supposed to be as smart as possible". So it isn't tuned toward that number or away from it ([`design.md`](design.md)).
 
@@ -57,8 +83,8 @@ What the armies did with their time, in the 224 matches against v4:
 | Fighting | 37% | 31% |
 | Out on the map, not fighting | 38% | 17% |
 | Moving about at home | 20% | 39% |
-| Standing at home | 5% | 11% |
-| Kept at home, of the time it has an army | 5% | 30% |
+| Standing at home | 5% | 12% |
+| Kept at home, of the time it has an army | 7% | 31% |
 
 ## Is a change any good?
 
@@ -80,6 +106,11 @@ These cost days to find out. Each is written up where it would have gone.
 - **More healers.** A healer or a pair made far too strong is found and made two to four times as much, and the armies are better in practice fights, but it wins little in matches: 3 points more, give or take 3, where a fighter as much too strong wins 31. Holding the plan to a set share of them, counting them in tried fights, full mana, and three ways of having them stand by the army all changed what they did and won nothing. Why the two disagree isn't known. It's the first job for another round.
 - **Choosing what to add to the army there is**, rather than a whole army: worse answers.
 - **A floor under the number of workers while in danger**: nothing.
+- **Units before any saving when the army's well behind** what the enemy's reckoned to have: 47% of 168 matches with drafted decks, give or take 2.6, against saving for the next building first, and the same with Zerg.
+- **More places to make units whenever there's money over while safe**: it empties the bank and wins nothing, 26 of 60, and 49 of 104 when it waits for the workers to be there first.
+- **Leaving out of the army's worth what only gives supply** (Overlords), or having no building for research till a fighter can be made: with the rule about research above, both did worse than that alone.
+- **An energy building for a research alone**, in a team whose units cost none (two old templates): it goes up, and hardly any more research gets done. 47% of 32.
+- **Practice fights of 90 seconds in place of 35** for choosing the army. An army that's hard to kill and kills next to nothing looks good at 35, and it costs one old team, Bulwark, with its Walls: 46 of 47 against v4 with 90 seconds, where it's 35 of 48. But drafted decks do worse for it, 44% of 168, give or take 2.3. Going on to 90 only when neither side has lost half by 35 does as much for Bulwark (94 of 96), and leaves decks at 47.6% of 252, give or take 1.8: no gain, and leaning the wrong way, for one odd team.
 - **Holding an army to its attack for longer**, so that it turns round less: it turned as often (1.72 times a match for 1.77) and won no more.
 
 ## Known faults
@@ -87,8 +118,12 @@ These cost days to find out. Each is written up where it would have gone.
 - Attacks still go in long thin lines, and break on an enemy that's grown. An attack turns round 1.8 times a match, and one in three matches has one that's home again within 25 seconds.
 - Against a rush it's sometimes afraid for no reason, and makes fighters where it could grow: 40 seconds a match on average, and a minute or more in one match of eleven.
 - A side that has lost all its workers but has the bigger army stays at home with it.
-- Money lies unspent at times, mostly at the supply limit late in a match.
+- Money lies unspent at times, mostly at the supply limit late in a match, and for a minute or two in the middle of one while the next places go up.
+- It never puts a better building off to strike while it's the stronger: "safe" asks only whether its home would hold.
+- With a small team of cheap units that all come out of the hall (`brood_war_zerg_opening`) v4 still beats it by a little: something in the tactics, and not the money.
+- The Swarm, one of the old teams, loses every match to the rush, with v4 as with v5.
 - An army of many cheap units worth more than the enemy's but beaten by it in a tried fight stays home, rightly by the trial, and it looks timid.
+- When a hidden unit could first be here is reckoned too early if the building that makes it needs another first: Terran puts up its detection two minutes before it could be wanted. Put right it wins no more (47 and a half of 96), and no drafted deck is touched.
 - Units that detect, drain mana or blink earn little of their price.
 - Trials count battles only, so units that are good at raiding aren't valued for it.
 - A walking worker a tile wide or more can't gather at all. That's the game's, and none of the drafts' workers are.

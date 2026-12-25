@@ -274,6 +274,40 @@ fn whats_handed_over_knows_who_scouts() {
     assert_eq!(known.iter().copied().collect::<Vec<_>>(), [worker]);
 }
 
+/// A person's buildings leave a research that's worth having the energy it takes: with four
+/// Hatcheries making Hydralisks, which take it as fast as three workers bring it in, there was
+/// never enough at once for one, however long it went on (2026-12-24).
+#[test]
+fn a_research_gets_its_energy_beside_units_that_want_it_too() {
+    let (mut g, mut bots) = Setup::new([1, 0], ["tactics5", "idle"], 1, 10).start().unwrap();
+    let home = g.start_tile(1).unwrap();
+    let mut handed = vec![g.buildings.iter().find(|b| b.owner == 1).unwrap().id];
+    for id in ["hatchery", "hatchery", "hatchery", "spawning_pool", "hydralisk_den", "evolution_chamber", "extractor"] {
+        let k = g.building_kind_index(1, id).unwrap();
+        let (x, y) = (2..40).flat_map(|r| (-r..=r).flat_map(move |dy| (-r..=r).map(move |dx| (home.0 + dx, home.1 + dy)))).find(|&(x, y)| g.can_place(1, k, x, y)).unwrap();
+        handed.push(g.add_building(k, 1, x, y, true));
+    }
+    g.see_now();
+    let workers: Vec<u32> = g.jobs.keys().copied().filter(|&id| g.world.unit(id).is_some_and(|u| u.owner == 1)).take(3).collect();
+    for id in workers {
+        g.set_job(id, Resource::Energy);
+    }
+    let hydralisk = g.unit_kind_index(1, "hydralisk").unwrap();
+    for i in 0..12 {
+        g.spawn_unit(1, hydralisk, Pos::tile_center(home.0 + i % 5, home.1 + 6 + i / 5));
+    }
+    rich(&mut g, 3000, 0);
+    bots[0].automate(&g, &handed, true);
+    for _ in 0..240 * TICKS_PER_SECOND {
+        step(&mut g, &mut bots);
+        // (There has to be room for every unit the energy would make.)
+        g.players[0].supply_cap2 = 400;
+    }
+    let under_way = g.buildings.iter().filter(|b| b.owner == 1 && b.active.iter().any(|a| matches!(a.job, Job::Research { .. }))).count();
+    let (done, made) = (g.player(1).research.values().sum::<u32>() as usize + under_way, g.count_units(1, hydralisk));
+    assert!(done >= 3 && made > 20, "{done} researched or under way, {made} Hydralisks");
+}
+
 /// A person's buildings go on making units while one that researches, handed over with them,
 /// has nothing to pay for its research with: energy, and there's no way of getting any.
 #[test]

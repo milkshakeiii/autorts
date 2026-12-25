@@ -710,24 +710,51 @@ mod tests {
     /// while, and then as before; one that's seen to have what it was thought to isn't.
     #[test]
     fn an_enemy_found_to_have_more_is_reckoned_higher_for_a_while() {
-        for (more, higher) in [(true, true), (false, false)] {
-            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
-            let marine = kind(&g, "marine");
-            let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
-            for i in 0..10 {
-                g.spawn_unit(2, marine, off(home, enemy, 5, i - 5));
-            }
-            each_looks(&mut g, &mut bots);
-            let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
-            let known = t.enemy_worth(&g, intel, false).0;
-            assert!(known > FEW, "{known}");
-            t.reckoned = if more { known / 2 } else { known };
-            t.safety(&g, intel);
-            let until = t.low_until;
-            assert_eq!(until > g.world.tick, higher, "{known} known");
-            t.safety(&g, intel);
-            assert_eq!(t.low_until, until, "the same news twice");
+        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        each_looks(&mut g, &mut bots);
+        bots[0].tactics.as_mut().unwrap().looked_at = Some(u64::MAX / 2);
+        let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
+        let (hall, barracks) = (g.buildings.iter().find(|b| b.owner == 2).unwrap().kind, g.building_kind_index(g.player(2).faction, "barracks").unwrap());
+        // (Two barracks, and two bases: it isn't all in.)
+        for (id, kind, ahead) in [(9001, hall, 0), (9002, hall, 30), (9003, barracks, 8), (9004, barracks, 12)] {
+            let (x, y) = off(enemy, home, ahead, 0).tile();
+            bots[0].intel.known.insert(id, crate::intel::Known { kind, x, y, ready_at: 0 });
         }
+        for _ in 0..45 {
+            g.world.tick += 4 * SEC;
+            // (It's taken to be gathering as much as this side does.)
+            g.players[0].gathered_matter_milli += 60_000;
+            let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
+            t.safety(&g, intel);
+        }
+        let marine = kind(&g, "marine");
+        for i in 0..10 {
+            g.spawn_unit(2, marine, off(home, enemy, 5, i - 5));
+        }
+        each_looks(&mut g, &mut bots);
+        let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
+        let known = t.enemy_worth(&g, intel, false).0;
+        let (places, money) = t.enemy_could_have(intel);
+        assert!(!t.all_in && known > FEW && places.min(money) > known as u64 + 200, "{known} known, {places} and {money} there could be");
+        // Seen to have what it was thought to: reckoned low, as ever.
+        (t.reckoned, t.low_until) = (known, 0);
+        t.safety(&g, intel);
+        let low = t.reckoned;
+        assert_eq!(t.low_until, 0);
+        // To have twice that: higher.
+        t.reckoned = known / 2;
+        t.safety(&g, intel);
+        let (high, until) = (t.reckoned, t.low_until);
+        assert_eq!(until, g.world.tick + FOUND_LOW_FOR * SEC);
+        assert!(high - known >= (low - known) * 2 && high > low, "{low} and then {high}, {known} known");
+        // The same news doesn't make it last any longer, and then it's low again.
+        g.world.tick = until - 1;
+        t.safety(&g, intel);
+        let high = t.reckoned;
+        assert_eq!(t.low_until, until, "the same news twice");
+        g.world.tick = until;
+        t.safety(&g, intel);
+        assert!(high > t.reckoned && high - known >= (t.reckoned - known) * 2, "{high} and then {}, {known} known", t.reckoned);
     }
 
     /// Buildings that shoot are asked for against an enemy that's all in, and no other. (Bot v4

@@ -257,10 +257,10 @@ Again on 2026-12-24, with bot v5 what the draft's battle is against, and its uni
 | Against | Won | Lost | Not over at 40 minutes |
 |---|---|---|---|
 | the oldest bot (v0) | 5 | 1 | 0 |
-| the bot before (v4) | 2 | 3 | 1 |
+| the bot before (v4) | 2 | 2 | 2 |
 | the newest bot (v5) | 0 | 6 | 0 |
 
-The six against v5 were over in 7 to 9½ minutes. Henry: "that makes sense in fact it's great."
+The six against v5 were over in 7 to 10½ minutes. Henry: "that makes sense in fact it's great."
 
 What follows is of the first six drafts, with v4 the newest. So a battle can be won by buttons alone, and the newest bot beats this stand-in every time, in 9 to 25 minutes. It's out-built rather than out-carded: by minute six the bot has four or five Halls and seven Dens to the stand-in's two or three and three, and bot against bot the same decks come out even. *Claude's read:* a first battle against the newest bot is a loss for nearly anyone.
 

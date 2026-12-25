@@ -45,7 +45,6 @@ impl Builder {
             self.only = Some(buildings.clone());
         }
         self.reserve = Cost::default();
-        self.v4.energy_wanted = false;
         let tick = g.world.tick;
         self.v4.gathered.push_back((tick, g.player(p).gathered_matter_milli));
         while self.v4.gathered.front().is_some_and(|s| s.0 + 20 * (TICKS_PER_SECOND as u64) < tick) {
@@ -81,6 +80,7 @@ impl Builder {
             if !halls.is_empty() {
                 self.workers4(g, workers, want, false, true);
             }
+            self.v4.energy_wanted = false;
             return;
         }
         if !halls.is_empty() {
@@ -92,7 +92,10 @@ impl Builder {
             let fast = !one_place && (!makes_fighters || workers < self.v4.first_base);
             self.workers4(g, workers, want, fast, false);
         }
-        self.research(g, Some(SAVE_AT), false);
+        // (What a research is short of is for the next round's workers to go by: they've had their
+        // turn in this one.)
+        self.v4.energy_wanted = false;
+        self.research(g, Some(SAVE_AT));
         self.change_units(g, intel);
         self.train_army(g, workers < want, wk);
     }

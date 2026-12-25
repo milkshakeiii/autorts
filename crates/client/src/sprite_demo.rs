@@ -572,6 +572,7 @@ impl SpriteDemo {
         spawns.push(("kentrosaurus", 1, 8, 9));
         spawns.push(("giraffe_beetle", 1, 25, 8));
         spawns.push(("cube_worker", 1, 25, 6));
+        spawns.push(("oct_skirmisher", 1, 25, 4));
         Self::from_spawns(false, &spawns)
     }
 
@@ -1690,6 +1691,7 @@ fn shown_name(sprite: &str) -> &str {
     match sprite {
         "giraffe_beetle" => "Giraffe beetle",
         "cube_worker" => "Cube worker",
+        "oct_skirmisher" => "Octahedron skirmisher",
         "beetle2" => "2x2 beetle",
         "beetle1" => "1x1 beetle",
         other => other,
@@ -2579,6 +2581,19 @@ mod tests {
             let (tx, ty) = u.pos.tile();
             d.world.map.tile(tx as usize, ty as usize)
         }).collect()
+    }
+
+    #[test]
+    fn sandbox_skirmisher_can_cross_the_east_cliff_both_ways() {
+        let mut d = SpriteDemo::sandbox();
+        let name = "oct_skirmisher";
+        let ids = d.ids_of(name);
+        assert_eq!(ids.len(), 1);
+        for (x, tile) in [(19, Tile::High), (25, Tile::Low)] {
+            d.order(&ids, Pos::tile_center(x, 5));
+            assert!(run_until_still(&mut d, name, 600) > 0);
+            assert_eq!(tiles_of(&d, name), [tile]);
+        }
     }
 
     #[test]

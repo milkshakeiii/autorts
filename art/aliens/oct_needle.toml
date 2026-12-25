@@ -1,0 +1,21 @@
+# One team-coloured needle fired from the gap between the octahedra.
+name = "oct_needle"
+set = "aliens"
+kind = "projectile"
+sheet = "oct_needle.png"
+mask = "oct_needle.mask.png"
+cell = [35, 45]
+point = [17, 27]
+flight = "straight"
+speed = 15
+strike_height = 17
+
+[shot]
+row = 0
+frames = 16
+turns = true
+
+[hit]
+row = 1
+frames = 6
+ticks_per_frame = 1

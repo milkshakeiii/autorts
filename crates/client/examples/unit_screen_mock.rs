@@ -28,8 +28,8 @@ use autorts_client::font::{ADVANCE, text, text_scaled, text_width};
 use autorts_client::palette::{self, Index, Palette};
 use autorts_client::present::{FB_H, FB_W, Framebuffer, present};
 use autorts_client::screenshot::write_png;
-use autorts_client::sprites::{Frame, Paint, SpriteSet};
-use autorts_client::unit_art::MatchArt;
+use autorts_client::sprites::{Frame, SpriteSet};
+use autorts_client::unit_art::{Colours, MatchArt, Shown, Skins, skins_of};
 use autorts_client::view::{Camera, VIEW_H, draw_match};
 use autorts_sim::combat::Target;
 use autorts_sim::data::{Faction, RULES_TOML, Rules, TERRAN_TOML};
@@ -83,14 +83,14 @@ fn main() {
 
     // The chrome, in the game's colours and the unit's.
     let mut fb = Framebuffer::new();
-    let mut pal = Palette::debug();
-    let set = SpriteSet::shared();
-    set.set_palette(&mut pal);
-    let team_name = faction.faction.team_color.as_deref();
-    let team = team_name.and_then(|n| colors::TEAM.iter().find(|(t, _)| *t == n)).map(|(_, c)| *c);
-    let main = colors::skin_rgb(unit.skin.as_deref());
-    let second = colors::skin_rgb(unit.skin2.as_deref());
-    set.set_paint(&mut pal, 0, &Paint { team, main, second });
+    let skins = skins_of(unit.skin.as_deref(), unit.skin2.as_deref());
+    let mut shown = Shown::default();
+    for (form, _) in &sets {
+        shown.form(form, skins);
+    }
+    let colours = Colours::of(&shown);
+    let pal = colours.screen(colors::team_of(faction.faction.team_color.as_deref()));
+    let set = &Worn { set: SpriteSet::shared(), colours: &colours, skins };
     fb.fill_rect(0, 0, W, H, palette::PANEL);
     top_bar(&mut fb, &faction, &unit);
     left_column(&mut fb, set, &faction, &unit, &sets, hover.is_some());
@@ -178,15 +178,23 @@ fn set_name<'a>(sets: &'a [(String, String)], form: &str) -> &'a str {
     sets.iter().find(|(n, _)| n == form).map_or("", |(_, s)| s.as_str())
 }
 
-/// Draws a frame at `scale` times its size, its top left at a point, keeping to a box.
-fn blit(fb: &mut Framebuffer, set: &SpriteSet, f: &Frame, (x, y): (i32, i32), scale: i32, clip: (i32, i32, i32, i32)) {
+/// The sprites in the unit's skins.
+struct Worn<'a> {
+    set: &'static SpriteSet,
+    colours: &'a Colours,
+    skins: Skins,
+}
+
+/// Draws a form's frame at `scale` times its size, its top left at a point, keeping to a box.
+fn blit(fb: &mut Framebuffer, worn: &Worn, (form, f): (&str, &Frame), (x, y): (i32, i32), scale: i32, clip: (i32, i32, i32, i32)) {
     let (cx, cy, cw, ch) = clip;
+    let table = worn.colours.form(form, worn.skins);
     for r in 0..f.h {
         for c in 0..f.w {
-            let i = set.pixel(f, c, r);
+            let i = worn.set.pixel(f, c, r);
             let (px, py) = (x + c as i32 * scale, y + r as i32 * scale);
             if i != 0 && px >= cx && py >= cy && px + scale <= cx + cw && py + scale <= cy + ch {
-                fb.fill_rect(px, py, scale, scale, i);
+                fb.fill_rect(px, py, scale, scale, table[i as usize]);
             }
         }
     }
@@ -276,7 +284,7 @@ fn swatches(fb: &mut Framebuffer, x: i32, y: i32, chosen: Option<usize>, team: b
 }
 
 fn left_column(
-    fb: &mut Framebuffer, set: &SpriteSet, f: &Faction, u: &autorts_sim::data::Unit, sets: &[(String, String)],
+    fb: &mut Framebuffer, worn: &Worn, f: &Faction, u: &autorts_sim::data::Unit, sets: &[(String, String)],
     open: bool,
 ) {
     let x = 4;
@@ -288,10 +296,10 @@ fn left_column(
     let side = 100;
     fb.fill_rect(x, y, side, side, palette::PANEL_DARK);
     fb.rect_outline(x, y, side, side, palette::PANEL_LIGHT);
-    if let Some(fr) = set.icon(&form.name, false) {
+    if let Some(fr) = worn.set.icon(&form.name, false) {
         let s = if fr.w.max(fr.h) as i32 * 2 <= side - 4 { 2 } else { 1 };
         let (fw, fh) = (fr.w as i32 * s, fr.h as i32 * s);
-        blit(fb, set, fr, (x + (side - fw) / 2, y + (side - fh) / 2), s, (x + 1, y + 1, side - 2, side - 2));
+        blit(fb, worn, (&form.name, fr), (x + (side - fw) / 2, y + (side - fh) / 2), s, (x + 1, y + 1, side - 2, side - 2));
     }
     // No name: what it portrays is the player's to decide (Henry, 2026-12-18). Its set, its
     // circle's radius, BIG if it's big, and a wing if it has a flying form.
@@ -352,7 +360,7 @@ fn field(fb: &mut Framebuffer, x: i32, y: i32, w: i32, label: &str, value: &str)
 /// sprites' manifests, by set, without names; two filters narrow it, and it scrolls. The pointer
 /// is on `hover`, whose facts show at its foot beside the current sprite's.
 fn picker(
-    fb: &mut Framebuffer, set: &SpriteSet, f: &Faction, u: &autorts_sim::data::Unit, sets: &[(String, String)],
+    fb: &mut Framebuffer, worn: &Worn, f: &Faction, u: &autorts_sim::data::Unit, sets: &[(String, String)],
     hover: &str,
 ) {
     let (x0, y0, w, h) = (PK_X, PK_Y, PK_W, PK_H);
@@ -378,9 +386,9 @@ fn picker(
         }
         let (cx, cy) = (gx + c * PITCH_X, gy + r * PITCH_Y);
         fb.fill_rect(cx, cy, CELL_W, CELL_H, palette::PANEL_DARK);
-        if let Some(fr) = set.icon(&form.name, false) {
+        if let Some(fr) = worn.set.icon(&form.name, false) {
             let at = (cx + (CELL_W - fr.w as i32) / 2, cy + (CELL_H - fr.h as i32) / 2);
-            blit(fb, set, fr, at, 1, (cx, cy, CELL_W, CELL_H));
+            blit(fb, worn, (&form.name, fr), at, 1, (cx, cy, CELL_W, CELL_H));
         }
         let (on, pointed) = (form.name == cur.name, form.name == hover);
         let edge = if on { palette::WHITE } else if pointed { palette::BAR_BUILD } else { palette::PANEL_LIGHT };

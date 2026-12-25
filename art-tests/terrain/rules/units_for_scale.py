@@ -17,13 +17,25 @@ def frames():
     if not _frames:
         at = Image.open(SPRITES / "atlas.png")
         idx = np.array(at)
-        rgba = np.array(at.convert("RGBA"))
-        rgba[..., 3] = np.where(idx == 0, 0, 255)   # index 0 is transparent
+        # The team band and its light are the atlas's own colours; a creature's own, from index
+        # 110, are listed in sprites.txt under its palette.
+        shared = np.array(at.getpalette()[:768], np.uint8).reshape(-1, 3)
+        palettes, worn = {}, {}
         for line in open(SPRITES / "sprites.txt"):
             p = line.split()
+            if p[:1] == ["palette"]:
+                own = palettes[p[1]] = shared.copy()
+                n = 110
+            elif p[:1] == ["colour"]:
+                own[n] = tuple(bytes.fromhex(p[2]))
+                n += 1
+            elif p[:1] == ["wears"]:
+                worn[p[1]] = p[2]
             if len(p) > 12 and p[0] == "frame" and p[2] == "S" and p[3] == "stand" and p[4] == "0":
                 x, y, w, h = map(int, p[5:9])
-                _frames[p[1]] = (rgba[y:y + h, x:x + w], float(p[9]), float(p[10]))
+                i = idx[y:y + h, x:x + w]
+                a = np.where(i == 0, 0, 255).astype(np.uint8)   # index 0 is transparent
+                _frames[p[1]] = (np.dstack([palettes[worn[p[1]]][i], a]), float(p[9]), float(p[10]))
     return _frames
 
 

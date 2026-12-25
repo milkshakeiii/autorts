@@ -210,10 +210,12 @@ def canvas(raw, widths=(360, 480, 640, 720, 960)):
 
 
 def units_palette():
-    im = Image.open(ROOT / "crates/client/assets/test-sprites/atlas.png")
-    pal = np.array(im.getpalette()[:768]).reshape(-1, 3)
-    used = np.bincount(np.array(im).ravel(), minlength=256)
-    return pal[[i for i in range(1, 256) if used[i]]]
+    """Every colour the units are drawn in: each creature's own, and the blue team's band and light."""
+    sprites = ROOT / "crates/client/assets/test-sprites"
+    own = {tuple(bytes.fromhex(p[2])) for line in open(sprites / "sprites.txt")
+           if (p := line.split())[:1] == ["colour"]}
+    team = np.array(Image.open(sprites / "atlas.png").getpalette()[96 * 3:110 * 3]).reshape(-1, 3)
+    return np.concatenate([team, np.array(sorted(own))])
 
 
 def to_palette(im, pal):

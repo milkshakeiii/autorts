@@ -141,7 +141,7 @@ Run `python sheets.py check robot1 robot3` in `art-tests/nano-banana-sprites` to
 ## The sheet
 
 - **An RGBA PNG.** Every pixel is opaque or transparent, with no partial alpha.
-  - It is full colour. The game's shared 256-colour palette is built from every set's sheets when they're packed (below), as [`art.md`](art.md) decided: "the palette is built from the art rather than chosen by hand".
+  - It is full colour. The game's 256 colours are built from the sheets (below), as [`art.md`](art.md) decided: "the palette is built from the art rather than chosen by hand".
 - **Fixed cells, no gaps.** Every cell is `cell = [W, H]` px. Row r, column c starts at (c·W, r·H).
 - **One ground point**, `point = [x, y]`, at the same spot in every cell. It is where the unit stands:
   - for a ground form, its feet (not its lowest pixel: a tail can hang below them);
@@ -168,10 +168,8 @@ Use 1 for a painted stripe or an unlit rotor ring. For a flash, use 4–9 on the
 The team choice supplies all six shades from [team-glow.toml](../art/team-glow.toml).
 Blue lights up cyan. Neither skin changes the light. Mask index 0 leaves effects independent of team and skin choices.
 
-When a sheet uses the glow, the exporter adds `glow FIRST TWIN` to `sprites.txt`.
-These are the starts of the two six-colour ramps shared by all sets, one per side.
-The mask index minus 4 selects the shade directly, independent of the brightness of nearby pixels.
-An atlas without glow pixels can use those 12 slots for unmarked colours instead.
+The light has six entries for each side, whatever the creature. The mask index minus 4 selects
+the shade directly, independent of the brightness of nearby pixels.
 
 - **The regions are shown** blue, bone and violet, so the mask can be looked at.
 - **A player's colours go on them** (2026-12-09). Henry: "let's try the two colors first. and don't forget the team color stripe of course (3rd color)". The team band takes the team colour, and main colours 1 and 2 take two skins the player picks for each unit. Each is shaded as it was drawn (below), and a skin not picked leaves its region as drawn. The rest keeps its colours.
@@ -192,8 +190,8 @@ An atlas without glow pixels can use those 12 slots for unmarked colours instead
     its hide and its plates. The quill projectile shares the plate colour and keeps a pale tip.
   - The sauropod has the team band around its neck, main colour 1 on its hide and main colour 2 on its harness and packs. The pale underside and flashes keep their colours.
   - A projectile can supply a `mask` for its shot and impact rows. It uses the same colour indices as a unit,
-    including team glow levels 4–9. Index 0 keeps the source colour. The exporter fits masked effects to the
-    existing palette and appends them after the other frames.
+    including team glow levels 4–9. Index 0 keeps the source colour. The effects' colours are among their
+    creature's own, and the exporter appends them after the other frames.
 
 ## Optional shadows
 
@@ -396,15 +394,14 @@ file and compares in milli-units, including for maps whose stock is indivisible 
 
 Use the HUD's matter colours `#5AC8E6` and `#287896` on the mineable facets. These stay
 cyan for both players. A projected work tool aims at one of these pixels on the facing
-side of the current stage. All stages reuse the existing palette. The reference counts in
-[terrain/palette.toml](../art/terrain/palette.toml) keep the colours of previously drawn
-units stable when changing the crystals. [Compare the four stages on each tileset](../art-tests/nano-banana-sprites/previews/matter-stages.png).
+side of the current stage. The rest of the patch has a palette of its own, as a creature
+does. [Compare the four stages on each tileset](../art-tests/nano-banana-sprites/previews/matter-stages.png).
 
 ## From sheets to the game
 
 - **The pack step** turns every set's sheets into what the game loads:
   - one indexed atlas of every frame, cropped, and every icon, whole;
-  - the shared palette (below);
+  - each creature's own colours (below);
   - an index of where each frame and icon is and the point it stands on.
 - **For now that's `export_demo.py`:** it reads all four skin sets from their sheets (`sheets.load`) and the test units (the scout and the Dinosaur) from where they were drawn. It writes the movement demo's `atlas.png` and `sprites.txt`, which the game's matches draw from too.
 - **The demo doesn't read these from the manifests yet:**
@@ -423,36 +420,19 @@ units stable when changing the crystals. [Compare the four stages on each tilese
 
 - **The shared 256 colours:** the game's own below 96 (the screens, the map, the blueprint screen's colours), the sprites' 160 from 96 up. The sprites began at 56 until the blueprint screen showed icons; the screen's own colours at 60 to 91 were inside them.
 - **The maps' art is outside the 256** (2026-12-17; *Claude's*, and Henry kept it: "Keep as is"): a map's picture keeps 64 colours of its own, shown through entries 6 and 7 of the game's own (the ground, and the ground in a unit's shadow) and a second plane of the frame buffer: [`terrain.md`](terrain.md#in-the-game-2026-12-17).
-- Each side uses 70 entries for recolouring. The team band gets eight, body and equipment get 31 and 25,
-  and the glow gets six. The two sides share 20 colours for unmarked pixels.
-  The exporter samples these colours in proportion to the square root of each colour's frequency.
-  This keeps brief bright effects visible alongside common dark outlines and tyres.
-- All sets share the eight team shades. The exporter measures the original team colours within each
-  set and maps them to the nearest shared brightness. The alien art uses the shared ramp directly.
-  Each set keeps its own two skin ramps. The exporter refines each median cut against the source pixels.
-  The [alien palette](../art/aliens/palette.toml) records the original cube worker’s RGB samples and
-  their frequencies. These weights keep changes to the animations from shifting other sets’ colours.
-  For a set with `palette.toml`, the exporter uses its `fixed`, `main` and `second` samples in place of
-  the units’ frames and icons. It writes `reuse_palette` for those units and `skin_weight` for the
-  indexed skin samples so the client fits its match palette with the same weights. Team colours
-  use the shared eight shades directly.
-
-  | Set | Main 1 | Main 2 |
-  |---|---:|---:|
-  | Beetles and test units | 8 | 5 |
-  | Dinosaurs | 6 | 5 |
-  | Amphibians | 5 | 5 |
-  | Robots | 5 | 5 |
-  | Aliens | 7 | 5 |
-
-- **Each ramp colour has a shade:** its brightness against its skin set's mean in the region, as drawn. A colour a player picks is shaded by it (the client's `colors::shade`, recolour.py's ramp): times the shade below the mean, and toward white above it, up to 0.7 of the way at the region's lightest. A skin not picked leaves the region's colours as drawn. `sprites.txt` gives each region's entries and shades (`region`), and each icon's place (`icon`).
+- **Each creature keeps its own colours** (2026-12-25; *Claude's*). Until then all of them shared one list of 160, so every new set took shades from the ones before: with the fifth set each had 5 to 8 for its body, the raptor's olive hide came out grey-brown, and the team bands came out pale. [The art, the game before and the game after](../art-tests/palette-nearest/creatures_own_colours.png).
+  - An atlas index from 110 up means another colour on another creature. `sprites.txt` lists them: `palette NAME`, then a `colour PART RRGGBB SHADE WEIGHT` for each, and `wears UNIT PALETTE`. Forms joined by a `transform` clip share a palette, since the clip is in the colours of both.
+  - A creature has at most 66 unmarked colours, 40 of main colour 1 and 40 of main colour 2 (`export_demo.py`'s `OWN`). Art in more is cut to that many, each colour weighing the square root of its pixels, so a small eye isn't lost to a big shell.
+  - **Indices 96 to 109 are the same on every creature:** the team band's eight shades and the light's six levels. A band pixel takes the shade nearest it in the game's blue, as the buildings' do, so draw bands in shades of (40, 80, 220).
+  - Adding a set needs nothing kept for the older ones: the sample counts that did that for the shared list (`art/aliens/palette.toml`, `art/terrain/palette.toml`) are gone.
+- **Each ramp colour has a shade:** its brightness against its part's mean on that creature, as drawn. A colour a player picks is shaded by it (the client's `colors::shade`, recolour.py's ramp): times the shade below the mean, and toward white above it, up to 0.7 of the way at the part's lightest. A skin not picked leaves the part's colours as drawn.
+- **The screen's colours are fitted to what it shows** (`unit_art/colours.rs`). Of the 160 from 96 up, 16 are the two sides' team bands and 12 their lights, exactly; 16 are the cards' skins; and 116 are fitted to the creatures, skins, buildings and effects in this match, or on this screen (`Shown`). Everything is then drawn with the entry nearest each of its colours. A fit takes about 30 ms, once for a match.
+  - In a match between two drafted decks, a part of a creature or a building is off by 2.5 on average (ΔE in Lab; 2 or so can just be told apart), and the worst part by 5 to 6.5. A creature by itself, as on the unit screen, is off by less than 1.5.
+  - A screen that draws a creature adds it to its `Shown` (`Shown::form`), and draws it through its table (`Colours::form`).
 
 - **In the demo** (`autorts --sprites`, `--sandbox`), the blue side's team band is the game's blue and the red side's the game's red. C and X cycle the blue side's main colours 1 and 2 through the eight skins and back to as drawn. The selection panel shows an icon for each kind selected, with how many, and under them the blue side's colours: [`beetles_colours_demo.png`](../art-tests/nano-banana-sprites/previews/beetles_colours_demo.png).
 - **On the blueprint screen,** a unit's preview is its icon in the team colour and its two skins: the icon of the sprite it picks (since 2026-12-11; before, the beetle of its size). Beside the preview are a COLOR 1 row and a COLOR 2 row of skins. Clicking the picked one again goes back to as drawn. They're saved as the unit's `skin` and `skin2`: [`blueprint_colours.png`](../art-tests/nano-banana-sprites/previews/blueprint_colours.png).
 - **Every form in seven colourings,** drawn by the client: [`beetles_colours_in_game.png`](../art-tests/nano-banana-sprites/previews/beetles_colours_in_game.png).
 - **Henry passed the colours and icons:** "They pass".
-- Matches use the same 256 slots. The game reserves 96 and the unmarked pixels keep 24.
-  Both sides together use 28 for the team bands and 12 for glow. The remaining 96 colours
-  are built from the two skin regions, giving each set equal weight (`unit_art.rs`).
 - **Matches draw the dinosaurs too** (2026-12-12): the army builder offers `raptor`, `ostrich` and `triceratops` on the ground and `pterosaur_air` in the air. The triceratops uses a single bolt. `autorts --dinosaurs` shows the raptor's beams, the ostrich's bursts and the pterosaur's bolt pairs.
 - The army builder also offers `toad`, `axolotl`, `bullfrog`, `salamander` and `caecilian` for ground units and `treefrog_air` for flying units.

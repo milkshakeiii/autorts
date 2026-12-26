@@ -66,6 +66,8 @@ pub struct App {
     focused: bool,
     /// Control and Cmd are both held.
     ctrl_cmd: bool,
+    /// The scene has been closed: saved what it had to.
+    closed: bool,
 }
 
 impl App {
@@ -83,6 +85,15 @@ impl App {
             tick: Duration::from_nanos(1_000_000_000 / TICKS_PER_SECOND as u64),
             focused: true,
             ctrl_cmd: false,
+            closed: false,
+        }
+    }
+
+    /// The program is ending: the scene saves what it has to, once.
+    fn close(&mut self) {
+        if !self.closed {
+            self.closed = true;
+            self.scene.close();
         }
     }
 
@@ -269,13 +280,15 @@ impl App {
     fn update_cursor(&mut self, el: &ActiveEventLoop) {
         let Some(p) = self.placement() else { return };
         let Some(g) = self.gfx.as_mut() else { return };
-        if g.cursor_scale == p.n {
+        // (A Mac takes a cursor's size in points, each as many pixels as the screen's scale.)
+        let n = if cfg!(target_os = "macos") { (p.n / g.window.scale_factor().round().max(1.0) as usize).max(1) } else { p.n };
+        if g.cursor_scale == n {
             return;
         }
-        let (rgba, w, h) = arrow_rgba(p.n, &self.pal);
+        let (rgba, w, h) = arrow_rgba(n, &self.pal);
         if let Ok(src) = CustomCursor::from_rgba(rgba, w as u16, h as u16, 0, 0) {
             g.window.set_cursor(el.create_custom_cursor(src));
-            g.cursor_scale = p.n;
+            g.cursor_scale = n;
         }
     }
 }
@@ -300,6 +313,9 @@ impl ApplicationHandler for App {
             .with_title("Auto-RTS")
             .with_inner_size(winit::dpi::PhysicalSize::new((FB_W * n) as u32, (FB_H * n) as u32))
             .with_fullscreen(Some(Fullscreen::Borderless(None)));
+        // (Without the menu bar coming down over the match as the pointer scrolls it up.)
+        #[cfg(target_os = "macos")]
+        let attrs = winit::platform::macos::WindowAttributesExtMacOS::with_borderless_game(attrs, true);
         let window = Rc::new(el.create_window(attrs).expect("create the window"));
         let context = softbuffer::Context::new(window.clone()).expect("create the drawing context");
         let surface = softbuffer::Surface::new(&context, window.clone()).expect("create the drawing surface");
@@ -318,7 +334,7 @@ impl ApplicationHandler for App {
                 self.scene.set_modifiers(st.shift_key(), st.control_key() || st.super_key());
             }
             WindowEvent::CloseRequested => {
-                self.scene.close();
+                self.close();
                 el.exit();
             }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
@@ -436,6 +452,11 @@ impl ApplicationHandler for App {
             WindowEvent::RedrawRequested => self.redraw(),
             _ => {}
         }
+    }
+
+    /// However it was asked to: Cmd+Q on a Mac doesn't close the window first.
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        self.close();
     }
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {

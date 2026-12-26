@@ -283,7 +283,8 @@ impl Scene {
                 }
                 _ => false,
             },
-            // Enter goes on, a number picks the card in that place, Esc is MENU.
+            // Enter goes on, a number picks the card in that place, Esc is MENU (or lets go
+            // of what's chosen first).
             Scene::Draft(d) => match k {
                 Key::Enter => {
                     d.act(DraftAction::Next);
@@ -294,7 +295,7 @@ impl Scene {
                     true
                 }
                 Key::Cancel => {
-                    d.act(DraftAction::Menu);
+                    d.cancel();
                     true
                 }
                 _ => false,

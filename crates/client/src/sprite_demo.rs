@@ -51,6 +51,7 @@ use autorts_sim::world::{TICKS_PER_SECOND, UnitKind, World};
 use crate::{colors, shadows};
 use crate::flame::Flame;
 use crate::font::{text, text_shadowed, text_width};
+use crate::screens::FULLSCREEN_KEYS;
 use crate::jumps::{self, Face, Hop, JumpPath, Timing};
 use crate::palette::{self, Palette};
 use crate::present::{FB_H, Framebuffer};
@@ -1627,7 +1628,7 @@ impl SpriteDemo {
             text(fb, x, y + 14, "SCROLL DOWN PAST THE BEETLES FOR THE GROUND DINOSAURS. SAUROPODS ARE LAST.", palette::TEXT_DIM);
             text(fb, x, y + 26, "LEFT: A FRAME PER STRIDE MEASURED IN EACH FACING, AS THE DEMO FIRST PLAYED.", palette::TEXT_DIM);
             text(fb, x, y + 38, "MIDDLE: ONE PACE FROM THE SIDE-ON STRIDE, AS IT PLAYS NOW. RIGHT: FROM THE AVERAGE.", palette::TEXT_DIM);
-            text(fb, x, y + 50, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
+            text(fb, x, y + 50, &format!("ARROW KEYS OR SCREEN EDGES: SCROLL.  {FULLSCREEN_KEYS}: WINDOW.  ESC: QUIT."), palette::TEXT_DIM);
             return;
         }
         if let Some(b) = &self.battle {
@@ -1641,7 +1642,7 @@ impl SpriteDemo {
                 text(fb, x, y, "SPRITE DEMO: THE MEGABEAST AND ITS SCOUTS MINE; THE RED SIDE COMES FOR THEM.", palette::WHITE);
             }
             text(fb, x, y + 14, "LEFT-CLICK OR DRAG: SELECT.  RIGHT-CLICK: MOVE, ATTACK A RED UNIT, OR MINE A PATCH.", palette::TEXT_DIM);
-            text(fb, x, y + 26, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
+            text(fb, x, y + 26, &format!("ARROW KEYS OR SCREEN EDGES: SCROLL.  {FULLSCREEN_KEYS}: WINDOW.  ESC: QUIT."), palette::TEXT_DIM);
             if b.hero == "pair" {
                 text(fb, x, y + 38, "AT 10 SECONDS THE BEETLE TAKES OFF, FLIES BACK A LITTLE AND FIGHTS FROM THE AIR;", palette::TEXT_DIM);
                 text(fb, x, y + 50, "AT 20 IT LANDS.  T: TAKE OFF OR LAND.  WHEN EITHER SIDE IS GONE, EVERYONE COMES BACK.", palette::TEXT_DIM);
@@ -1666,7 +1667,7 @@ impl SpriteDemo {
         }
         text(fb, x, y, "MOVEMENT DEMO: THE SPRITE TEST'S UNITS", palette::WHITE);
         text(fb, x, y + 14, "LEFT-CLICK OR DRAG: SELECT.  RIGHT-CLICK: MOVE.", palette::TEXT_DIM);
-        text(fb, x, y + 26, "ARROW KEYS OR SCREEN EDGES: SCROLL.  F11: WINDOW.  ESC: QUIT.", palette::TEXT_DIM);
+        text(fb, x, y + 26, &format!("ARROW KEYS OR SCREEN EDGES: SCROLL.  {FULLSCREEN_KEYS}: WINDOW.  ESC: QUIT."), palette::TEXT_DIM);
         text(fb, x, y + 38, "SCOUTS, DINOSAURS AND THE MEGABEAST JUMP CLIFFS.", palette::TEXT_DIM);
         text(fb, x, y + 50, "THE MEGABEAST: F FIRES ITS CRYSTAL SHOT.  D GORES WITH ITS TUSKS (MELEE).", palette::TEXT_DIM);
         text(fb, x, y + 62, "S FLARES ITS CREST (ITS SPECIAL).  G WORKS (DIGS) UNTIL MOVED, OR G AGAIN.", palette::TEXT_DIM);

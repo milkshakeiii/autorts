@@ -31,6 +31,9 @@ pub fn inside((x, y, w, h): Rect, (px, py): (i32, i32)) -> bool {
     px >= x && px < x + w && py >= y && py < y + h
 }
 
+/// What switches between fullscreen and a window. (On a Mac F11 is the system's.)
+pub const FULLSCREEN_KEYS: &str = if cfg!(target_os = "macos") { "CTRL+CMD+F" } else { "F11" };
+
 /// Draws a button: a box with its label in the middle.
 pub fn button(fb: &mut Framebuffer, r: (i32, i32, i32, i32), label: &str, chosen: bool, hover: bool) {
     let (x, y, w, h) = r;
@@ -214,13 +217,14 @@ impl Menu {
             let hover = self.pointer.is_some_and(|p| inside(r, p));
             button(fb, r, &label, chosen, hover);
         }
+        let keys = format!("SPACE PAUSES. - AND + CHANGE SPEED. TAB SHOWS THE ENEMY UNITS YOU'VE SEEN. {FULLSCREEN_KEYS} SWITCHES FULLSCREEN.");
         let lines = [
             "YOU PLACE BUILDINGS, QUEUE UNITS AND RESEARCH, AND CHOOSE WHAT WORKERS GATHER.",
             "THE BOT RUNS YOUR UNITS AS IT RUNS ITS OWN: THEY SCOUT, RAID, DEFEND, AND ATTACK WHEN THEY RECKON THEY'D WIN.",
             "A WORKER GOES TO SCOUT AT FIRST, THEN A FIGHTER. ANY UNIT'S SCOUT BUTTON SENDS ANOTHER. YOUR START IS LEFT TO CHANCE.",
             "",
             "ARROW KEYS OR THE SCREEN'S EDGES SCROLL. CLICK THE MINIMAP TO JUMP. EVERY BUTTON HAS A LETTER KEY.",
-            "SPACE PAUSES. - AND + CHANGE SPEED. TAB SHOWS THE ENEMY UNITS YOU'VE SEEN. F11 SWITCHES FULLSCREEN.",
+            &keys,
             "ESC CANCELS. WITH NOTHING TO CANCEL, ESC TWICE (OR LEAVE TWICE) ENDS THE MATCH.",
             "",
             "EVERY MATCH IS SAVED AS A REPLAY, WITH YOUR NOTES ON IT, IN:",

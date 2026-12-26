@@ -148,19 +148,22 @@ fn spread_x(i: usize) -> i32 {
 /// The map its buildings stand on, and the tile at the top left of what's seen of it: flat
 /// ground all over.
 const LAND_MAP: (&str, Theme, (i32, i32)) = ("mesa", Theme::Prehistoric, (86, 43));
-const LAND: Rect = (24, 208, W - 48, 266);
+const LAND: Rect = (24, 199, W - 48, 302);
 
 /// The team colours, under it.
 fn swatch(i: usize) -> Rect {
-    (LAND.0 + i as i32 * 44, 488, 36, 30)
+    (LAND.0 + i as i32 * 44, 507, 36, 28)
 }
 
 /// The sets to choose from, over it: how high each one's picture stands.
 fn of_sets(i: usize) -> Rect {
     const GAP: i32 = 8;
     let w = (LAND.2 - (BUILDING_SETS.len() as i32 - 1) * GAP) / BUILDING_SETS.len() as i32;
-    (LAND.0 + i as i32 * (w + GAP), 40, w, 160)
+    (LAND.0 + i as i32 * (w + GAP), 34, w, 160)
 }
+
+/// How far over a set's foot its picture stands, clear of its name.
+const SET_FOOT: i32 = 15;
 
 /// A building of the deck where it stands: its place in the team's, its footprint, and the
 /// room around it that it's clicked in.
@@ -168,6 +171,15 @@ struct Standing {
     at: usize,
     foot: Rect,
     room: Rect,
+}
+
+/// The room under a building for its name.
+const NAME_FOOT: i32 = 15;
+
+/// Where a building's name is, under it.
+fn name_plate(name: &str, (x, y, w, h): Rect) -> Rect {
+    let tw = text_width(name);
+    (x + (w - tw) / 2 - 3, y + h + 3, tw + 6, 11)
 }
 
 /// The deck's buildings on the land: in a row, or where that's too wide, the hall and the
@@ -180,17 +192,18 @@ fn standing(f: &Faction) -> Vec<Standing> {
     let fits = |row: &[usize]| wide(row) + (row.len() as i32 + 1) * least <= LAND.2;
     let back = all.iter().take_while(|&&i| f.buildings[i].start_count > 0 || f.buildings[i].supply_provided > 0.0).count();
     let rows: Vec<&[usize]> = if fits(&all) { vec![&all] } else { vec![&all[..back], &all[back..]] };
-    let deep = LAND.3 / rows.len() as i32;
+    // (With two rows the tallest hall is just inside the land, and its name over the tallest
+    // building in front.)
+    let end = LAND.1 + LAND.3;
+    let split = LAND.1 + 127 + NAME_FOOT;
+    let bands = if rows.len() == 1 { vec![(LAND.1, end, end - 76)] } else { vec![(LAND.1, split, split - NAME_FOOT), (split, end, end - NAME_FOOT)] };
     let mut out = Vec::new();
-    for (r, row) in rows.iter().enumerate() {
+    for (row, (top, foot, base)) in rows.iter().zip(bands) {
         let gap = ((LAND.2 - wide(row)) / (row.len() as i32 + 1)).clamp(0, 48);
         let mut x = LAND.0 + (LAND.2 - wide(row) - (row.len() as i32 - 1) * gap) / 2;
-        let top = LAND.1 + r as i32 * deep;
-        // (The tallest hall is just inside the land from the back row.)
-        let base = if rows.len() == 1 { top + deep - 60 } else { LAND.1 + LAND.3 - 16 - (1 - r as i32) * 122 };
         for &i in *row {
             let (w, h) = size(i);
-            out.push(Standing { at: i, foot: (x, base - h, w, h), room: (x - gap / 2, top, w + gap, deep) });
+            out.push(Standing { at: i, foot: (x, base - h, w, h), room: (x - gap / 2, top, w + gap, foot - top) });
             x += w + gap;
         }
     }
@@ -605,7 +618,7 @@ const SAYS_Y: i32 = 334;
 const BATTLE: Rect = (W / 2 - 90, 404, 180, 40);
 const LOOK: Rect = (W / 2 - 124, 452, 120, 22);
 const AGAIN: Rect = (W / 2 + 4, 452, 120, 22);
-const DONE: Rect = (LAND.0 + LAND.2 - 180, 483, 180, 40);
+const DONE: Rect = (LAND.0 + LAND.2 - 180, 506, 180, 30);
 const OK: Rect = (W / 2 - 50, H - 46, 100, 26);
 
 impl Draft {
@@ -776,6 +789,13 @@ impl Draft {
         out
     }
 
+    /// Esc: the building chosen by itself let go of, or else MENU.
+    pub fn cancel(&mut self) {
+        if self.stage != Stage::Look || self.alone.take().is_none() {
+            self.act(DraftAction::Menu);
+        }
+    }
+
     pub fn hover(&mut self, p: Option<(i32, i32)>) {
         self.pointer = p;
     }
@@ -821,9 +841,12 @@ impl Draft {
         let their_color = (self.team + 1 + rng.below(colors::TEAM.len() as u64 - 1) as usize) % colors::TEAM.len();
         other.team_color = Some(colors::TEAM[their_color].0.to_string());
         let map = MAPS[rng.below(MAPS.len() as u64) as usize].0;
-        // (And in another set of buildings.)
-        let sets = BUILDING_SETS.len();
-        other.look.set = (self.look.set + 1 + rng.below(sets as u64 - 1) as usize) % sets;
+        // (And in a set none of the player's buildings are in, or if there's none left, not
+        // the hall's.)
+        let worn: Vec<usize> = mine.buildings.iter().map(|b| self.look.set_of(&b.id)).collect();
+        let sets = |but: &[usize]| (0..BUILDING_SETS.len()).filter(|s| !but.contains(s)).collect::<Vec<_>>();
+        let left = Some(sets(&worn)).filter(|l| !l.is_empty()).unwrap_or_else(|| sets(&worn[..1]));
+        other.look.set = left[rng.below(left.len() as u64) as usize];
         let theirs = cards::faction(&other)?;
         let mut setup: Setup = Play::on_map(Play::setup(0, me, 0, bot, seed), map);
         setup.custom[me as usize - 1] = Some(mine.to_toml());
@@ -935,8 +958,8 @@ impl Draft {
             let r @ (x, y, w, h) = of_sets(i);
             floor(fb, r);
             let p = alone.map_or(&set.hall, |b| cards::picture(f, b, set));
-            buildings::stand(fb, p.name, &tables[p.name], (x + w / 2, y + h - 18));
-            fb.fill_rect(x, y + h - 14, w, 14, palette::PANEL_DARK);
+            buildings::stand(fb, p.name, &tables[p.name], (x + w / 2, y + h - SET_FOOT));
+            fb.fill_rect(x, y + h - 13, w, 13, palette::PANEL_DARK);
             let (chosen, lit) = (worn == Some(i), self.over(r));
             let name = set.name.to_uppercase();
             text(fb, x + (w - text_width(&name)) / 2, y + h - 10, &name, if chosen || lit { palette::WHITE } else { palette::TEXT_DIM });
@@ -958,11 +981,11 @@ impl Draft {
             buildings::stand(fb, p.name, &tables[p.name], (x + w / 2, y + h));
         }
         for s in &all {
-            let (x, y, w, h) = s.foot;
             let name = f.buildings[s.at].name.to_uppercase();
-            let (tw, lit) = (text_width(&name), self.alone == Some(s.at) || self.over(s.room));
-            fb.fill_rect(x + (w - tw) / 2 - 3, y + h + 3, tw + 6, 11, palette::PANEL_DARK);
-            text(fb, x + (w - tw) / 2, y + h + 5, &name, if lit { palette::WHITE } else { palette::TEXT_DIM });
+            let lit = self.alone == Some(s.at) || self.over(s.room);
+            let (x, y, w, h) = name_plate(&name, s.foot);
+            fb.fill_rect(x, y, w, h, palette::PANEL_DARK);
+            text(fb, x + 3, y + 2, &name, if lit { palette::WHITE } else { palette::TEXT_DIM });
         }
         for i in 0..colors::TEAM.len() {
             let (x, y, w, h) = swatch(i);
@@ -974,7 +997,7 @@ impl Draft {
                 fb.rect_outline(x - 2, y - 2, w + 4, h + 4, palette::WHITE);
             }
         }
-        button(fb, DONE, "DONE", true, self.over(DONE));
+        big_button(fb, DONE, "DONE", 2, self.over(DONE));
     }
 
     /// Whether the pointer is in a rectangle.
@@ -1151,12 +1174,7 @@ impl Draft {
             describe::draw(fb, SAYS_Y, &faces[i].says, describe::On::Parchment);
         }
         // BATTLE, big.
-        let (x, y, w, h) = BATTLE;
-        let lit = self.over(BATTLE);
-        fb.fill_rect(x, y, w, h, if lit { palette::BAR_WORK } else { palette::PANEL_LIGHT });
-        fb.rect_outline(x, y, w, h, palette::WHITE);
-        let label = "BATTLE";
-        text_scaled(fb, x + (w - 3 * text_width(label)) / 2, y + (h - 21) / 2, label, if lit { palette::BLACK } else { palette::WHITE }, 3);
+        big_button(fb, BATTLE, "BATTLE", 3, self.over(BATTLE));
         button(fb, LOOK, "BUILDINGS", false, self.over(LOOK));
         button(fb, AGAIN, "NEW DRAFT", false, self.over(AGAIN));
         let said = match self.result {
@@ -1276,6 +1294,14 @@ impl Draft {
         }
         button(fb, OK, "OK", false, self.over(OK));
     }
+}
+
+/// The button a screen goes on by, its word in letters so many times their size: green under
+/// the pointer.
+fn big_button(fb: &mut Framebuffer, (x, y, w, h): Rect, label: &str, size: i32, lit: bool) {
+    fb.fill_rect(x, y, w, h, if lit { palette::BAR_WORK } else { palette::PANEL_LIGHT });
+    fb.rect_outline(x, y, w, h, palette::WHITE);
+    text_scaled(fb, x + (w - size * text_width(label)) / 2, y + (h - 7 * size) / 2, label, if lit { palette::BLACK } else { palette::WHITE }, size);
 }
 
 /// The map the deck's buildings stand on while they're chosen.
@@ -1507,14 +1533,61 @@ mod tests {
                 let name = &f.buildings[s.at].name;
                 assert!(inside(s.foot) && inside(s.room), "{say}: {name}");
                 assert!(s.room.0 <= x && x + w <= s.room.0 + s.room.2, "{say}: {name}");
-                assert!(text_width(&name.to_uppercase()) + 6 <= s.room.2, "{say}: {name}");
-                // (Its picture's top.)
-                let tall = buildings::height(f.buildings[s.at].sprite.as_deref().unwrap_or(BUILDING_SETS[0].hall.name));
-                assert!(y + h - tall >= LAND.1, "{say}: {name} is {tall} high");
+                // (Its name is in its own room, and its picture under the names behind.)
+                let p = name_plate(&name.to_uppercase(), s.foot);
+                assert!(p.0 >= s.room.0 && p.1 >= s.room.1 && p.0 + p.2 <= s.room.0 + s.room.2 && p.1 + p.3 <= s.room.1 + s.room.3, "{say}: {name}'s name");
+                let tall = buildings::height(cards::picture(f, &f.buildings[s.at], &BUILDING_SETS[set]).name);
+                assert!(y + h - tall >= s.room.1, "{say}: {name} is {tall} high");
             }
             apart(&all.iter().map(|s| s.foot).collect::<Vec<_>>());
             apart(&all.iter().map(|s| s.room).collect::<Vec<_>>());
         }
+    }
+
+    /// A set's picture is inside its frame whatever building it's for.
+    #[test]
+    fn the_sets_pictures_fit_in_their_frames() {
+        let (_, y, _, h) = of_sets(0);
+        for p in BUILDING_SETS.iter().flat_map(|s| s.pictures()) {
+            assert!(h - SET_FOOT - buildings::height(p.name) > 0, "{}", p.name);
+        }
+        assert!(y + h < LAND.1 && LAND.1 + LAND.3 < DONE.1);
+    }
+
+    /// The other side's buildings are in a set none of the player's are in, however those
+    /// were chosen, while there's one left.
+    #[test]
+    fn the_other_side_is_in_another_set() {
+        let theirs = |d: &Draft, seed| {
+            let play = d.battle_against(seed, 1, "idle").unwrap();
+            let f = &play.game.factions[play.game.player(2).faction];
+            let hall = f.buildings.iter().find(|b| b.id == "hall").unwrap();
+            BUILDING_SETS.iter().position(|s| s.hall.name == hall.sprite.as_deref().unwrap_or(BUILDING_SETS[0].hall.name)).unwrap()
+        };
+        let mut d = picked(0, 3);
+        let dress = |d: &mut Draft, sets: [usize; 5]| for (b, set) in sets.into_iter().enumerate() {
+            d.act(DraftAction::Building(b));
+            d.act(DraftAction::Set(set));
+        };
+        // (All in one, each chosen by itself; then in three; then in every one.)
+        dress(&mut d, [3; 5]);
+        let seen: std::collections::BTreeSet<usize> = (1..=16).map(|s| theirs(&d, s)).collect();
+        assert_eq!(seen.into_iter().collect::<Vec<_>>(), [0, 1, 2, 4]);
+        dress(&mut d, [3, 1, 4, 3, 1]);
+        assert!((1..=8).all(|s| [0, 2].contains(&theirs(&d, s))));
+        dress(&mut d, [2, 0, 1, 3, 4]);
+        assert!((1..=8).all(|s| theirs(&d, s) != 2));
+    }
+
+    /// Esc lets go of a building chosen by itself before it leaves the draft.
+    #[test]
+    fn esc_lets_go_of_a_building_first() {
+        let mut d = picked(0, 3);
+        d.act(DraftAction::Building(1));
+        d.cancel();
+        assert_eq!((d.alone, d.stage, d.back), (None, Stage::Look, false));
+        d.cancel();
+        assert!(d.back);
     }
 
     /// A set is for the whole base, or for one building chosen first, and what's on the

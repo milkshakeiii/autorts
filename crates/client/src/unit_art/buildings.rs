@@ -780,7 +780,7 @@ mod tests {
     }
 
     /// Every building of a drafted deck takes the room of the picture it's drawn as, in every
-    /// setup: `cards::room` chooses the size by the same rule as `role` the picture.
+    /// setup and set: `cards::picture` chooses by the same rule as `role`.
     #[test]
     fn a_decks_buildings_are_the_size_of_their_pictures() {
         use autorts_sim::art::BUILDING_SETS;

@@ -104,13 +104,17 @@ pub fn minimap_color(t: Tile) -> Index {
 /// Draws the camera's view of the map into the top of the framebuffer: its art, or
 /// without any, flat tiles in debug colors.
 pub fn draw_world(fb: &mut Framebuffer, map: &Map, cam: Camera, art: Option<&MapArt>) {
+    draw_map(fb, map, cam, art, None, 0);
+}
+
+fn draw_map(fb: &mut Framebuffer, map: &Map, cam: Camera, art: Option<&MapArt>, game: Option<&Game>, tick: u64) {
     let tx0 = (cam.x / TILE_PX).max(0) as usize;
     let ty0 = (cam.y / TILE_PX).max(0) as usize;
     let tx1 = (((cam.x + VIEW_W) / TILE_PX) as usize + 1).min(map.width());
     let ty1 = (((cam.y + VIEW_H) / TILE_PX) as usize + 1).min(map.height());
     if let Some(art) = art.filter(|a| a.fits(map)) {
         art.draw(fb, cam);
-        draw_on_art(fb, map, cam, (tx0, ty0, tx1, ty1));
+        draw_on_art(fb, map, cam, art, game, tick, (tx0, ty0, tx1, ty1));
         return;
     }
     for ty in ty0..ty1 {
@@ -141,14 +145,20 @@ pub fn draw_world(fb: &mut Framebuffer, map: &Map, cam: Camera, art: Option<&Map
         }
     }
     draw_walls(fb, map, cam, (tx0, ty0, tx1, ty1));
+    if let Some(g) = game {
+        draw_dry_nodes(fb, g, cam);
+    }
 }
 
-/// What the map's art doesn't show, over it: energy nodes as blocks (they have no art
-/// yet), and a dotted line round each base spot and start, the ground's own color in
-/// shade. Matter patches are sprites, drawn with a match's units or by `draw_patches`.
-fn draw_on_art(fb: &mut Framebuffer, map: &Map, cam: Camera, (tx0, ty0, tx1, ty1): (usize, usize, usize, usize)) {
-    for ty in ty0..ty1 {
-        for tx in tx0..tx1 {
+/// Light on the ground and the dotted lines around bases and starts. Matter
+/// patches are sprites, drawn with a match's units or by `draw_patches`.
+fn draw_on_art(
+    fb: &mut Framebuffer, map: &Map, cam: Camera, art: &MapArt, game: Option<&Game>, tick: u64,
+    (tx0, ty0, tx1, ty1): (usize, usize, usize, usize),
+) {
+    // Include the start of a 2x2 pad just off the top or left of the screen.
+    for ty in ty0.saturating_sub(1)..ty1 {
+        for tx in tx0.saturating_sub(1)..tx1 {
             let t = map.tile(tx, ty);
             let spot = matches!(t, Tile::Base | Tile::Start(_));
             if t != Tile::Energy && !spot {
@@ -159,6 +169,15 @@ fn draw_on_art(fb: &mut Framebuffer, map: &Map, cam: Camera, (tx0, ty0, tx1, ty1
                 let (nx, ny) = (tx as i32 + dx, ty as i32 + dy);
                 nx >= 0 && ny >= 0 && (nx as usize) < map.width() && (ny as usize) < map.height() && map.tile(nx as usize, ny as usize) == t
             };
+            if t == Tile::Energy {
+                if same(-1, 0) || same(0, -1) { continue; }
+                let node = game.and_then(|g| g.nodes.iter().find(|n| n.rect.0 == tx as i32 && n.rect.1 == ty as i32));
+                // A construction site or finished extractor replaces the pad.
+                if !node.is_some_and(|n| n.building.is_some()) {
+                    art.pads.draw(fb, sx, sy, tick, node.is_some_and(|n| n.remaining_milli == 0));
+                }
+                continue;
+            }
             // The sides that border another kind of tile, a pixel wide: left, top, right, bottom.
             let sides = [
                 (!same(-1, 0), (sx, sy, 1, TILE_PX)),
@@ -166,16 +185,11 @@ fn draw_on_art(fb: &mut Framebuffer, map: &Map, cam: Camera, (tx0, ty0, tx1, ty1
                 (!same(1, 0), (sx + TILE_PX - 1, sy, 1, TILE_PX)),
                 (!same(0, 1), (sx, sy + TILE_PX - 1, TILE_PX, 1)),
             ];
-            if t == Tile::Energy {
-                fb.fill_rect(sx, sy, TILE_PX, TILE_PX.min(VIEW_H - sy), palette::ENERGY);
-            }
             for (_, (x, y, w, h)) in sides.into_iter().filter(|s| s.0) {
                 for yy in y.max(0)..(y + h).min(VIEW_H) {
                     for xx in x.max(0)..(x + w).min(VIEW_W) {
                         let i = yy as usize * FB_W + xx as usize;
-                        if t == Tile::Energy {
-                            fb.px[i] = palette::ENERGY_EDGE;
-                        } else if fb.px[i] == palette::GROUND && (xx + cam.x + yy + cam.y).rem_euclid(4) < 2 {
+                        if fb.px[i] == palette::GROUND && (xx + cam.x + yy + cam.y).rem_euclid(4) < 2 {
                             fb.px[i] = palette::GROUND_SHADE;
                         }
                     }
@@ -333,11 +347,10 @@ fn draw_minimap_units(fb: &mut Framebuffer, world: &World) {
     }
 }
 
-/// Greys out resource nodes that have run dry. Over the map's art a matter patch is a
-/// sprite, and a dry one is drawn with the others (`MatchArt::draw_patches`).
-fn draw_dry_nodes(fb: &mut Framebuffer, game: &Game, cam: Camera, on_art: bool) {
+/// Plain tiles only. Maps with art have their own depleted crystals and pads.
+fn draw_dry_nodes(fb: &mut Framebuffer, game: &Game, cam: Camera) {
     for n in &game.nodes {
-        if n.remaining_milli > 0 || (on_art && n.resource == Resource::Matter) {
+        if n.remaining_milli > 0 {
             continue;
         }
         let (x, y, w, h) = n.rect;
@@ -637,10 +650,7 @@ fn draw_building_bars(fb: &mut Framebuffer, game: &Game, cam: Camera) {
 /// Draws a whole frame. The caller draws the buildings, units, loads, health bars and fog.
 pub fn draw_frame_with(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera, art: Option<&MapArt>, units: impl FnOnce(&mut Framebuffer)) {
     fb.px.fill(palette::BLACK);
-    draw_world(fb, &world.map, cam, art);
-    if let Some(g) = game {
-        draw_dry_nodes(fb, g, cam, art.is_some_and(|a| a.fits(&world.map)));
-    }
+    draw_map(fb, &world.map, cam, art, game, world.tick);
     units(fb);
     draw_panel(fb, &world.map, cam, art);
     if let Some(g) = game {
@@ -715,6 +725,67 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn energy_pads_pulse_on_the_ground_and_yield_to_extractors() {
+        use crate::map_art::Theme;
+        let mut game = Game::demo();
+        let index = game.nodes.iter().position(|n| n.resource == Resource::Energy).unwrap();
+        let (x, y, w, h) = game.nodes[index].rect;
+        assert_eq!((w, h), (2, 2));
+        let cam = Camera { x: x * TILE_PX, y: y * TILE_PX };
+        let art = MapArt::load("demo", Theme::Prehistoric).unwrap();
+        let mut pal = crate::palette::Palette::debug();
+        art.set_palette(&mut pal);
+        let mut fb = Framebuffer::new();
+        let mut sample = |g: &Game, tick, use_art| {
+            draw_map(&mut fb, &g.world.map, cam, use_art, Some(g), tick);
+            (0..64).flat_map(|y| (0..64).map(move |x| y * FB_W + x))
+                .map(|i| pal.shown(fb.px[i], fb.ground[i])).collect::<Vec<_>>()
+        };
+        let active = sample(&game, 0, Some(&art));
+        assert_eq!(active, sample(&game, 1, Some(&art)));
+        assert_ne!(active, sample(&game, 24, Some(&art)));
+        assert_eq!(active, sample(&game, 96, Some(&art)));
+        assert_eq!(active[32 * 64 + 32], 0xd1ffb3);
+        assert_eq!(sample(&game, 0, None)[32 * 64 + 32], pal.color(palette::ENERGY));
+
+        game.nodes[index].remaining_milli = 0;
+        let dry = sample(&game, 0, Some(&art));
+        assert_eq!(dry, sample(&game, 24, Some(&art)));
+        assert_ne!(dry, active);
+        assert_eq!(sample(&game, 0, None)[32 * 64 + 32], pal.color(palette::DRY));
+
+        game.nodes[index].remaining_milli = 1_000;
+        let refinery = game.building_kind_index(0, "refinery").unwrap();
+        game.add_building(refinery, 1, x, y, false);
+        let site = sample(&game, 0, Some(&art));
+        assert_ne!(site, dry);
+        for (i, &c) in site.iter().enumerate() {
+            let ground = art.at(cam.x as usize + i % 64, cam.y as usize + i / 64);
+            assert_eq!(c, pal.shown(palette::GROUND, ground));
+        }
+        assert_eq!(active[0], site[0], "the corners are transparent");
+    }
+
+    #[test]
+    fn partially_visible_pads_stay_aligned_and_clear_of_the_panel() {
+        let map = demo();
+        let art = MapArt::load("demo", crate::map_art::Theme::Moon).unwrap();
+        let (x, y) = (18 * TILE_PX, 3 * TILE_PX);
+        let mut fb = Framebuffer::new();
+        draw_world(&mut fb, &map, Camera { x, y }, Some(&art));
+        let center = fb.ground[32 * FB_W + 32];
+        assert_ne!(center, art.at(x as usize + 32, y as usize + 32));
+        draw_world(&mut fb, &map, Camera { x: x + 32, y: y + 32 }, Some(&art));
+        assert_eq!(fb.ground[0], center);
+
+        // The next pad straddles the bottom row of the view.
+        let panel = VIEW_H as usize * FB_W;
+        fb.ground[panel..].fill(255);
+        draw_world(&mut fb, &map, Camera { x: 0, y: 16 * TILE_PX - VIEW_H }, Some(&art));
+        assert!(fb.ground[panel..].iter().all(|&c| c == 255));
     }
 
     #[test]

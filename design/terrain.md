@@ -5,7 +5,6 @@ Henry's brief and his first decisions are in [`art.md`](art.md#terrain-henry-202
 **Built so far:** eight layouts, each in four themes: moon, prehistoric, and since 2026-12-20 cave and arena ([below](#the-cave-and-the-arena-2026-12-20)). Seven are the game's maps: back-door, canyon, causeways, demo, fords, mesa and two-fronts. The eighth, shapes, is the builder's test map of cliff, stair and water shapes. Results: [`previews/{moon,pre,cave,arena}_rules_*.png`](../art-tests/terrain/previews/). The game draws its maps in all four ([below](#in-the-game-2026-12-17)).
 
 **Not yet:**
-- energy nodes and buildings drawn to match: the game still shows them as blocks;
 - water that moves.
 
 ## The idea
@@ -112,7 +111,7 @@ Henry: "we should get the full terrain art working in the gmae". How it is wired
 - **Which tileset.** Each map has its own (*Claude's picks*): demo, mesa, fords and canyon prehistoric; causeways moon; since 2026-12-20 back-door the cave (its way in round the side, like a tunnel's) and two-fronts the arena (the most even). The start screen's TERRAIN row, or `--terrain own|moon|prehistoric|cave|arena|plain`, puts every map in one tileset, or back on the flat tiles.
 - **Over the picture:**
   - a matter patch is the sprites' crystal outcrop (`patch`), one on each matter tile, over the shadow it casts, greyed once it has run dry;
-  - energy nodes and buildings are still blocks;
+  - an unoccupied energy node is a [glowing pad](../art-tests/nano-banana-sprites/previews/energy-harvest.gif) on the ground. Construction replaces the light. A bare, depleted node leaves a faint mark. The [sheet](../art/terrain/energy.png) has 48 frames at 12 fps followed by one dry frame, each 64×64 pixels for a 2×2 node. The client blends the translucent pixels with the map palette at load time, using the space before the fog colors. Plain tiles keep the original resource blocks.
   - a base spot or a start has a dotted outline in the ground's shade.
 - **Fog.** Ground a player has seen and can't see now is the map's colour half as bright and a third of the way to grey (`GROUND_FOG`), where the flat tiles blacked every other pixel. Anything else there (a remembered building, a patch) is still blacked every other pixel, and ground never seen is black. It is still cut along the tiles' lines.
 - **The minimap** shows each tile in the picture's colour nearest the tile's mean. Matter and energy keep their bright colours.

@@ -8,6 +8,8 @@
 //! shadow falls it holds `palette::GROUND_SHADE`: the same color times the tileset's
 //! shadow, the one the picture's own cliffs cast.
 
+mod energy;
+
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -161,6 +163,7 @@ pub struct MapArt {
     /// Each world pixel's color, an index into `colors`.
     px: Vec<u8>,
     colors: Vec<[u8; 3]>,
+    pub(crate) pads: energy::Pads,
     /// A color for each tile, for the minimap: the one nearest its pixels' mean.
     mini: Vec<u8>,
 }
@@ -210,8 +213,9 @@ impl MapArt {
         let (w, h) = (info.width as usize, info.height as usize);
         let plte = info.palette.as_ref().ok_or("no palette")?;
         let colors: Vec<[u8; 3]> = plte.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
-        if colors.len() > palette::GROUND_FOG as usize {
-            return Err(format!("{} colors: over {}", colors.len(), palette::GROUND_FOG));
+        // The other 64 unfogged entries hold the energy pads and their tints.
+        if colors.len() > 64 {
+            return Err(format!("{} terrain colors: over 64", colors.len()));
         }
         let mut px = vec![0u8; reader.output_buffer_size()];
         reader.next_frame(&mut px).map_err(|e| e.to_string())?;
@@ -240,7 +244,8 @@ impl MapArt {
                 mini.push(colors.iter().enumerate().min_by_key(|(_, c)| far(c)).map_or(0, |(i, _)| i as u8));
             }
         }
-        Ok(MapArt { map, theme, w, h, px, colors, mini })
+        let pads = energy::Pads::new(&colors);
+        Ok(MapArt { map, theme, w, h, px, colors, mini, pads })
     }
 
     /// Whether this is a picture of a map this size.
@@ -250,7 +255,7 @@ impl MapArt {
 
     /// Puts the picture's colors, and each in shadow, into a palette.
     pub fn set_palette(&self, pal: &mut Palette) {
-        pal.set_ground(&self.colors, self.theme.shade());
+        pal.set_ground(&self.pads.colors, self.theme.shade());
     }
 
     pub fn colors(&self) -> &[[u8; 3]] {

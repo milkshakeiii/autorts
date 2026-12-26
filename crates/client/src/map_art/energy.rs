@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use autorts_sim::map::TILE_PX;
 use autorts_sim::world::TICKS_PER_SECOND;
 
-use crate::palette::GROUND_FOG;
+use crate::palette::GROUND_COLORS;
 use crate::present::{FB_W, Framebuffer};
 use crate::view::{VIEW_H, VIEW_W};
 
@@ -56,7 +56,7 @@ impl Pads {
                 colors.push([r, g, b]);
             }
         }
-        // Keep the opaque greens exact. Spend the remaining unfogged entries
+        // Keep the opaque greens exact. Spend the remaining entries
         // on the most distinct tints, once per map load.
         let mut tints = Vec::new();
         for &[r, g, b, a] in inks {
@@ -80,7 +80,7 @@ impl Pads {
                 }
             }
             let &(c, error, _) = tints.iter().max_by_key(|t| t.1).unwrap();
-            if error == 0 || colors.len() >= GROUND_FOG as usize {
+            if error == 0 || colors.len() >= GROUND_COLORS {
                 break;
             }
             first = colors.len();

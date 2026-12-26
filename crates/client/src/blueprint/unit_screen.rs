@@ -922,6 +922,7 @@ impl Editor {
             let d = (row + YARD_Y as usize) * FB_W + MID_X as usize;
             fb.px[d..d + MID_W as usize].copy_from_slice(&v.px[s..s + MID_W as usize]);
             fb.ground[d..d + MID_W as usize].copy_from_slice(&v.ground[s..s + MID_W as usize]);
+            fb.light[d..d + MID_W as usize].copy_from_slice(&v.light[s..s + MID_W as usize]);
         }
         // Its buttons, over the right of its top line.
         let speed = if y.play.paused { "PAUSED".to_string() } else { format!("{}%", crate::play::SPEEDS[y.play.speed]) };

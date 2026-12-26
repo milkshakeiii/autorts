@@ -783,6 +783,16 @@ impl Game {
 
     /// Whether a building of this kind can go with its top-left at (x, y).
     pub fn can_place(&self, owner: u8, kind: usize, x: i32, y: i32) -> bool {
+        self.can_place_among(owner, kind, (x, y), |n| self.nodes[n].building.is_none(), |tx, ty| self.world.is_blocked(tx, ty), |_| true)
+    }
+
+    /// The same, with only some of what's in the way: which nodes are free, which tiles have a
+    /// building on them, and which enemy units count. It's for telling a player by what they
+    /// know, so that the answer gives nothing else away.
+    pub fn can_place_among(
+        &self, owner: u8, kind: usize, (x, y): (i32, i32), free: impl Fn(usize) -> bool, built: impl Fn(i32, i32) -> bool,
+        counts: impl Fn(&crate::world::Unit) -> bool,
+    ) -> bool {
         let k = &self.building_kinds[kind];
         let map = &self.world.map;
         if x < 0 || y < 0 || x + k.w > map.width() as i32 || y + k.h > map.height() as i32 {
@@ -790,7 +800,7 @@ impl Game {
         }
         if let Some(r) = k.on_node {
             // Exactly over a free node of the right resource.
-            return self.nodes.iter().any(|n| n.resource == r && n.rect == (x, y, k.w, k.h) && n.building.is_none());
+            return self.nodes.iter().enumerate().any(|(i, n)| n.resource == r && n.rect == (x, y, k.w, k.h) && free(i));
         }
         for ty in y..y + k.h {
             for tx in x..x + k.w {
@@ -801,7 +811,7 @@ impl Game {
                     Placement::Coast => ground,
                     Placement::Water => t == Tile::Water,
                 };
-                if !ok || self.world.is_blocked(tx, ty) || self.no_build.get(ty as usize * map.width() + tx as usize).is_some_and(|&no| no) {
+                if !ok || built(tx, ty) || self.no_build.get(ty as usize * map.width() + tx as usize).is_some_and(|&no| no) {
                     return false;
                 }
             }
@@ -809,7 +819,7 @@ impl Game {
         // No enemy ground units in the way.
         let (x0, y0, x1, y1) = (x * TILE, y * TILE, (x + k.w) * TILE, (y + k.h) * TILE);
         !self.world.units.iter().any(|u| {
-            u.owner != owner && !u.hidden && !self.world.kinds[u.kind].flies() && u.pos.x >= x0 && u.pos.x < x1 && u.pos.y >= y0 && u.pos.y < y1
+            u.owner != owner && !u.hidden && !self.world.kinds[u.kind].flies() && u.pos.x >= x0 && u.pos.x < x1 && u.pos.y >= y0 && u.pos.y < y1 && counts(u)
         })
     }
 

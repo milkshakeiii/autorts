@@ -18,7 +18,7 @@ use autorts_sim::game::MAPS;
 use autorts_sim::map::{Map, TILE_PX};
 
 use crate::palette::{self, Palette};
-use crate::present::{FB_W, Framebuffer};
+use crate::present::{FB_W, Framebuffer, LIT};
 use crate::view::{Camera, VIEW_H, VIEW_W};
 
 /// A tileset: Henry's first two (2026-12-15), "a scifi moonlike tileset and a prehistoric
@@ -213,7 +213,7 @@ impl MapArt {
         let (w, h) = (info.width as usize, info.height as usize);
         let plte = info.palette.as_ref().ok_or("no palette")?;
         let colors: Vec<[u8; 3]> = plte.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
-        // The other 64 unfogged entries hold the energy pads and their tints.
+        // The other 64 entries hold the energy pads and their tints.
         if colors.len() > 64 {
             return Err(format!("{} terrain colors: over 64", colors.len()));
         }
@@ -294,6 +294,7 @@ impl MapArt {
             let (row, from) = (sy as usize * FB_W, wy as usize * self.w + x0);
             fb.ground[row..row + n].copy_from_slice(&self.px[from..from + n]);
             fb.px[row..row + n].fill(palette::GROUND);
+            fb.light[row..row + n].fill(LIT);
         }
     }
 }

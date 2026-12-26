@@ -10,6 +10,7 @@ use autorts_sim::map::{Map, TILE_PX, Tile};
 use autorts_sim::terrain::SUB;
 use autorts_sim::world::{TICKS_PER_SECOND, World};
 
+use crate::fog::{self, Seen};
 use crate::font::{ADVANCE, text, text_shadowed, text_width};
 use crate::map_art::MapArt;
 use crate::palette::{self, Index};
@@ -104,17 +105,17 @@ pub fn minimap_color(t: Tile) -> Index {
 /// Draws the camera's view of the map into the top of the framebuffer: its art, or
 /// without any, flat tiles in debug colors.
 pub fn draw_world(fb: &mut Framebuffer, map: &Map, cam: Camera, art: Option<&MapArt>) {
-    draw_map(fb, map, cam, art, None, 0);
+    draw_map(fb, map, cam, art, None, None, 0);
 }
 
-fn draw_map(fb: &mut Framebuffer, map: &Map, cam: Camera, art: Option<&MapArt>, game: Option<&Game>, tick: u64) {
+fn draw_map(fb: &mut Framebuffer, map: &Map, cam: Camera, art: Option<&MapArt>, game: Option<&Game>, seen: Option<&Seen>, tick: u64) {
     let tx0 = (cam.x / TILE_PX).max(0) as usize;
     let ty0 = (cam.y / TILE_PX).max(0) as usize;
     let tx1 = (((cam.x + VIEW_W) / TILE_PX) as usize + 1).min(map.width());
     let ty1 = (((cam.y + VIEW_H) / TILE_PX) as usize + 1).min(map.height());
     if let Some(art) = art.filter(|a| a.fits(map)) {
         art.draw(fb, cam);
-        draw_on_art(fb, map, cam, art, game, tick, (tx0, ty0, tx1, ty1));
+        draw_on_art(fb, map, cam, art, game, seen, tick, (tx0, ty0, tx1, ty1));
         return;
     }
     for ty in ty0..ty1 {
@@ -146,14 +147,14 @@ fn draw_map(fb: &mut Framebuffer, map: &Map, cam: Camera, art: Option<&MapArt>, 
     }
     draw_walls(fb, map, cam, (tx0, ty0, tx1, ty1));
     if let Some(g) = game {
-        draw_dry_nodes(fb, g, cam);
+        draw_dry_nodes(fb, g, cam, seen);
     }
 }
 
 /// Light on the ground and the dotted lines around bases and starts. Matter
 /// patches are sprites, drawn with a match's units or by `draw_patches`.
 fn draw_on_art(
-    fb: &mut Framebuffer, map: &Map, cam: Camera, art: &MapArt, game: Option<&Game>, tick: u64,
+    fb: &mut Framebuffer, map: &Map, cam: Camera, art: &MapArt, game: Option<&Game>, seen: Option<&Seen>, tick: u64,
     (tx0, ty0, tx1, ty1): (usize, usize, usize, usize),
 ) {
     // Include the start of a 2x2 pad just off the top or left of the screen.
@@ -171,9 +172,9 @@ fn draw_on_art(
             };
             if t == Tile::Energy {
                 if same(-1, 0) || same(0, -1) { continue; }
-                let node = game.and_then(|g| g.nodes.iter().find(|n| n.rect.0 == tx as i32 && n.rect.1 == ty as i32));
+                let node = game.and_then(|g| Some(fog::node(g, seen, g.nodes.iter().position(|n| n.rect.0 == tx as i32 && n.rect.1 == ty as i32)?)));
                 // A construction site or finished extractor replaces the pad.
-                if !node.is_some_and(|n| n.building.is_some()) {
+                if !node.is_some_and(|n| n.built) {
                     art.pads.draw(fb, sx, sy, tick, node.is_some_and(|n| n.remaining_milli == 0));
                 }
                 continue;
@@ -280,7 +281,12 @@ pub fn draw_panel(fb: &mut Framebuffer, map: &Map, cam: Camera, art: Option<&Map
             }
         }
     }
-    // The camera's view, in tiles.
+    outline_view(fb, map, cam);
+}
+
+/// Outlines the camera's view on the minimap.
+pub(crate) fn outline_view(fb: &mut Framebuffer, map: &Map, cam: Camera) {
+    let (mw, mh) = minimap_size(map);
     let vx = MINIMAP_X + cam.x / TILE_PX;
     let vy = MINIMAP_Y + cam.y / TILE_PX;
     let vw = (VIEW_W + TILE_PX - 1) / TILE_PX;
@@ -348,9 +354,9 @@ fn draw_minimap_units(fb: &mut Framebuffer, world: &World) {
 }
 
 /// Plain tiles only. Maps with art have their own depleted crystals and pads.
-fn draw_dry_nodes(fb: &mut Framebuffer, game: &Game, cam: Camera) {
-    for n in &game.nodes {
-        if n.remaining_milli > 0 {
+fn draw_dry_nodes(fb: &mut Framebuffer, game: &Game, cam: Camera, seen: Option<&Seen>) {
+    for (i, n) in game.nodes.iter().enumerate() {
+        if fog::node(game, seen, i).remaining_milli > 0 {
             continue;
         }
         let (x, y, w, h) = n.rect;
@@ -373,12 +379,12 @@ fn bar(fb: &mut Framebuffer, x: i32, y: i32, w: i32, done: u64, total: u64, c: I
 /// The sprite view paints the site and its reveal. The circle view keeps the
 /// labelled checkerboard. Both share the progress and queue indicators.
 fn draw_buildings(
-    fb: &mut Framebuffer, game: &Game, cam: Camera, sprites: Option<&crate::unit_art::buildings::Buildings>,
+    fb: &mut Framebuffer, game: &Game, cam: Camera, sprites: Option<&crate::unit_art::buildings::Buildings>, seen: Option<&Seen>,
 ) {
     if let Some(art) = sprites {
-        art.draw(fb, game, cam);
+        art.draw(fb, game, cam, seen);
     }
-    for b in &game.buildings {
+    for (b, glimpse) in fog::buildings(game, seen) {
         let k = &game.building_kinds[b.kind];
         let (sx, sy, w, h) = (b.x * TILE_PX - cam.x + 2, b.y * TILE_PX - cam.y + 2, k.w * TILE_PX - 4, k.h * TILE_PX - 4);
         if sx > VIEW_W || sy > VIEW_H || sx + w < 0 || sy + h < 0 {
@@ -400,6 +406,10 @@ fn draw_buildings(
             let name = k.name.to_uppercase();
             let label = if text_width(&name) <= w - 6 { name } else { name.split(' ').filter_map(|p| p.chars().next()).collect() };
             text_shadowed(fb, sx + (w - text_width(&label)) / 2, sy + 4, &label, palette::WHITE, palette::UNIT_OUTLINE);
+        }
+        // (What one that's only remembered is up to isn't known.)
+        if glimpse.is_some() {
+            continue;
         }
         let (bx, bw) = (sx + 4, w - 8);
         if !b.complete {
@@ -516,7 +526,7 @@ pub(crate) fn draw_frame_on(fb: &mut Framebuffer, world: &World, game: Option<&G
 /// The units as circles and, with a game, what they carry and their fights.
 fn draw_circles(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera) {
     if let Some(g) = game {
-        draw_buildings(fb, g, cam, None);
+        draw_buildings(fb, g, cam, None, None);
     }
     draw_units(fb, world, cam);
     if let Some(g) = game {
@@ -535,52 +545,16 @@ pub(crate) fn draw_match_selected(
     fb: &mut Framebuffer, game: &Game, cam: Camera, player: Option<u8>, art: &MatchArt,
     units: &[u32], buildings: &[u32],
 ) {
-    draw_frame_with(fb, &game.world, Some(game), cam, art.ground(), |fb| {
-        draw_buildings(fb, game, cam, Some(&art.buildings));
-        art.draw_patches(fb, game, cam);
+    let seen = player.map(|p| art.fog.of(p));
+    draw_frame_seen(fb, &game.world, Some(game), cam, art.ground(), seen, |fb| {
+        draw_buildings(fb, game, cam, Some(&art.buildings), seen);
+        art.draw_patches(fb, game, cam, seen);
         art.draw_selected(fb, game, cam, player, units, buildings);
-        draw_building_bars(fb, game, cam);
+        draw_building_bars(fb, game, cam, player);
         if let Some(p) = player {
-            draw_fog(fb, game, cam, p);
+            art.fog.draw(fb, cam, p);
         }
     });
-}
-
-/// Darkens what a player can't see now and blacks out what it has never seen. The map's
-/// art is darkened to its remembered colors (`palette::GROUND_FOG`), anything else by
-/// blacking every other pixel.
-fn draw_fog(fb: &mut Framebuffer, game: &Game, cam: Camera, player: u8) {
-    let map = &game.world.map;
-    let tx0 = (cam.x / TILE_PX).max(0);
-    let ty0 = (cam.y / TILE_PX).max(0);
-    let tx1 = ((cam.x + VIEW_W) / TILE_PX + 1).min(map.width() as i32);
-    let ty1 = ((cam.y + VIEW_H) / TILE_PX + 1).min(map.height() as i32);
-    for ty in ty0..ty1 {
-        for tx in tx0..tx1 {
-            if game.visible(player, tx, ty) {
-                continue;
-            }
-            let (sx, sy) = (tx * TILE_PX - cam.x, ty * TILE_PX - cam.y);
-            let h = TILE_PX.min(VIEW_H - sy);
-            if h <= 0 {
-                continue;
-            }
-            if !game.explored(player, tx, ty) {
-                fb.fill_rect(sx, sy, TILE_PX, h, palette::BLACK);
-                continue;
-            }
-            for y in sy.max(0)..(sy + h).min(VIEW_H) {
-                for x in sx.max(0)..(sx + TILE_PX).min(VIEW_W) {
-                    let i = y as usize * FB_W + x as usize;
-                    if matches!(fb.px[i], palette::GROUND | palette::GROUND_SHADE) {
-                        fb.ground[i] |= palette::GROUND_FOG;
-                    } else if (x - sx) % 2 == y % 2 {
-                        fb.px[i] = palette::BLACK;
-                    }
-                }
-            }
-        }
-    }
 }
 
 /// Health bars under hurt units and buildings, and a dotted ring around invisible
@@ -611,7 +585,7 @@ pub fn draw_combat(fb: &mut Framebuffer, game: &Game, cam: Camera, player: Optio
             }
         }
     }
-    draw_building_bars(fb, game, cam);
+    draw_building_bars(fb, game, cam, player);
 }
 
 /// A health bar `w` wide, centred on `cx`, its top at `y`: green, then yellow below two
@@ -634,9 +608,9 @@ pub fn health_bar(fb: &mut Framebuffer, cx: i32, y: i32, w: i32, have: i64, max:
     fb.fill_rect(x + 1, y + 1, fill, 1, c);
 }
 
-/// Health bars on hurt buildings.
-fn draw_building_bars(fb: &mut Framebuffer, game: &Game, cam: Camera) {
-    for b in &game.buildings {
+/// Health bars on hurt buildings: with a player, those that player can see.
+fn draw_building_bars(fb: &mut Framebuffer, game: &Game, cam: Camera, player: Option<u8>) {
+    for b in game.buildings.iter().filter(|b| player.is_none_or(|p| game.can_see(p, Target::Building(b.id)))) {
         let k = &game.building_kinds[b.kind];
         if !b.complete || b.hp >= k.hp {
             continue;
@@ -649,8 +623,16 @@ fn draw_building_bars(fb: &mut Framebuffer, game: &Game, cam: Camera) {
 
 /// Draws a whole frame. The caller draws the buildings, units, loads, health bars and fog.
 pub fn draw_frame_with(fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera, art: Option<&MapArt>, units: impl FnOnce(&mut Framebuffer)) {
-    fb.px.fill(palette::BLACK);
-    draw_map(fb, &world.map, cam, art, game, world.tick);
+    draw_frame_seen(fb, world, game, cam, art, None, units);
+}
+
+/// The same, with the resources as a player last saw them.
+fn draw_frame_seen(
+    fb: &mut Framebuffer, world: &World, game: Option<&Game>, cam: Camera, art: Option<&MapArt>, seen: Option<&Seen>,
+    units: impl FnOnce(&mut Framebuffer),
+) {
+    fb.clear(palette::BLACK);
+    draw_map(fb, &world.map, cam, art, game, seen, world.tick);
     units(fb);
     draw_panel(fb, &world.map, cam, art);
     if let Some(g) = game {
@@ -740,7 +722,7 @@ mod tests {
         art.set_palette(&mut pal);
         let mut fb = Framebuffer::new();
         let mut sample = |g: &Game, tick, use_art| {
-            draw_map(&mut fb, &g.world.map, cam, use_art, Some(g), tick);
+            draw_map(&mut fb, &g.world.map, cam, use_art, Some(g), None, tick);
             (0..64).flat_map(|y| (0..64).map(move |x| y * FB_W + x))
                 .map(|i| pal.shown(fb.px[i], fb.ground[i])).collect::<Vec<_>>()
         };

@@ -6,6 +6,7 @@ use crate::present::{FB_W, Framebuffer};
 use crate::sprites::{SpriteSet, UnitSprites};
 use crate::view::{Camera, VIEW_H, VIEW_W};
 use std::f64::consts::PI;
+use std::ops::RangeInclusive;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Flame {
@@ -33,11 +34,13 @@ impl Flame {
     }
 
     /// Keep drawing the last part of the stream as the impact starts.
-    pub fn tail(&self, fb: &mut Framebuffer, cam: Camera, target: (f32, f32), age: u32) {
-        self.draw(fb, cam, target, self.travel + age);
+    pub fn tail(&self, fb: &mut Framebuffer, cam: Camera, target: (f32, f32), age: u32, shows: RangeInclusive<f32>) {
+        self.draw(fb, cam, target, self.travel + age, shows);
     }
 
-    pub fn draw(&self, fb: &mut Framebuffer, cam: Camera, target: (f32, f32), age: u32) {
+    /// Draws what's in `shows` of the stream, from 0 at the mouth to 1 at the target
+    /// (`fog::shows`).
+    pub fn draw(&self, fb: &mut Framebuffer, cam: Camera, target: (f32, f32), age: u32, shows: RangeInclusive<f32>) {
         if age >= self.travel + self.open - 1 {
             return;
         }
@@ -54,6 +57,7 @@ impl Flame {
         let initial = length.min(if dx == 0.0 && dy < 0.0 { 11.0 } else { 10.0 });
         let speed = (length - initial) / self.travel as f64;
         let t = age as f64;
+        let seen = |u: f64| shows.contains(&((u / length).clamp(0.0, 1.0) as f32));
         let front = initial + t * speed;
         let back = (age + 1).saturating_sub(self.open) as f64 * speed;
         let end = length.min(front);
@@ -86,7 +90,7 @@ impl Flame {
                     continue;
                 }
                 let heat = heat(u - back, front - u, v - axis(u), t, open);
-                if let Some(level) = heat {
+                if let Some(level) = heat.filter(|_| seen(u)) {
                     fb.px[sy as usize * FB_W + sx as usize] = self.colors[level];
                 }
             }
@@ -96,7 +100,7 @@ impl Flame {
         for i in 0..9 {
             let a = i as f64;
             let u = front - (6.0 + a * 5.2 + (t * 1.4 + a * 2.0) % 6.0);
-            if u < back + 6.0 || u < 10.0 || u >= length - 2.0 {
+            if u < back + 6.0 || u < 10.0 || u >= length - 2.0 || !seen(u) {
                 continue;
             }
             let side = if i % 2 == 0 { -1.0 } else { 1.0 };
@@ -188,12 +192,16 @@ mod tests {
         for tick in 0..=14 {
             fb.px.fill(0);
             if tick < 10 {
-                flame.draw(&mut fb, cam, target, tick);
+                flame.draw(&mut fb, cam, target, tick, 0.0..=1.0);
             } else {
-                flame.tail(&mut fb, cam, target, tick - 10);
+                flame.tail(&mut fb, cam, target, tick - 10, 0.0..=1.0);
             }
             assert_eq!(fb.px[80 * FB_W + 40] == 42, tick < 5, "mouth at tick {tick}");
             assert_eq!(fb.px.contains(&42), tick < 14, "stream at tick {tick}");
         }
+        // Only what's seen of it is drawn.
+        fb.px.fill(0);
+        flame.draw(&mut fb, cam, target, 9, 0.5..=1.0);
+        assert!((0..FB_W * 200).all(|i| fb.px[i] == 0 || i % FB_W >= 100) && fb.px.contains(&42));
     }
 }

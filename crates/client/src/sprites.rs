@@ -15,7 +15,7 @@ use autorts_sim::world::TICKS_PER_SECOND;
 
 use crate::colors::{self, Rgb};
 use crate::palette::Index;
-use crate::present::{FB_W, Framebuffer};
+use crate::present::{FB_W, Framebuffer, LIT};
 
 /// Palette entries from here up are the sprites' colors; below are the game's own.
 pub const FIRST_INDEX: usize = 96;
@@ -683,6 +683,7 @@ impl SpriteSet {
                 let sx = left + c as i32;
                 if i != 0 && sx >= 0 && (sx as usize) < FB_W && keep(c, r as usize) {
                     fb.px[row + sx as usize] = table[i as usize];
+                    fb.light[row + sx as usize] = LIT;
                 }
             }
         }

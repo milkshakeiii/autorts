@@ -14,6 +14,9 @@ pub const FB_W: usize = 960;
 /// Framebuffer height in logical pixels.
 pub const FB_H: usize = 540;
 
+/// A pixel's light where there's no fog over it: it shows its color as it is.
+pub const LIT: u8 = 255;
+
 /// The indexed framebuffer: FB_W × FB_H palette indices, row by row.
 pub struct Framebuffer {
     pub px: Vec<Index>,
@@ -21,16 +24,26 @@ pub struct Framebuffer {
     /// of the art's own colors it is (`map_art`). Whatever is drawn over the map leaves
     /// this as it was.
     pub ground: Vec<u8>,
+    /// How lit each pixel is, of `LIT`: less where the fog of war lies over it (`fog`, which is
+    /// laid when all that's under it has been drawn). Whatever is drawn after it is over it.
+    pub light: Vec<u8>,
 }
 
 impl Framebuffer {
     pub fn new() -> Framebuffer {
-        Framebuffer { px: vec![0; FB_W * FB_H], ground: vec![0; FB_W * FB_H] }
+        Framebuffer { px: vec![0; FB_W * FB_H], ground: vec![0; FB_W * FB_H], light: vec![LIT; FB_W * FB_H] }
+    }
+
+    /// Fills it with a color, to draw a new frame on.
+    pub fn clear(&mut self, c: Index) {
+        self.px.fill(c);
+        self.light.fill(LIT);
     }
 
     pub fn set(&mut self, x: i32, y: i32, c: Index) {
         if x >= 0 && y >= 0 && (x as usize) < FB_W && (y as usize) < FB_H {
             self.px[y as usize * FB_W + x as usize] = c;
+            self.light[y as usize * FB_W + x as usize] = LIT;
         }
     }
 
@@ -38,11 +51,24 @@ impl Framebuffer {
         self.px[y * FB_W + x]
     }
 
+    /// The color a pixel shows, as 0x00RRGGBB, by its place in the planes.
+    pub fn shown(&self, pal: &Palette, i: usize) -> u32 {
+        dimmed(pal.shown(self.px[i], self.ground[i]), self.light[i])
+    }
+
+    /// Sets how lit a pixel is; off-screen pixels are ignored.
+    pub fn set_light(&mut self, x: i32, y: i32, light: u8) {
+        if x >= 0 && y >= 0 && (x as usize) < FB_W && (y as usize) < FB_H {
+            self.light[y as usize * FB_W + x as usize] = light;
+        }
+    }
+
     /// Shows one of the map art's colors at a pixel.
     pub fn set_ground(&mut self, x: i32, y: i32, color: u8) {
         if x >= 0 && y >= 0 && (x as usize) < FB_W && (y as usize) < FB_H {
             self.px[y as usize * FB_W + x as usize] = crate::palette::GROUND;
             self.ground[y as usize * FB_W + x as usize] = color;
+            self.light[y as usize * FB_W + x as usize] = LIT;
         }
     }
 
@@ -55,6 +81,7 @@ impl Framebuffer {
         for yy in y0..y1 {
             let row = yy as usize * FB_W;
             self.px[row + x0 as usize..row + x1.max(x0) as usize].fill(c);
+            self.light[row + x0 as usize..row + x1.max(x0) as usize].fill(LIT);
         }
     }
 
@@ -125,6 +152,19 @@ fn cover(i: usize, shown: usize, logical: usize) -> Cover {
     Cover { a, part: (over * 256 / logical) as u32 }
 }
 
+/// A color in the fog: as bright as its light says, and the darker the greyer (a third of the
+/// way at half light). At `LIT` it's the color itself. No branches: a whole row of these is
+/// worked out several at a time.
+#[inline]
+fn dimmed(c: u32, light: u8) -> u32 {
+    let light = light as u32 + (light as u32 >> 7); // of 256
+    let (r, g, b) = ((c >> 16) & 255, (c >> 8) & 255, c & 255);
+    let grey = (77 * r + 150 * g + 29 * b) >> 8;
+    let part = ((256 - light) * 179) >> 8;
+    let channel = |v: u32| ((v * (256 - part) + grey * part) * light + 0x8000) >> 16;
+    channel(r) << 16 | channel(g) << 8 | channel(b)
+}
+
 /// Two colors mixed, `part` 256ths of the second. It's the light that's mixed (about the
 /// square of a color's number), or thin bright lines would look thinner where they're shared.
 fn mix(a: u32, b: u32, part: u32) -> u32 {
@@ -154,13 +194,22 @@ pub fn present(fb: &Framebuffer, pal: &Palette, out: &mut [u32], win_w: usize, w
     }
     let cols: Vec<Cover> = (x_start..x_end).map(|wx| cover((wx as i64 - p.off_x) as usize, p.w, FB_W)).collect();
     // A row of the framebuffer, as wide as it's shown.
-    let widen = |src_y: usize, row: &mut [u32]| {
-        let src = &fb.px[src_y * FB_W..(src_y + 1) * FB_W];
-        let ground = &fb.ground[src_y * FB_W..(src_y + 1) * FB_W];
+    let mut shown = [0u32; FB_W];
+    let mut widen = |src_y: usize, row: &mut [u32]| {
+        let span = src_y * FB_W..(src_y + 1) * FB_W;
+        for ((c, &p), &g) in shown.iter_mut().zip(&fb.px[span.clone()]).zip(&fb.ground[span.clone()]) {
+            *c = pal.shown(p, g);
+        }
+        let light = &fb.light[span];
+        if light.iter().any(|&l| l != LIT) {
+            for (c, &l) in shown.iter_mut().zip(light) {
+                *c = dimmed(*c, l);
+            }
+        }
         for (px, c) in row.iter_mut().zip(&cols) {
-            *px = pal.shown(src[c.a], ground[c.a]);
+            *px = shown[c.a];
             if c.part > 0 {
-                *px = mix(*px, pal.shown(src[c.a + 1], ground[c.a + 1]), c.part);
+                *px = mix(*px, shown[c.a + 1], c.part);
             }
         }
     };
@@ -240,6 +289,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Under the fog a color keeps its hue and gets darker and greyer; with none it's exact.
+    #[test]
+    fn the_fog_darkens() {
+        let pal = Palette::debug();
+        let mut fb = Framebuffer::new();
+        let i = 5 * FB_W + 7;
+        fb.set(7, 5, crate::palette::HP_LOW);
+        let own = pal.color(crate::palette::HP_LOW);
+        assert_eq!(fb.shown(&pal, i), own);
+        let channels = |c: u32| [16, 8, 0].map(|s| (c >> s & 255) as i32);
+        let spread = |c: u32| channels(c).iter().max().unwrap() - channels(c).iter().min().unwrap();
+        let mut last = own;
+        for light in (0..=250).rev().step_by(10) {
+            fb.light[i] = light;
+            let c = fb.shown(&pal, i);
+            let sum = |c: u32| channels(c).iter().sum::<i32>();
+            assert!(sum(c) < sum(last) && spread(c) <= spread(last), "at {light}");
+            last = c;
+        }
+        assert_eq!(last, 0);
+        assert_eq!([dimmed(0xffffff, 128), dimmed(0, 128), dimmed(0x646464, 128)], [0x808080, 0, 0x323232]);
     }
 
     /// At any other scale, a window pixel inside one logical pixel is its exact color, and

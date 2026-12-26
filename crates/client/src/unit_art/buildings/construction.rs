@@ -352,7 +352,7 @@ mod tests {
         let draw = |g: &Game, cam: Camera| {
             let mut fb = Framebuffer::new();
             fb.px.fill(palette::GROUND);
-            art.draw(&mut fb, g, cam);
+            art.draw(&mut fb, g, cam, None);
             fb.px
         };
         let cam = Camera { x: 0, y: 0 };

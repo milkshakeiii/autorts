@@ -22,9 +22,8 @@ pub const CURSOR_OUTLINE: Index = 5;
 pub const GROUND: Index = 6;
 /// The map's art in a unit's shadow.
 pub const GROUND_SHADE: Index = 7;
-/// Added to a pixel's value in the framebuffer's second plane: that color of the map's
-/// art as a player remembers it, under fog.
-pub const GROUND_FOG: u8 = 128;
+/// How many colors of its own a map's art can have: its picture's, and its energy pads'.
+pub const GROUND_COLORS: usize = 128;
 
 /// The first of the 8 indices reserved for player color.
 pub const PLAYER_BAND: Index = 8;
@@ -178,26 +177,18 @@ impl Palette {
         Palette { colors, ground: [0; 256], ground_shade: [0; 256] }
     }
 
-    /// Sets the map art's colors (`GROUND_FOG` of them at most), and what a shadow
-    /// multiplies each by. Each has its remembered color too, `GROUND_FOG` further on:
-    /// half as bright and a third of the way to grey.
+    /// Sets the map art's colors (`GROUND_COLORS` of them at most), and what a shadow
+    /// multiplies each by.
     pub fn set_ground(&mut self, colors: &[[u8; 3]], shade: [f32; 3]) {
-        let fogged = |c: [u8; 3]| {
-            let grey = 0.3 * c[0] as f32 + 0.59 * c[1] as f32 + 0.11 * c[2] as f32;
-            let f: [u8; 3] = std::array::from_fn(|k| (0.5 * (0.65 * c[k] as f32 + 0.35 * grey)).round() as u8);
-            rgb(f[0], f[1], f[2])
-        };
-        for (i, c) in colors.iter().enumerate().take(GROUND_FOG as usize) {
+        for (i, c) in colors.iter().enumerate().take(GROUND_COLORS) {
             let dim: [u8; 3] = std::array::from_fn(|k| (c[k] as f32 * shade[k]).round() as u8);
             self.ground[i] = rgb(c[0], c[1], c[2]);
             self.ground_shade[i] = rgb(dim[0], dim[1], dim[2]);
-            self.ground[i + GROUND_FOG as usize] = fogged(*c);
-            self.ground_shade[i + GROUND_FOG as usize] = fogged(dim);
         }
     }
 
-    /// The color a pixel shows, as 0x00RRGGBB: its index's, or for the map's art, the
-    /// color the ground plane names.
+    /// The color a pixel shows with no fog over it, as 0x00RRGGBB: its index's, or for the
+    /// map's art, the color the ground plane names.
     #[inline]
     pub fn shown(&self, i: Index, ground: u8) -> u32 {
         match i {

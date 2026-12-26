@@ -692,7 +692,7 @@ fn the_dinosaurs_fight_with_bursts_pairs_and_beams() {
             if art.clock() == b.launched + 1 {
                 let mut fb = Framebuffer::new();
                 let cam = Camera { x: (b.start.0 as i32 - VIEW_W / 2).max(0), y: (b.start.1 as i32 - VIEW_H / 2).max(0) };
-                art.draw_beam(&mut fb, b, art.clock(), cam);
+                art.draw_beam(&mut fb, b, art.clock(), cam, 0.0..=1.0);
                 let len = (b.aim.0 - b.start.0).abs().max((b.aim.1 - 12.0 - b.rise - (b.start.1 - b.lift)).abs());
                 let n = fb.px.iter().filter(|&&i| i != 0).count();
                 assert!(n as f32 >= 3.0 * len, "{n} pixels for a beam {len} long");
@@ -992,42 +992,49 @@ fn a_match_is_drawn_on_its_maps_art() {
     assert_eq!(dry.0, 0);
     assert!(dry.1 > 200);
     assert!(full.2 > 60 && full.2 > dry.2);
-    // Under a player's fog, ground it has seen and can't see now is the art in its
-    // remembered colours, and ground it never saw is black.
+    // Under a player's fog, ground it has seen and can't see now is the same art, dimmer, and
+    // ground it never saw dimmer still, but never black.
     let cam = Camera { x: 512, y: 0 };
     let far = place(&mut g, 1, "marine", 1, (40, 4))[0];
     g.see_now();
     g.world.units.retain(|u| u.id != far);
     g.see_now();
+    let art = MatchArt::new(&g);
     let mut unfogged = Framebuffer::new();
     crate::view::draw_match(&mut unfogged, &g, cam, None, &art, &[]);
     let mut fb = Framebuffer::new();
     crate::view::draw_match(&mut fb, &g, cam, Some(1), &art, &[]);
     let (mut clear, mut remembered, mut never) = (0, 0, 0);
+    let state = |x: i32, y: i32| (g.visible(1, x, y), g.explored(1, x, y));
     for ty in 0..13 {
         for tx in 16..46 {
-            let (sx, sy) = ((tx * TILE_PX - cam.x + 5) as usize, (ty * TILE_PX - cam.y + 5) as usize);
-            let (p, c) = (fb.get(sx, sy), fb.ground[sy * FB_W + sx]);
-            // A pad tints the ground before fog is applied, including on a dry node.
-            let own = if g.world.map.tile(tx as usize, ty as usize) == autorts_sim::map::Tile::Energy {
-                unfogged.ground[sy * FB_W + sx]
-            } else {
-                ground.at(cam.x as usize + sx, cam.y as usize + sy)
-            };
-            if g.visible(1, tx, ty) {
-                clear += 1;
-                assert!(p != palette::GROUND || c == own);
-            } else if g.explored(1, tx, ty) {
-                remembered += 1;
-                // (A patch's shadow is remembered with the ground it falls on.)
-                let by_patch = g.nodes.iter().any(|n| n.resource == Resource::Matter && (0..=1).contains(&(tx - n.rect.0)) && (0..=1).contains(&(ty - n.rect.1)));
-                assert!(p == palette::GROUND || (by_patch && p == palette::GROUND_SHADE), "tile {tx}, {ty}");
-                assert_eq!(c, own + palette::GROUND_FOG, "tile {tx}, {ty}");
-                let (lit, dark) = (pal.shown(p, own), pal.shown(p, c));
-                assert!((0..3).all(|k| (dark >> (8 * k)) & 255 <= (lit >> (8 * k)) & 255) && dark != lit);
-            } else {
-                never += 1;
-                assert_eq!(p, palette::BLACK);
+            let i = (ty * TILE_PX - cam.y + 5) as usize * FB_W + (tx * TILE_PX - cam.x + 5) as usize;
+            let ground = |p: u8| matches!(p, palette::GROUND | palette::GROUND_SHADE);
+            if ground(fb.px[i]) && ground(unfogged.px[i]) {
+                assert_eq!(fb.ground[i], unfogged.ground[i], "tile {tx}, {ty}");
+            }
+            // (At the edge of what it sees, the light is on its way from one to the other.)
+            let round = (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (tx + dx, (ty + dy).max(0))));
+            if round.clone().any(|(x, y)| state(x, y) != state(tx, ty)) {
+                continue;
+            }
+            let (own, shown) = (pal.shown(fb.px[i], fb.ground[i]), fb.shown(&pal, i));
+            let dimmer = (0..3).all(|k| (shown >> (8 * k)) & 255 <= 255 & ((own >> (8 * k)) + 40)) && shown != own;
+            match state(tx, ty) {
+                (true, _) => {
+                    clear += 1;
+                    assert_eq!((fb.light[i], shown), (crate::present::LIT, own));
+                }
+                (_, true) => {
+                    remembered += 1;
+                    assert_eq!(fb.light[i], crate::fog::REMEMBERED);
+                    assert!(dimmer, "tile {tx}, {ty}");
+                }
+                _ => {
+                    never += 1;
+                    assert_eq!(fb.light[i], crate::fog::UNSEEN);
+                    assert!(dimmer && shown != 0, "tile {tx}, {ty}");
+                }
             }
         }
     }

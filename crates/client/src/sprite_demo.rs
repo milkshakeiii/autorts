@@ -1599,7 +1599,7 @@ impl SpriteDemo {
         for h in &self.hits {
             let s = &self.sprites.units[h.sprite];
             if let (Some(flame), Some((_, _, height))) = (h.flame, s.straight) {
-                flame.tail(fb, cam, (h.at.0, h.at.1 - height), h.t);
+                flame.tail(fb, cam, (h.at.0, h.at.1 - height), h.t, 0.0..=1.0);
             }
             let f = &s.hit[hit_frame(s, h.t).min(s.hit.len() - 1)];
             self.sprites.draw(fb, f, ((h.at.0 - f.ax).round() as i32 - cam.x, (h.at.1 - f.ay).round() as i32 - cam.y), VIEW_H, &self.tables[h.sprite][0]);
@@ -1607,7 +1607,7 @@ impl SpriteDemo {
         for shot in &self.shots {
             let s = &self.sprites.units[shot.sprite];
             if let (Some(flame), Some(height)) = (shot.flame(&self.sprites, &self.tables), shot.strike) {
-                flame.draw(fb, cam, (shot.to.0, shot.to.1 - height), shot.t);
+                flame.draw(fb, cam, (shot.to.0, shot.to.1 - height), shot.t, 0.0..=1.0);
                 continue;
             }
             let ((x, y), lift) = shot.place();

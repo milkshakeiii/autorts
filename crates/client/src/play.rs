@@ -32,17 +32,18 @@ use autorts_bot::matches::{Setup, Team};
 use autorts_bot::replay::{Command, Recorder, Refused};
 use autorts_sim::combat::{AbilityInfo, AbilityRules, CastTarget, Target};
 use autorts_sim::data::{Cost, Resource};
-use autorts_sim::game::{Game, Job, Refusal};
+use autorts_sim::game::{Building, Game, Job, Refusal};
 use autorts_sim::terrain::{Pos, SUB};
 use autorts_sim::test_factions::TestFaction;
 
+use crate::fog;
 use crate::font::{ADVANCE, text, text_width};
 use crate::mode::Mode;
 use crate::palette::{self, Index};
 use crate::present::Framebuffer;
 use crate::unit_art::MatchArt;
 use crate::view::{
-    Camera, MINIMAP_X, MINIMAP_Y, PANEL_H, VIEW_H, VIEW_W, draw_match_selected, draw_panel, minimap_size,
+    Camera, MINIMAP_X, MINIMAP_Y, PANEL_H, VIEW_H, VIEW_W, draw_match_selected, draw_panel, minimap_size, outline_view,
 };
 
 /// Game speeds, as percentages of normal.
@@ -773,7 +774,9 @@ impl Play {
         // Forget what's gone.
         match &mut self.selection {
             Selection::Buildings(ids) => {
-                ids.retain(|&id| self.game.building(id).is_some());
+                // (And the enemy's that have gone out of sight: what they're up to isn't known.)
+                let (g, me) = (&self.game, self.me);
+                ids.retain(|&id| g.building(id).is_some_and(|b| b.owner == me || g.can_see(me, Target::Building(id))));
                 if ids.is_empty() {
                     self.selection = Selection::None;
                 }
@@ -1412,6 +1415,19 @@ impl Play {
         (tx - (k.w - 1) / 2, ty - (k.h - 1) / 2)
     }
 
+    /// Whether a building can go somewhere as far as the player knows: by the buildings they
+    /// see and remember and the enemies they see. (One they don't know of refuses the order.)
+    fn looks_free(&self, kind: usize, x: i32, y: i32) -> bool {
+        let (g, me) = (&self.game, self.me);
+        if self.unfogged() {
+            return g.can_place(me, kind, x, y);
+        }
+        let seen = Some(self.art.fog.of(me));
+        let known: Vec<_> = fog::buildings(g, seen).map(|(b, _)| (b.x, b.y, g.building_kinds[b.kind].w, g.building_kinds[b.kind].h)).collect();
+        let built = |tx, ty| known.iter().any(|&(x, y, w, h)| (x..x + w).contains(&tx) && (y..y + h).contains(&ty));
+        g.can_place_among(me, kind, (x, y), |n| !fog::node(g, seen, n).built, built, |u| g.can_see(me, Target::Unit(u.id)))
+    }
+
     /// Places the building being placed, at the pointer.
     fn place(&mut self, wx: i32, wy: i32) {
         let Some(k) = self.placing else { return };
@@ -1818,7 +1834,7 @@ impl Play {
         // The panel is the player's own: no word of the other side.
         fb.fill_rect(0, VIEW_H, VIEW_W, PANEL_H, palette::PANEL);
         draw_panel(fb, &g.world.map, cam, self.art.ground());
-        self.draw_minimap(fb);
+        self.draw_minimap(fb, cam);
         self.draw_bar(fb);
         self.draw_hud(fb);
         self.draw_info(fb);
@@ -1952,7 +1968,7 @@ impl Play {
         {
             let (x, y) = self.placement_at(k, lx + cam.x, ly + cam.y);
             let bk = &g.building_kinds[k];
-            let ok = g.can_place(self.me, k, x, y) && g.check_build(self.me, k).is_ok();
+            let ok = self.looks_free(k, x, y) && g.check_build(self.me, k).is_ok();
             let c = if ok { palette::SELECT } else { palette::HP_LOW };
             let (sx, sy) = (x * 32 - cam.x, y * 32 - cam.y);
             for yy in (0..bk.h * 32).step_by(2) {
@@ -1974,25 +1990,31 @@ impl Play {
         }
     }
 
-    /// The minimap's units and buildings, only those the player can see, and black
-    /// where the player has never looked.
-    fn draw_minimap(&self, fb: &mut Framebuffer) {
+    /// The minimap's fog, the buildings the player remembers under it, and over it the units
+    /// and buildings they can see.
+    fn draw_minimap(&self, fb: &mut Framebuffer, cam: Camera) {
         let g = &self.game;
         let (mw, mh) = minimap_size(&g.world.map);
-        for y in 0..mh {
-            for x in 0..mw {
-                if !g.explored(self.me, x, y) {
-                    fb.set(MINIMAP_X + x, MINIMAP_Y + y, palette::BLACK);
-                }
+        let mark = |fb: &mut Framebuffer, b: &Building| {
+            let k = &g.building_kinds[b.kind];
+            let c = if b.owner == 1 { palette::BUILDING_1 } else { palette::BUILDING_2 };
+            fb.fill_rect(MINIMAP_X + b.x, MINIMAP_Y + b.y, k.w, k.h, c);
+        };
+        if !self.unfogged() {
+            for b in self.art.fog.of(self.me).remembered(g) {
+                mark(fb, &b.building);
             }
+            for (x, y) in (0..mh).flat_map(|y| (0..mw).map(move |x| (x, y))) {
+                fb.set_light(MINIMAP_X + x, MINIMAP_Y + y, self.art.fog.light(self.me, x, y));
+            }
+            // (The fog isn't over the camera's frame.)
+            outline_view(fb, &g.world.map, cam);
         }
         for b in &g.buildings {
             if b.owner != self.me && !g.can_see(self.me, Target::Building(b.id)) {
                 continue;
             }
-            let k = &g.building_kinds[b.kind];
-            let c = if b.owner == 1 { palette::BUILDING_1 } else { palette::BUILDING_2 };
-            fb.fill_rect(MINIMAP_X + b.x, MINIMAP_Y + b.y, k.w, k.h, c);
+            mark(fb, b);
         }
         for u in &g.world.units {
             if u.hidden || (u.owner != self.me && !g.can_see(self.me, Target::Unit(u.id))) {
@@ -2418,6 +2440,73 @@ mod tests {
             let c = self.play.game.building_center(b);
             (b.id, (c.x / SUB, c.y / SUB))
         }
+    }
+
+    /// Every map's fog can be drawn (the tallest map's minimap runs off the screen).
+    #[test]
+    fn every_maps_fog_draws() {
+        for (name, ..) in autorts_sim::game::MAPS {
+            let team = |f| Team::Test(f);
+            let setup = Play::on_map(Play::setup(team(TestFaction::Terran), 1, team(TestFaction::Zerg), BOT, 7), name);
+            let play = Play::from_setup(Mode::TestMatch, setup, 1, None).unwrap();
+            let cam = play.start_camera();
+            let mut p = Player { play, cam };
+            p.wait(1);
+            let mut fb = Framebuffer::new();
+            p.play.draw(&mut fb, p.cam);
+            let map = &p.play.game.world.map;
+            p.play.draw(&mut fb, Camera { x: map.width_px() - VIEW_W, y: map.height_px() - VIEW_H });
+            assert!(fb.light.contains(&crate::fog::UNSEEN), "{name}");
+        }
+    }
+
+    /// What the player hasn't seen doesn't show in where a building seems able to go, nor in
+    /// what's selected.
+    #[test]
+    fn placing_and_selecting_give_nothing_away() {
+        let mut p = Player::new(TestFaction::Terran);
+        p.wait(5);
+        let depot = p.kind("supply_depot");
+        let halls: Vec<(u8, u32, i32, i32)> = p.play.game.buildings.iter().map(|b| (b.owner, b.id, b.x, b.y)).collect();
+        for &(owner, _, x, y) in &halls {
+            assert!(!p.play.game.can_place(1, depot, x, y));
+            assert_eq!(p.play.looks_free(depot, x, y), owner != 1, "player {owner}'s hall");
+        }
+        let id = |owner| halls.iter().find(|h| h.0 == owner).unwrap().1;
+        for (owner, kept) in [(1, true), (2, false)] {
+            p.play.selection = Selection::Buildings(vec![id(owner)]);
+            p.wait(1);
+            assert_eq!(p.play.selection != Selection::None, kept, "player {owner}'s hall");
+        }
+    }
+
+    /// The minimap shows the whole map from the start, dim where the player hasn't been, with
+    /// nothing of the enemy's on it.
+    #[test]
+    fn the_minimap_shows_the_map_and_not_the_enemy() {
+        let mut p = Player::new(TestFaction::Terran);
+        p.wait(20);
+        let mut fb = Framebuffer::new();
+        p.play.draw(&mut fb, p.cam);
+        let g = &p.play.game;
+        let enemy = g.buildings.iter().find(|b| b.owner != p.play.me).unwrap();
+        let own = g.buildings.iter().find(|b| b.owner == p.play.me).unwrap();
+        let at = |b: &Building| (MINIMAP_Y + b.y + 1) as usize * crate::present::FB_W + (MINIMAP_X + b.x + 1) as usize;
+        assert_eq!(fb.light[at(own)], crate::present::LIT);
+        assert_eq!(fb.light[at(enemy)], crate::fog::UNSEEN);
+        let mut bare = Framebuffer::new();
+        draw_panel(&mut bare, &g.world.map, p.cam, p.play.art.ground());
+        assert_eq!((fb.px[at(enemy)], fb.ground[at(enemy)]), (bare.px[at(enemy)], bare.ground[at(enemy)]));
+        assert!(fb.shown(&p.play.art.palette(), at(enemy)) != 0);
+        // Seen once, it stays there, under the fog.
+        let (spot, tile) = (at(enemy), (enemy.x, enemy.y - 2));
+        let me = p.play.me;
+        let scout = autorts_sim::fights::place(&mut p.play.game, me, "scv", 1, tile)[0];
+        p.wait(20);
+        p.play.game.world.units.retain(|u| u.id != scout);
+        p.wait(20);
+        p.play.draw(&mut fb, p.cam);
+        assert_eq!((fb.px[spot], fb.light[spot]), (palette::BUILDING_2, crate::fog::REMEMBERED));
     }
 
     #[test]

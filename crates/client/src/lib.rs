@@ -15,6 +15,7 @@ pub mod draft;
 pub mod fields;
 pub mod files;
 mod flame;
+mod fog;
 pub mod font;
 pub mod jumps;
 pub mod map_art;

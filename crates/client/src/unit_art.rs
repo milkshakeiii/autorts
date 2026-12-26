@@ -36,6 +36,7 @@ mod targets;
 mod work;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::RangeInclusive;
 use std::sync::{Arc, OnceLock};
 
 use autorts_sim::combat::{CastTarget, Target};
@@ -49,6 +50,7 @@ use autorts_sim::world::TICKS_PER_SECOND;
 use crate::colors::{self, Rgb};
 use crate::shadows;
 use crate::flame::Flame;
+use crate::fog;
 use crate::jumps::{self, Wing};
 use crate::map_art::MapArt;
 use crate::palette::{self, Index, Palette};
@@ -284,6 +286,7 @@ struct Body {
 #[derive(Clone, Debug)]
 struct ShotArt {
     projectile: usize,
+    owner: u8,
     flame: Option<Flame>,
     table: usize,
     /// Where it left, on the ground, and how high above that.
@@ -301,6 +304,14 @@ struct ShotArt {
     paid: [bool; 2],
 }
 
+impl ShotArt {
+    /// How far along its way it is, from 0 to 1.
+    fn gone(&self, clock: u64) -> f32 {
+        let span = self.arrives.saturating_sub(self.launched).max(1);
+        (clock.saturating_sub(self.launched) as f32 / span as f32).clamp(0.0, 1.0)
+    }
+}
+
 /// A projectile's key: who threw it, when, at what, and which of its attack's it is.
 type ShotKey = (u32, u64, Target, u32);
 
@@ -309,6 +320,7 @@ type ShotKey = (u32, u64, Target, u32);
 #[derive(Clone, Debug)]
 struct BeamArt {
     projectile: usize,
+    owner: u8,
     table: usize,
     /// Where it left, on the ground, and how high above that.
     start: (f32, f32),
@@ -325,8 +337,11 @@ struct BeamArt {
 #[derive(Clone, Debug)]
 struct Hit {
     projectile: usize,
+    owner: u8,
     flame: Option<Flame>,
     table: usize,
+    /// Where the projectile left, on the ground.
+    start: (f32, f32),
     at: (f32, f32),
     rise: f32,
     started: u64,
@@ -363,6 +378,8 @@ pub struct MatchArt {
     beams: BTreeMap<(u32, u64, Target), BeamArt>,
     /// Units lost so far, by player.
     lost: BTreeMap<u8, u32>,
+    /// What each player knows of the map.
+    pub(crate) fog: fog::Fog,
     /// The game's tick at the last update.
     tick: u64,
 }
@@ -521,6 +538,7 @@ impl MatchArt {
         if let Some(a) = &ground {
             a.set_palette(&mut pal);
         }
+        let buildings = buildings::Buildings::new(g, &chosen, &c);
         let mut art = MatchArt {
             set,
             shadows: shadows::Shadows::on(ground.is_some()),
@@ -529,7 +547,8 @@ impl MatchArt {
             patch: 0,
             patch_contacts: std::array::from_fn(|_| OnceLock::new()),
             kinds,
-            buildings: buildings::Buildings::new(g, &chosen, &c),
+            fog: fog::Fog::new(g, &buildings),
+            buildings,
             targets: targets::Targets::default(),
             effects: effects::Inks::new(&c),
             colours: c,
@@ -587,11 +606,11 @@ impl MatchArt {
     }
 
     /// One picture per remaining third. An empty patch leaves only its rock.
-    pub fn draw_patches(&self, fb: &mut Framebuffer, g: &Game, cam: Camera) {
+    pub(crate) fn draw_patches(&self, fb: &mut Framebuffer, g: &Game, cam: Camera, seen: Option<&fog::Seen>) {
         if self.ground.is_none() { return; }
         let frames = PATCHES.map(|id| self.set.prop(id).expect("matter sprite"));
-        let patches = || g.nodes.iter().filter(|n| n.resource == Resource::Matter).map(|n| {
-            let f = frames[patch_stage(g.matter_per_patch_milli, n.remaining_milli)];
+        let patches = || g.nodes.iter().enumerate().filter(|(_, n)| n.resource == Resource::Matter).map(|(i, n)| {
+            let f = frames[patch_stage(g.matter_per_patch_milli, fog::node(g, seen, i).remaining_milli)];
             (f, n.rect.0, n.rect.1)
         });
         self.shadows.draw_standing_frames(fb, self.set, &g.world.map, cam,
@@ -616,6 +635,7 @@ impl MatchArt {
         let n = (now - self.tick) as u32;
         self.tick = now;
         self.buildings.advance(g, n);
+        self.fog.update(g, &self.buildings, n);
         let clock = self.clock();
         let set = self.set;
         let mut alive = BTreeSet::new();
@@ -867,7 +887,7 @@ impl MatchArt {
                         .map_or(ACT_FPS as f32 / TICKS_PER_SECOND as f32, |a| a.rate);
                     let flame = Flame::launch(self.set, unit, (start.0, start.1 - lift),
                         (s.arrives - s.launched) as u32, rate, |i| self.tables[table][i as usize]);
-                    ShotArt { projectile, flame, table, start, lift, aim: px(s.aim), scatter, rise: 0.0,
+                    ShotArt { projectile, owner: s.owner, flame, table, start, lift, aim: px(s.aim), scatter, rise: 0.0,
                         launched: s.launched, arrives: s.arrives, paid: s.paid }
                 }
             };
@@ -880,8 +900,8 @@ impl MatchArt {
             if clock == a.arrives && let Some(aim) = self.aim_at(g, target, a.projectile, a.scatter) {
                 (a.aim, a.rise) = aim;
             }
-            self.hits.push(Hit { projectile: a.projectile, flame: a.flame, table: a.table,
-                at: a.aim, rise: a.rise, started: a.arrives.min(clock) });
+            self.hits.push(Hit { projectile: a.projectile, owner: a.owner, flame: a.flame, table: a.table,
+                start: a.start, at: a.aim, rise: a.rise, started: a.arrives.min(clock) });
         }
         let mut beams = BTreeMap::new();
         for b in &g.beams {
@@ -891,7 +911,7 @@ impl MatchArt {
                 None => {
                     let Some(projectile) = self.projectiles.iter().position(|p| p.name == b.projectile) else { continue };
                     let (table, start, lift) = self.launch(b.unit, 0, projectile, b.from, b.aim, b.launched);
-                    BeamArt { projectile, table, start, lift, aim: px(b.aim), rise: 0.0, launched: b.launched }
+                    BeamArt { projectile, owner: b.owner, table, start, lift, aim: px(b.aim), rise: 0.0, launched: b.launched }
                 }
             };
             if let Some(aim) = self.aim_at(g, b.target, beam.projectile, (0.0, 0.0)) {
@@ -1050,7 +1070,9 @@ impl MatchArt {
             let (x, y) = (x as i32 - cam.x, y as i32 - cam.y);
             ellipse(fb, x, y - ry + RING_BELOW, rx, ry);
         }
-        let shots: Vec<(&ShotArt, (f32, f32), f32, &Frame)> = self.shots.values().filter(|a| sees(a.aim) || sees(a.start)).map(|a| {
+        // (A breath of fire shows along its way, wherever its front is.)
+        let flames = self.shots.values().filter_map(|a| Some((a, a.flame?)));
+        let shots: Vec<(&ShotArt, (f32, f32), f32, &Frame)> = self.shots.values().filter(|a| fog::shows(g, player, a.owner, a.start, a.aim).contains(&a.gone(clock))).map(|a| {
             let (ground, lift, f) = self.place(a, clock);
             (a, ground, lift, f)
         }).collect();
@@ -1133,17 +1155,16 @@ impl MatchArt {
             let elapsed = clock.saturating_sub(h.started);
             if let Some(flame) = h.flame {
                 let y = h.at.1 - self.strike_height(h.projectile) - h.rise;
-                flame.tail(fb, cam, (h.at.0, y), elapsed as u32);
+                flame.tail(fb, cam, (h.at.0, y), elapsed as u32, fog::shows(g, player, h.owner, h.start, h.at));
             }
             let Some(f) = s.hit.get(hit_frame(s, elapsed)) else { continue };
             self.blit(fb, f, (h.at.0 - f.ax).round() as i32 - cam.x, (h.at.1 - h.rise - f.ay).round() as i32 - cam.y, h.table);
         }
-        for (a, (x, y), lift, f) in &shots {
-            if let Some(flame) = a.flame {
-                let y = a.aim.1 - self.strike_height(a.projectile) - a.rise;
-                flame.draw(fb, cam, (a.aim.0, y), clock.saturating_sub(a.launched) as u32);
-                continue;
-            }
+        for (a, flame) in flames {
+            let y = a.aim.1 - self.strike_height(a.projectile) - a.rise;
+            flame.draw(fb, cam, (a.aim.0, y), clock.saturating_sub(a.launched) as u32, fog::shows(g, player, a.owner, a.start, a.aim));
+        }
+        for (a, (x, y), lift, f) in shots.iter().filter(|s| s.0.flame.is_none()) {
             if a.paid != [false; 2] {
                 let (was, up, _) = self.place(a, clock.saturating_sub(1));
                 effects::Layer { art: self, game: g, cam, player, fb: &mut *fb }.trail((was.0, was.1 - up), (*x, y - lift), a.paid);
@@ -1151,8 +1172,8 @@ impl MatchArt {
             self.blit(fb, f, (x - f.ax).round() as i32 - cam.x, (y - lift - f.ay).round() as i32 - cam.y, a.table);
         }
         self.buildings.draw_shots(fb, g, cam, player);
-        for b in self.beams.values().filter(|b| sees(b.aim) || sees(b.start)) {
-            self.draw_beam(fb, b, clock, cam);
+        for b in self.beams.values() {
+            self.draw_beam(fb, b, clock, cam, fog::shows(g, player, b.owner, b.start, b.aim));
         }
     }
 
@@ -1160,8 +1181,9 @@ impl MatchArt {
     /// target's spot, a cross-section laid across each pixel of the
     /// line, down a column for a shallow line and along a row for a steep one. While it holds,
     /// the lit and the flickering cross-sections by turns, and its spark at the end, a frame a
-    /// tick; then, while it fades, the fading one. It casts no shadow.
-    fn draw_beam(&self, fb: &mut Framebuffer, b: &BeamArt, clock: u64, cam: Camera) {
+    /// tick; then, while it fades, the fading one. It casts no shadow. Only what's in
+    /// `shows` of it is drawn (`fog::shows`).
+    fn draw_beam(&self, fb: &mut Framebuffer, b: &BeamArt, clock: u64, cam: Camera, shows: RangeInclusive<f32>) {
         let p = &self.projectiles[b.projectile];
         let Some((hold, fade, height)) = p.beam else { return };
         let s = &self.set.units[p.sprite];
@@ -1181,7 +1203,12 @@ impl MatchArt {
             let cells: Vec<(i32, Index)> = (0..f.h).filter(|_| col < f.w).map(|r| (r as i32 - mid, self.set.pixel(f, col, r))).filter(|c| c.1 != 0).collect();
             let steep = (to.1 - from.1).abs() > (to.0 - from.0).abs();
             let table = &self.tables[b.table];
-            for (x, y) in line(from, to) {
+            let points = line(from, to);
+            let last = points.len().saturating_sub(1).max(1) as f32;
+            for (k, (x, y)) in points.into_iter().enumerate() {
+                if !shows.contains(&(k as f32 / last)) {
+                    continue;
+                }
                 for &(off, i) in &cells {
                     let (sx, sy) = if steep { (x + off, y) } else { (x, y + off) };
                     if (0..VIEW_W).contains(&sx) && (0..VIEW_H).contains(&sy) {
@@ -1190,7 +1217,7 @@ impl MatchArt {
                 }
             }
         }
-        if let Some(f) = spark {
+        if let Some(f) = spark.filter(|_| shows.contains(&1.0)) {
             self.blit(fb, f, to.0 - f.ax.round() as i32, to.1 - f.ay.round() as i32, b.table);
         }
     }
@@ -1202,8 +1229,7 @@ impl MatchArt {
     fn place(&self, a: &ShotArt, clock: u64) -> ((f32, f32), f32, &Frame) {
         let p = &self.projectiles[a.projectile];
         let s = &self.set.units[p.sprite];
-        let span = a.arrives.saturating_sub(a.launched).max(1);
-        let u = (clock.saturating_sub(a.launched) as f32 / span as f32).clamp(0.0, 1.0);
+        let u = a.gone(clock);
         let ground = (a.start.0 + (a.aim.0 - a.start.0) * u, a.start.1 + (a.aim.1 - a.start.1) * u);
         let n = s.shot.len().max(1);
         let (lift, k) = match s.straight {

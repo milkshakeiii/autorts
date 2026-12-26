@@ -389,6 +389,9 @@ fn role(g: &Game, kind: usize) -> &str {
     }
 }
 
+/// A building's picture: which of its sheet's rows, and how far along it.
+pub(crate) type Pose = (usize, usize);
+
 struct Kind {
     spec: &'static Spec,
     sheet: &'static Sheet,
@@ -417,6 +420,8 @@ struct TowerShot {
     row: usize,
     from: Point,
     to: Point,
+    /// The ground it passes over, from the tower's middle to its target's spot.
+    ground: (Point, Point),
     launched: u64,
     arrives: u64,
     travel: usize,
@@ -473,7 +478,7 @@ impl Kind {
         (centre.x / SUB - cam.x, centre.y / SUB + bottom - cam.y)
     }
 
-    fn pose(&self, g: &Game, b: &Building) -> (usize, usize) {
+    fn pose(&self, g: &Game, b: &Building) -> Pose {
         if self.spec.tower.is_some() {
             let origin = g.building_center(b);
             let latest =
@@ -587,9 +592,15 @@ impl Buildings {
         !b.complete || self.kinds[b.kind].is_some()
     }
 
-    pub(crate) fn draw(&self, fb: &mut Framebuffer, g: &Game, cam: Camera) {
+    /// Which of its pictures a building shows now, if it has any.
+    pub(crate) fn pose(&self, g: &Game, b: &Building) -> Option<Pose> {
+        self.kinds[b.kind].as_ref().map(|k| k.pose(g, b))
+    }
+
+    /// Draws the buildings, or with someone looking, those they see and those they remember.
+    pub(crate) fn draw(&self, fb: &mut Framebuffer, g: &Game, cam: Camera, seen: Option<&fog::Seen>) {
         let mut visible = Vec::with_capacity(g.buildings.len());
-        for b in &g.buildings {
+        for (b, glimpse) in fog::buildings(g, seen) {
             let kind = self.kinds[b.kind].as_ref();
             let reveal = if !b.complete {
                 let def = &g.building_kinds[b.kind];
@@ -605,7 +616,7 @@ impl Buildings {
             if at.0 < -128 || at.0 >= VIEW_W + 128 || at.1 < -128 || at.1 >= VIEW_H + k.spec.anchor.1 {
                 continue;
             }
-            let (row, f) = k.pose(g, b);
+            let (row, f) = glimpse.and_then(|s| s.pose).unwrap_or_else(|| k.pose(g, b));
             let n = k.spec.shadow_frames;
             let shade = &k.sheet.shade[row * n + f % n];
             if let Some(phase) = reveal {
@@ -615,10 +626,10 @@ impl Buildings {
             }
             let idle = k.sheet.idle.as_ref().filter(|_| b.active.is_empty());
             let frame = idle.unwrap_or(&k.sheet.body[row * FRAMES + f]);
-            visible.push((at, k, row, frame, side(b.owner), reveal));
+            visible.push((at, k, row, frame, side(b.owner), reveal, glimpse.map_or(g.world.tick, |s| s.tick)));
         }
         visible.sort_by_key(|(at, ..)| at.1);
-        for (at, k, row, frame, owner, reveal) in visible {
+        for (at, k, row, frame, owner, reveal, tick) in visible {
             let table = &k.tables[owner];
             if let Some(phase) = reveal {
                 // A moving idle loop must keep the same silhouette throughout the scan.
@@ -629,7 +640,7 @@ impl Buildings {
             }
             paint(fb, frame, at, Some(table));
             if !k.sheet.lanterns.is_empty() {
-                let f = g.world.tick * 18 / TICKS_PER_SECOND as u64;
+                let f = tick * 18 / TICKS_PER_SECOND as u64;
                 paint(fb, &k.sheet.lanterns[f as usize % FRAMES], at, Some(table));
             }
         }
@@ -647,20 +658,21 @@ impl Buildings {
 
     pub(super) fn draw_shots(&self, fb: &mut Framebuffer, g: &Game, cam: Camera, player: Option<u8>) {
         for (&(id, launched, _), shot) in &self.shots {
-            let Some(((x, y), i)) = shot.pose(g.world.tick.saturating_sub(1)) else { continue };
-            if let Some(p) = player {
-                let sees = |(x, y): Point| g.visible(p, x.div_euclid(TILE_PX), y.div_euclid(TILE_PX));
-                if p != shot.owner && !sees(shot.from) && !sees(shot.to) {
-                    continue;
-                }
-            }
+            let clock = g.world.tick.saturating_sub(1);
+            let Some(((x, y), i)) = shot.pose(clock) else { continue };
+            let spot = |(x, y): Point| (x as f32, y as f32);
+            let shows = fog::shows(g, player, shot.owner, spot(shot.ground.0), spot(shot.ground.1));
             let k = self.kinds[shot.kind].as_ref().unwrap();
             if k.sheet.shots.is_empty() {
                 let aligned = g.building(id).is_some_and(|b| {
                     b.kind == shot.kind && b.swings.iter().flatten().any(|sw| sw.at == launched)
                         && k.pose(g, b).0 == shot.row
                 });
-                gaze::draw(fb, cam, shot, g.world.tick.saturating_sub(1), aligned, k.sheet, self.heat);
+                gaze::draw(fb, cam, shot, clock, aligned, k.sheet, self.heat, shows);
+                continue;
+            }
+            let gone = clock.saturating_sub(shot.launched) as f32 / (shot.arrives - shot.launched).max(1) as f32;
+            if !shows.contains(&gone.min(1.0)) {
                 continue;
             }
             let frame = &k.sheet.shots[shot.row * shot.travel * 2 + i];
@@ -676,7 +688,8 @@ impl MatchArt {
         for s in &g.shots {
             let Target::Building(id) = s.source else { continue };
             let Some(tower) = self.buildings.kinds[s.kind].as_ref().and_then(|k| k.spec.tower.as_ref()) else { continue };
-            shots.entry((id, s.launched, s.shot)).or_insert_with(|| {
+            let spot = |p: Pos| (p.x / SUB, p.y / SUB);
+            let shot = shots.entry((id, s.launched, s.shot)).or_insert_with(|| {
                 let row = facing_to(s.from, s.aim);
                 let (dx, dy) = tower.muzzle[row];
                 TowerShot {
@@ -687,10 +700,12 @@ impl MatchArt {
                     launched: s.launched,
                     arrives: s.arrives,
                     from: (s.from.x / SUB + dx, s.from.y / SUB + TOWER_BASE + dy),
-                    to: (s.aim.x / SUB, s.aim.y / SUB),
+                    to: spot(s.aim),
+                    ground: (spot(s.from), spot(s.aim)),
                     travel: tower.travel,
                 }
             });
+            shot.ground.1 = spot(s.aim);
         }
         shots.retain(|_, shot| {
             // Include the arrival tick. A killing blow keeps the last live pixel.
@@ -1018,9 +1033,90 @@ mod tests {
         }
         assert!(saw_launch && saw_hit);
         fb.px.fill(0);
-        art.buildings.draw(&mut fb, &g, Camera { x: 288, y: 256 - VIEW_H });
+        art.buildings.draw(&mut fb, &g, Camera { x: 288, y: 256 - VIEW_H }, None);
         assert!(fb.px[..VIEW_H as usize * FB_W].iter().any(|&c| c != 0));
         assert!(fb.px[VIEW_H as usize * FB_W..].iter().all(|&c| c == 0));
+    }
+
+    /// Shots from out of sight show only over ground the player sees: a beam, a thrown thing, a
+    /// breath of fire, a tower's shot and its rays, all from a cliff's top at a unit below that
+    /// can't see up it.
+    #[test]
+    fn shots_dont_point_at_whoever_fired_from_out_of_sight() {
+        use autorts_sim::fights::game_drawn_as;
+        let map: Vec<String> = (0..24).map(|y| if y < 8 { "'" } else if y == 8 { "#" } else { "." }.repeat(32)).collect();
+        for from in ["raptor", "beetle1", "salamander", "tower", "stone_gaze"] {
+            let unit = !matches!(from, "tower" | "stone_gaze");
+            let mut g = game_drawn_as(&map.join("\n"), &[("hydralisk", if unit { from } else { "raptor" })]);
+            if unit {
+                place(&mut g, 2, "hydralisk", 1, (10, 6));
+            } else {
+                if from == "stone_gaze" {
+                    g.factions[1].buildings.iter_mut().find(|b| b.id == "sunken_colony").unwrap().sprite = Some(from.into());
+                }
+                let k = g.building_kind_index(1, "sunken_colony").unwrap();
+                g.add_building(k, 2, 9, 4, true);
+            }
+            let victim = place(&mut g, 1, "goliath", 1, (10, 10));
+            g.order_hold(&victim);
+            let mut art = MatchArt::new(&g);
+            // How high up the screen the shots reach, for player 1 and for anyone.
+            let mut top = [VIEW_H; 2];
+            for _ in 0..4 * TICKS_PER_SECOND {
+                g.step();
+                art.update(&g);
+                let draw = |art: &MatchArt, player| {
+                    let mut fb = Framebuffer::new();
+                    crate::view::draw_match(&mut fb, &g, Camera { x: 0, y: 0 }, player, art, &[]);
+                    fb
+                };
+                if art.shots.is_empty() && art.beams.is_empty() && art.buildings.shots.is_empty() && art.hits.is_empty() {
+                    continue;
+                }
+                let with = [Some(1), None].map(|p| draw(&art, p));
+                let kept = (std::mem::take(&mut art.shots), std::mem::take(&mut art.beams), std::mem::take(&mut art.buildings.shots), std::mem::take(&mut art.hits));
+                let without = [Some(1), None].map(|p| draw(&art, p));
+                (art.shots, art.beams, art.buildings.shots, art.hits) = kept;
+                for (top, (a, b)) in top.iter_mut().zip(with.iter().zip(&without)) {
+                    if let Some(i) = (0..VIEW_H as usize * FB_W).find(|&i| a.px[i] != b.px[i]) {
+                        *top = (*top).min((i / FB_W) as i32);
+                    }
+                }
+            }
+            assert!(!g.can_see(1, g.fighters.keys().find(|k| !victim.contains(k)).map_or(Target::Building(g.buildings.first().map_or(0, |b| b.id)), |&u| Target::Unit(u))), "{from} is out of sight");
+            // The first ground player 1 sees is under the cliff, 288 px down; a shot flies over it.
+            assert!(top[1] < 210, "{from} fires from up there: {top:?}");
+            assert!((225..VIEW_H).contains(&top[0]), "{from}: {top:?}");
+        }
+    }
+
+    /// A player's own tower's shot shows from its muzzle to the end of its impact, at the end of
+    /// its range with nothing past it in sight.
+    #[test]
+    fn a_players_tower_shot_shows_to_the_end() {
+        for sprite in [None, Some("stone_gaze")] {
+            let mut g = flat_game(32, 24);
+            g.factions[1].buildings.iter_mut().find(|b| b.id == "sunken_colony").unwrap().sprite = sprite.map(String::from);
+            let k = g.building_kind_index(1, "sunken_colony").unwrap();
+            g.add_building(k, 2, 4, 7, true);
+            let target = place(&mut g, 1, "goliath", 1, (13, 8));
+            g.order_hold(&target);
+            let mut art = MatchArt::new(&g);
+            let mut landed = 0;
+            for _ in 0..4 * TICKS_PER_SECOND {
+                g.step();
+                art.update(&g);
+                assert!(g.can_see(2, Target::Unit(target[0])));
+                let [own, all] = [Some(2), None].map(|p| {
+                    let mut fb = Framebuffer::new();
+                    art.buildings.draw_shots(&mut fb, &g, Camera { x: 0, y: 0 }, p);
+                    fb
+                });
+                assert!(own.px == all.px, "{sprite:?} at {}", art.clock());
+                landed += art.buildings.shots.values().filter(|s| art.clock() > s.arrives).count();
+            }
+            assert!(landed > 5);
+        }
     }
 
     #[test]

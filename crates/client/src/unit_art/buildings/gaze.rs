@@ -41,7 +41,12 @@ fn silhouettes(sheet: &Sheet) -> &'static [Vec<bool>; 8] {
 /// The beam's colours: red, orange, yellow, cream and white.
 pub(super) const HEAT: [Rgb; 5] = [[220, 50, 40], [255, 132, 24], [250, 221, 24], [255, 246, 188], [250; 3]];
 
-pub(super) fn draw(fb: &mut Framebuffer, cam: Camera, shot: &TowerShot, tick: u64, aligned: bool, sheet: &Sheet, heat: [Index; 5]) {
+/// Draws what's in `shows` of the rays, from 0 at the eyes to 1 at the target (`fog::shows`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw(
+    fb: &mut Framebuffer, cam: Camera, shot: &TowerShot, tick: u64, aligned: bool, sheet: &Sheet, heat: [Index; 5],
+    shows: std::ops::RangeInclusive<f32>,
+) {
     let [red, orange, yellow, cream, white] = heat;
     let (cx, cy) = CENTRES[shot.row];
     let (left, top) = (shot.from.0 - cam.x - cx - 48, shot.from.1 - cam.y - cy - 100);
@@ -73,7 +78,8 @@ pub(super) fn draw(fb: &mut Framebuffer, cam: Camera, shot: &TowerShot, tick: u6
             for (points, len, steep, near) in &rays {
                 // A destroyed or retargeted tower no longer feeds the beams.
                 let begin = if aligned { 0 } else { len.saturating_sub(10) };
-                for &(x, y) in &points[begin..*len] {
+                let last = (points.len() - 1).max(1) as f32;
+                for (_, &(x, y)) in points[..*len].iter().enumerate().skip(begin).filter(|(k, _)| shows.contains(&(*k as f32 / last))) {
                     for d in -width..=width {
                         let (x, y) = if *steep { (x + d, y) } else { (x, y + d) };
                         let (u, v) = (x - left, y - top);
@@ -86,7 +92,7 @@ pub(super) fn draw(fb: &mut Framebuffer, cam: Camera, shot: &TowerShot, tick: u6
             }
         }
     }
-    if tick < shot.arrives {
+    if tick < shot.arrives || !shows.contains(&1.0) {
         return;
     }
 

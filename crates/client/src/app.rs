@@ -281,7 +281,8 @@ impl App {
         let Some(p) = self.placement() else { return };
         let Some(g) = self.gfx.as_mut() else { return };
         // (A Mac takes a cursor's size in points, each as many pixels as the screen's scale.)
-        let n = if cfg!(target_os = "macos") { (p.n / g.window.scale_factor().round().max(1.0) as usize).max(1) } else { p.n };
+        let points = if cfg!(target_os = "macos") { g.window.scale_factor() } else { 1.0 };
+        let n = (p.scale() / points).round().max(1.0) as usize;
         if g.cursor_scale == n {
             return;
         }
@@ -299,7 +300,7 @@ impl ApplicationHandler for App {
             return;
         }
         // Borderless fullscreen by default: a maximized window loses height to the
-        // title bar and taskbar, which drops a 1080p screen from 2× to 1×.
+        // title bar and taskbar, which takes a 1080p screen off its exact 2×.
         // In a window (F11), the size is the largest whole-number scale that fits on
         // the monitor with room for the title bar and taskbar.
         let n = el

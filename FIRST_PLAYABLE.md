@@ -36,7 +36,7 @@ A 1v1 match on the demo map ([`maps/README.md`](maps/README.md)): Terran against
 - **Window and pixels:** `winit` with `pixels`, or a similar crate that gives an integer-scaled pixel buffer on Windows. The stage 0 session picks the exact crates and versions.
 
 **Screen**
-- **Size:** 960×540, as Henry leaned. It's scaled by the largest whole number that fits (2× on 1080p, 4× on 4K), with black bars around any remainder.
+- **Size:** 960×540, as Henry leaned. It's scaled in its own shape until it fills the screen's width or height, with black bars on the other two sides if the screen's shape is different: exactly 2× on 1080p and 4× on 4K, and in between on others, with the pixels at the edges mixed so that all look the same size (Henry, 2026-12-25, on a MacBook, where the largest whole number had left a wide border: "can you make it use the whole screen?").
 - **Palette:** one shared 256-color palette. The game's own colors are below 96, and the units' 160 are from 96 up, fitted since 2026-12-25 to the creatures in the match, each of which keeps its own colors. Since 2026-12-17 a map's art keeps 64 colors of its own beside these (Henry, shown a strict 256 beside it: "Keep as is"; [`design/terrain.md`](design/terrain.md#in-the-game-2026-12-17)). Each side has its own ramp for the team band, and a unit has two main colors, which a player picks (2026-12-09, [`design/sprite-format.md`](design/sprite-format.md)).
 - **Scanlines:** none.
 

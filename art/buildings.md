@@ -21,7 +21,9 @@ skin2 = "gold"
 ```
 
 Omitting `sprite` keeps the [automatic beetle art](beetles/buildings/README.md). Older teams
-and drafted decks work as before. Unknown or incompatible sprite names also fall back to Auto.
+work as before. Unknown or incompatible sprite names also fall back to Auto. A drafted deck's
+buildings always have a `sprite`: one from the set of the most of their units, unless the player
+chooses another ([design/cards.md](../design/cards.md)).
 
 ## Catalog
 

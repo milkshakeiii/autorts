@@ -38,7 +38,7 @@ use std::sync::{Mutex, OnceLock};
 
 use serde::Deserialize;
 
-use crate::art::{BUILDING_SETS, BuildingPicture, BuildingSet};
+use crate::art::{BUILDING_PICTURES, BuildingPicture, BuildingRole};
 use crate::data::{
     Ability, Area, AreaShape, Attack, AttackType, Building, Cost, Defenses, Effect, Faction, MIN_SPEED, MOST_DEFENSE, MOST_RANGE, Mana, Movement, RULES_TOML, Research, ResearchEffect, Rules, Stat, Targets,
     Unit,
@@ -719,55 +719,76 @@ pub fn workers() -> &'static [Unit] {
     &setups()[0].base.units
 }
 
-/// How a deck's buildings are drawn: a set of pictures, by its place in `BUILDING_SETS`, and
-/// the buildings in another set than the rest, by their ids. (Henry, 2026-12-25: "a
-/// customization screen after the draft is done where you choose your buildings and team
-/// color".)
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Look {
-    pub set: usize,
-    pub own: BTreeMap<String, usize>,
-}
+/// How a deck's buildings are drawn: the pictures chosen for them, by their ids, each by its
+/// name. One with none chosen has the first of its `pictures`. (Henry, 2026-12-25: "let
+/// people select each building separately for now among buildings of that size".)
+pub type Look = BTreeMap<String, String>;
 
-impl Look {
-    /// The set a building is in.
-    pub fn set_of(&self, building: &str) -> usize {
-        self.own.get(building).copied().unwrap_or(self.set)
-    }
-}
-
-/// The picture a set has for a building of a deck's team, by what the building is for. (The
-/// client picks one for a building that's given none by the same rule, `role` in its
-/// `unit_art/buildings.rs`, in the first set.)
-pub fn picture(f: &Faction, b: &Building, set: &'static BuildingSet) -> &'static BuildingPicture {
+/// What a building of a deck's team is.
+pub fn role(f: &Faction, b: &Building) -> BuildingRole {
     let trained: Vec<&Unit> = b.trains.iter().filter_map(|t| f.units.iter().find(|u| u.id == *t)).collect();
     let flies = |u: &Unit| u.movement.contains(&Movement::Fly);
     if !b.dropoff.is_empty() {
-        &set.hall
+        BuildingRole::Hall
     } else if trained.is_empty() {
-        if b.supply_provided > 0.0 { &set.supply } else { &set.research }
+        if b.supply_provided > 0.0 { BuildingRole::Supply } else { BuildingRole::Research }
     } else if trained.iter().all(|u| flies(u)) {
-        &set.flying
+        BuildingRole::Flying
     } else if trained.iter().any(|u| !flies(u) && crate::art::form(&u.sprite, false).radius as i32 >= crate::art::BIG_RADIUS) {
-        &set.heavy
+        BuildingRole::Heavy
     } else {
-        &set.training
+        BuildingRole::Training
     }
 }
 
-/// Gives each of a deck's buildings its picture, and the room it takes: the size of that
-/// picture (Henry, 2026-12-21: "the other buildings are weird too so we can fix them when we
-/// do the full socket-based draft rule set").
-fn dress(f: &mut Faction, look: &Look) -> Result<(), String> {
-    let mut pictures = Vec::new();
-    for b in &f.buildings {
-        let set = look.set_of(&b.id);
-        pictures.push(picture(f, b, BUILDING_SETS.get(set).ok_or_else(|| format!("no building set {set}"))?));
+/// The units of a deck's team a building has to do with: those it trains, opens or has
+/// research for. The Hall and the Depot have to do with them all.
+fn related<'a>(f: &'a Faction, b: &'a Building) -> impl Iterator<Item = &'a Unit> {
+    let all = matches!(role(f, b), BuildingRole::Hall | BuildingRole::Supply);
+    let improves = |u: &Unit| b.research.iter().flat_map(|r| &r.effects).any(|e| e.units.contains(&u.id));
+    f.units.iter().filter(move |u| all || b.trains.contains(&u.id) || u.requires.contains(&b.id) || improves(u))
+}
+
+/// The pictures a building of a deck's team can have: those of its size from the set of one
+/// of the units it has to do with (Henry, 2026-12-25: "Maybe add a condition that one of the
+/// units related to it should match the building type?"), or where none of those has one that
+/// size, or it has to do with none, every one of its size. A set at a time, the set of the
+/// most of its units first (then of the most of the deck's), and in each what's drawn for a
+/// building like it first: so the first of all is the one it has unless another is chosen.
+pub fn pictures(f: &Faction, b: &Building) -> Vec<&'static BuildingPicture> {
+    let role = role(f, b);
+    let count = |units: &mut dyn Iterator<Item = &Unit>| {
+        let mut n: BTreeMap<&str, usize> = BTreeMap::new();
+        units.for_each(|u| *n.entry(family(&u.sprite)).or_default() += 1);
+        n
+    };
+    let (near, all) = (count(&mut related(f, b)), count(&mut f.units.iter()));
+    let of = |n: &BTreeMap<&str, usize>, p: &BuildingPicture| n.get(p.set).copied().unwrap_or(0);
+    let mut out: Vec<&BuildingPicture> = BUILDING_PICTURES.iter().filter(|p| p.role.size() == role.size()).collect();
+    if out.iter().any(|p| of(&near, p) > 0) {
+        out.retain(|p| of(&near, p) > 0);
     }
-    for (b, p) in f.buildings.iter_mut().zip(pictures) {
-        b.size = p.size;
-        // (Given none, it's drawn in the first set.)
-        b.sprite = (look.set_of(&b.id) > 0).then(|| p.name.to_string());
+    let place = |set: &str| BUILDING_PICTURES.iter().position(|p| p.set == set);
+    out.sort_by_key(|p| (std::cmp::Reverse((of(&near, p), of(&all, p))), place(p.set), p.role != role));
+    out
+}
+
+/// Gives each of a deck's buildings its picture, and the room it takes: the size of what
+/// pictures are drawn for one like it (Henry, 2026-12-21: "the other buildings are weird too
+/// so we can fix them when we do the full socket-based draft rule set").
+fn dress(f: &mut Faction, look: &Look) -> Result<(), String> {
+    let mut worn = Vec::new();
+    for b in &f.buildings {
+        let can = pictures(f, b);
+        let p = match look.get(&b.id) {
+            Some(name) => can.iter().find(|p| p.name == name).ok_or_else(|| format!("{} can't be drawn as {name}", b.name))?,
+            None => can.first().ok_or_else(|| format!("no picture for {}", b.name))?,
+        };
+        worn.push((role(f, b).size(), p.name.to_string()));
+    }
+    for (b, (size, picture)) in f.buildings.iter_mut().zip(worn) {
+        b.size = size;
+        b.sprite = Some(picture);
     }
     Ok(())
 }
@@ -1878,31 +1899,58 @@ mod tests {
         }
     }
 
-    /// A deck's buildings are given its set's pictures and are their size, one in a set of its
-    /// own that set's; in the first set they're given none. Nothing else about the team is the
-    /// set's.
+    /// Each of a deck's buildings can have the pictures of its size from the sets of the units
+    /// it has to do with, wears the one chosen, and nothing else about the team is the
+    /// picture's.
     #[test]
-    fn a_deck_wears_its_buildings_set() {
-        for setup in 0..setups().len() {
-            let deck = Deck::drafted_on(setup, 7);
+    fn a_decks_buildings_wear_what_goes_with_their_units() {
+        for (setup, seed) in (0..setups().len()).flat_map(|k| (1..=3).map(move |s| (k, s))) {
+            let deck = Deck::drafted_on(setup, seed);
             let plain = faction(&deck).unwrap();
-            assert!(plain.buildings.iter().all(|b| b.sprite.is_none()));
-            for set in 0..BUILDING_SETS.len() {
-                let (one, other) = (plain.buildings.last().unwrap().id.clone(), (set + 1) % BUILDING_SETS.len());
-                let look = Look { set, own: [(one.clone(), other)].into() };
-                let mut f = faction(&Deck { look, ..deck.clone() }).unwrap();
-                for (b, was) in f.buildings.iter().zip(&plain.buildings) {
-                    let wears = if b.id == one { other } else { set };
-                    let p = picture(&plain, was, &BUILDING_SETS[wears]);
-                    assert_eq!((b.size, b.sprite.as_deref()), (p.size, (wears > 0).then_some(p.name)), "{} in the {}'", b.id, BUILDING_SETS[wears].name);
+            for b in &plain.buildings {
+                let say = format!("{}, seed {seed}: {}", setups()[setup].id, b.id);
+                let can = pictures(&plain, b);
+                assert_eq!(b.sprite.as_deref(), Some(can[0].name), "{say}");
+                assert!(can.iter().all(|p| p.role.size() == b.size), "{say}");
+                // (Those it has to do with, by the setup: the picks trained at it, those it
+                // opens, and those its research is for.)
+                let mut ids: std::collections::BTreeSet<String> = b.research.iter().flat_map(|r| &r.effects).flat_map(|e| e.units.clone()).collect();
+                for (k, card) in deck.cards.iter().enumerate() {
+                    let g = setups()[setup].group(k);
+                    if !g.research && (g.needs.as_ref() == Some(&b.id) || g.from.is_empty() && g.at == b.id) {
+                        ids.insert(card.id());
+                    }
                 }
-                for (b, was) in f.buildings.iter_mut().zip(&plain.buildings) {
-                    (b.size, b.sprite) = (was.size, None);
+                let all = ["hall", "depot"].contains(&b.id.as_str());
+                let near: Vec<&str> = plain.units.iter().filter(|u| all || ids.contains(&u.id)).map(|u| family(&u.sprite)).collect();
+                assert!(!near.is_empty(), "{say} has to do with some");
+                let of_size = |p: &&BuildingPicture| p.role.size() == b.size;
+                let some = BUILDING_PICTURES.iter().filter(of_size).any(|p| near.contains(&p.set));
+                let want = BUILDING_PICTURES.iter().filter(of_size).filter(|p| !some || near.contains(&p.set)).count();
+                assert_eq!(can.len(), want, "{say}");
+                // (No set has more of its units than the first's, of those there are.)
+                let n = |set: &str| near.iter().filter(|s| **s == set).count();
+                assert!(can.iter().all(|p| n(p.set) <= n(can[0].set)), "{say}");
+                // (And each set's are together, one drawn for a building like it first.)
+                let mut sets: Vec<&str> = can.iter().map(|p| p.set).collect();
+                sets.dedup();
+                assert_eq!(sets.len(), sets.iter().collect::<std::collections::BTreeSet<_>>().len(), "{say}: {sets:?}");
+                assert!(can[0].role == role(&plain, b) || can.iter().all(|p| p.set != can[0].set || p.role != role(&plain, b)), "{say}");
+                for p in &can {
+                    let look = [(b.id.clone(), p.name.to_string())].into();
+                    let mut f = faction(&Deck { look, ..deck.clone() }).unwrap();
+                    let i = f.buildings.iter().position(|x| x.id == b.id).unwrap();
+                    assert_eq!(f.buildings[i].sprite.as_deref(), Some(p.name), "{say}");
+                    f.buildings[i].sprite = b.sprite.clone();
+                    assert_eq!(f.to_toml(), plain.to_toml(), "{say}");
                 }
-                assert_eq!(f.to_toml(), plain.to_toml());
             }
         }
-        assert!(faction(&Deck { look: Look { set: BUILDING_SETS.len(), ..Look::default() }, ..Deck::drafted(1) }).is_err());
+        // One of another size, or of a set none of its units are in, it can't.
+        let deck = Deck::drafted(1);
+        for wrong in ["supply_pod", "player_hub", "spitter", "none"] {
+            assert!(faction(&Deck { look: [("hall".to_string(), wrong.to_string())].into(), ..deck.clone() }).is_err(), "{wrong}");
+        }
     }
 
     /// Research is only offered for an adjective or a family there are two cards of, and

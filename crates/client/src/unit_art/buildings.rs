@@ -4,8 +4,6 @@ use super::*;
 use autorts_sim::art::{TOWER_FPS, TOWER_FRAMES};
 use autorts_sim::game::Building;
 
-use crate::present::FB_H;
-
 mod gaze;
 
 const FRAMES: usize = TOWER_FRAMES as usize;
@@ -341,21 +339,24 @@ pub(crate) fn table_of(c: &Colours, name: &str) -> Vec<Index> {
     mine
 }
 
-/// How far a picture reaches above the near side of its footprint.
+/// How far a picture reaches left, right and up from the middle of its footprint's near side.
 #[cfg(test)]
-pub(crate) fn height(name: &str) -> i32 {
+pub(crate) fn reach(name: &str) -> (i32, i32, i32) {
     let spec = selected(Some(name), false).expect("a picture");
     let sheet = spec.sheet.get_or_init(|| Sheet::load(spec));
-    -sheet.idle.as_ref().unwrap_or(&sheet.body[0]).iter().map(|p| p.y as i32).min().unwrap()
+    let frame = sheet.idle.as_ref().unwrap_or(&sheet.body[0]);
+    let far = |of: fn(&Dot) -> i32| frame.iter().map(of).max().unwrap();
+    (far(|p| -(p.x as i32)), far(|p| p.x as i32) + 1, far(|p| -(p.y as i32)))
 }
 
 /// A building on a screen as it stands in a match, idle and full size, with its shadow: `at`
-/// is the middle of its footprint's near side.
-pub(crate) fn stand(fb: &mut Framebuffer, name: &str, table: &[Index], at: (i32, i32)) {
+/// is the middle of its footprint's near side, and only what's in `within` (its left, top,
+/// right and bottom) is drawn.
+pub(crate) fn stand(fb: &mut Framebuffer, name: &str, table: &[Index], at: (i32, i32), within: (i32, i32, i32, i32)) {
     let Some(spec) = selected(Some(name), false) else { return };
     let sheet = spec.sheet.get_or_init(|| Sheet::load(spec));
-    paint_to(fb, &sheet.shade[0], at, None, FB_H as i32);
-    paint_to(fb, sheet.idle.as_ref().unwrap_or(&sheet.body[0]), at, Some(table), FB_H as i32);
+    paint_in(fb, &sheet.shade[0], at, None, within);
+    paint_in(fb, sheet.idle.as_ref().unwrap_or(&sheet.body[0]), at, Some(table), within);
 }
 
 // Automatic choice for buildings without a selected sprite. Use the wired
@@ -703,14 +704,14 @@ impl MatchArt {
 }
 
 fn paint(fb: &mut Framebuffer, frame: &Frame, at: Point, table: Option<&[Index]>) {
-    paint_to(fb, frame, at, table, VIEW_H);
+    paint_in(fb, frame, at, table, (0, 0, VIEW_W, VIEW_H));
 }
 
-/// The same, down to a row of the screen.
-fn paint_to(fb: &mut Framebuffer, frame: &Frame, (x, y): Point, table: Option<&[Index]>, end: i32) {
+/// The same, in a part of the screen: its left, top, right and bottom.
+fn paint_in(fb: &mut Framebuffer, frame: &Frame, (x, y): Point, table: Option<&[Index]>, (left, top, right, end): (i32, i32, i32, i32)) {
     for p in frame {
         let (x, y) = (x + p.x as i32, y + p.y as i32);
-        if (0..VIEW_W).contains(&x) && (0..end).contains(&y) {
+        if (left..right).contains(&x) && (top..end).contains(&y) {
             let dst = &mut fb.px[y as usize * FB_W + x as usize];
             if let Some(table) = table {
                 *dst = table[p.ink as usize];
@@ -780,19 +781,25 @@ mod tests {
     }
 
     /// Every building of a drafted deck takes the room of the picture it's drawn as, in every
-    /// setup and set: `cards::picture` chooses by the same rule as `role`.
+    /// setup, whichever of its pictures is chosen.
     #[test]
     fn a_decks_buildings_are_the_size_of_their_pictures() {
-        use autorts_sim::art::BUILDING_SETS;
-        use autorts_sim::cards::{Deck, Look, faction, setups};
+        use autorts_sim::cards::{Deck, faction, pictures, setups};
         use autorts_sim::data::{RULES_TOML, Rules};
         use autorts_sim::game::MapResources;
         use autorts_sim::map::Map;
         let mut drawn = BTreeSet::new();
         let decks = (1..=20).flat_map(|seed| (0..setups().len()).map(move |setup| (seed, setup)));
-        for ((seed, setup), (set, pictures)) in decks.flat_map(|d| BUILDING_SETS.iter().enumerate().map(move |s| (d, s))) {
-            let look = Look { set, ..Look::default() };
-            let f = faction(&Deck { look, ..Deck::drafted_on(setup, seed) }).unwrap();
+        for (seed, setup) in decks {
+            // (A deck's buildings in the first pictures they can have, or the next ones each time.)
+            let deck = Deck::drafted_on(setup, seed);
+            let plain = faction(&deck).unwrap();
+            let look = plain.buildings.iter().map(|b| {
+                let can = pictures(&plain, b);
+                (b.id.clone(), can[seed as usize % can.len()].name.to_string())
+            });
+            let f = faction(&Deck { look: look.collect(), ..deck.clone() }).unwrap();
+            let wears: Vec<String> = f.buildings.iter().map(|b| b.sprite.clone().unwrap()).collect();
             let g = Game::new(
                 Map::parse(&vec![".".repeat(32); 24].join("\n")).unwrap(),
                 MapResources { matter_per_patch: 0, energy_per_node: 0 },
@@ -800,25 +807,28 @@ mod tests {
                 vec![f],
                 &[0, 0],
             );
-            for (k, art) in g.building_kinds.iter().zip(chosen(&g)) {
+            for ((k, art), wears) in g.building_kinds.iter().zip(chosen(&g)).zip(wears) {
                 let spec = &ART[art.unwrap().0];
                 let (name, (w, h)) = (spec.name, spec.footprint);
                 assert_eq!((k.w, k.h), (w, h), "{}, seed {seed}: {} is drawn as the {name}", setups()[setup].name, k.id);
-                assert!(pictures.pictures().iter().any(|p| p.name == name), "{name} is one of the {}'", pictures.name);
+                assert_eq!(name, wears);
                 drawn.insert(name.to_string());
             }
         }
-        // (Every picture came up but the towers' and those built on an energy node.)
-        let never: Vec<_> = ART.iter().filter(|s| !drawn.contains(s.name)).map(|s| s.name).collect();
-        assert_eq!(never, ["extractor", "spitter", "needle", "springwheel", "pearl_sling", "deepwell", "stone_gaze"]);
+        // (No unit of a deck's is a Holoplayer yet, so none of theirs came up.)
+        let never: Vec<_> = ART.iter().filter(|s| s.tower.is_none() && !drawn.contains(s.name)).map(|s| s.name).collect();
+        assert_eq!(never, ["cube_cache", "phase_gate", "player_hub"]);
     }
 
-    /// The sets' pictures are there, on as much ground as the sets say.
+    /// The pictures a deck's buildings can have are every one there is but the towers', each
+    /// on as much ground as what it's drawn for takes.
     #[test]
-    fn the_sets_pictures_are_the_size_they_say() {
-        for p in autorts_sim::art::BUILDING_SETS.iter().flat_map(|s| s.pictures()) {
+    fn a_decks_pictures_are_the_size_they_say() {
+        use autorts_sim::art::BUILDING_PICTURES;
+        assert_eq!(ART.iter().filter(|s| s.tower.is_none()).count(), BUILDING_PICTURES.len());
+        for p in &BUILDING_PICTURES {
             let (w, h) = selected(Some(p.name), false).unwrap_or_else(|| panic!("no {}", p.name)).footprint;
-            assert_eq!(p.size, [w as u32, h as u32], "{}", p.name);
+            assert_eq!(p.role.size(), [w as u32, h as u32], "{}", p.name);
         }
     }
 

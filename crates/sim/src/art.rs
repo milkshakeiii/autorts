@@ -107,89 +107,84 @@ const MANIFESTS: [(&str, &str); 47] = [
 /// them (`jumps::table`): what the manifests say of a jump is how it's drawn.
 const JUMPS: &str = include_str!("../../../art/jumps.toml");
 
-/// A building's picture, by its name in the client's `unit_art/buildings.rs`, and how many
-/// tiles it's drawn to stand on.
-#[derive(Debug, PartialEq, Eq)]
-pub struct BuildingPicture {
-    pub name: &'static str,
-    pub size: [u32; 2],
-}
-
-const fn drawn(name: &'static str, w: u32, h: u32) -> BuildingPicture {
-    BuildingPicture { name, size: [w, h] }
-}
-
-/// A set of buildings (art/buildings.md): the picture for each thing a deck's building can be
-/// for. The robots and the Holoplayers have three pictures each, so one of theirs is for more
-/// than one thing.
-pub struct BuildingSet {
-    pub name: &'static str,
-    pub hall: BuildingPicture,
-    pub supply: BuildingPicture,
-    /// Trains units, none of them big walkers and not all of them fliers.
-    pub training: BuildingPicture,
-    /// All it trains flies.
-    pub flying: BuildingPicture,
-    /// Trains a big walker.
-    pub heavy: BuildingPicture,
+/// What a building's picture was drawn for (art/buildings.md), and so what a deck's building
+/// is, which is what gives it its size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuildingRole {
+    Hall,
+    Supply,
+    /// Stands on an energy node.
+    Energy,
     /// Trains nothing.
-    pub research: BuildingPicture,
+    Research,
+    /// Trains units, none of them big walkers and not all of them fliers.
+    Training,
+    /// All it trains flies.
+    Flying,
+    /// Trains a big walker.
+    Heavy,
 }
 
-impl BuildingSet {
-    pub fn pictures(&self) -> [&BuildingPicture; 6] {
-        [&self.hall, &self.supply, &self.training, &self.flying, &self.heavy, &self.research]
+impl BuildingRole {
+    /// How many tiles it takes, across and down.
+    pub const fn size(self) -> [u32; 2] {
+        match self {
+            BuildingRole::Hall | BuildingRole::Heavy => [4, 3],
+            BuildingRole::Research => [3, 3],
+            BuildingRole::Training => [3, 2],
+            BuildingRole::Supply | BuildingRole::Energy | BuildingRole::Flying => [2, 2],
+        }
     }
 }
 
-/// The sets: first the one a building is drawn in when it's given no picture.
-pub static BUILDING_SETS: [BuildingSet; 5] = [
-    BuildingSet {
-        name: "Beetles",
-        hall: drawn("great_nest", 4, 3),
-        supply: drawn("supply_pod", 2, 2),
-        training: drawn("warren", 3, 2),
-        flying: drawn("roost", 2, 2),
-        heavy: drawn("beast_den", 4, 3),
-        research: drawn("observatory", 3, 3),
-    },
-    BuildingSet {
-        name: "Amphibians",
-        hall: drawn("lotus_hall", 4, 3),
-        supply: drawn("lily_pond", 2, 2),
-        training: drawn("reedguard", 3, 2),
-        flying: drawn("nursery", 2, 2),
-        heavy: drawn("drum_lodge", 4, 3),
-        research: drawn("marsh_alchemist", 3, 3),
-    },
-    BuildingSet {
-        name: "Dinosaurs",
-        hall: drawn("sun_gate", 4, 3),
-        supply: drawn("clutch_vault", 2, 2),
-        training: drawn("horn_guard", 3, 2),
-        flying: drawn("ember_eye", 2, 2),
-        heavy: drawn("titan_works", 4, 3),
-        research: drawn("fossil_archive", 3, 3),
-    },
-    BuildingSet {
-        name: "Robots",
-        hall: drawn("works", 4, 3),
-        supply: drawn("turbine", 2, 2),
-        training: drawn("relay", 3, 3),
-        flying: drawn("turbine", 2, 2),
-        heavy: drawn("works", 4, 3),
-        research: drawn("relay", 3, 3),
-    },
-    BuildingSet {
-        name: "Holoplayers",
-        hall: drawn("player_hub", 4, 3),
-        supply: drawn("cube_cache", 2, 2),
-        training: drawn("phase_gate", 3, 3),
-        flying: drawn("cube_cache", 2, 2),
-        heavy: drawn("player_hub", 4, 3),
-        research: drawn("phase_gate", 3, 3),
-    },
-];
+/// A building's picture, by its name in the client's `unit_art/buildings.rs`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct BuildingPicture {
+    pub name: &'static str,
+    /// Whose it is: a form's `set`.
+    pub set: &'static str,
+    pub role: BuildingRole,
+}
+
+const fn drawn(name: &'static str, set: &'static str, role: BuildingRole) -> BuildingPicture {
+    BuildingPicture { name, set, role }
+}
+
+/// Every building's picture but the towers', a set at a time. The robots and the Holoplayers
+/// have three each.
+#[rustfmt::skip]
+pub static BUILDING_PICTURES: [BuildingPicture; 27] = {
+    use BuildingRole::*;
+    [
+        drawn("great_nest",      "beetles", Hall),
+        drawn("beast_den",       "beetles", Heavy),
+        drawn("observatory",     "beetles", Research),
+        drawn("warren",          "beetles", Training),
+        drawn("roost",           "beetles", Flying),
+        drawn("supply_pod",      "beetles", Supply),
+        drawn("extractor",       "beetles", Energy),
+        drawn("lotus_hall",      "amphibians", Hall),
+        drawn("drum_lodge",      "amphibians", Heavy),
+        drawn("marsh_alchemist", "amphibians", Research),
+        drawn("reedguard",       "amphibians", Training),
+        drawn("nursery",         "amphibians", Flying),
+        drawn("lily_pond",       "amphibians", Supply),
+        drawn("springwheel",     "amphibians", Energy),
+        drawn("sun_gate",        "dinosaurs", Hall),
+        drawn("titan_works",     "dinosaurs", Heavy),
+        drawn("fossil_archive",  "dinosaurs", Research),
+        drawn("horn_guard",      "dinosaurs", Training),
+        drawn("ember_eye",       "dinosaurs", Flying),
+        drawn("clutch_vault",    "dinosaurs", Supply),
+        drawn("deepwell",        "dinosaurs", Energy),
+        drawn("works",           "robots", Heavy),
+        drawn("relay",           "robots", Research),
+        drawn("turbine",         "robots", Supply),
+        drawn("player_hub",      "aliens", Hall),
+        drawn("phase_gate",      "aliens", Research),
+        drawn("cube_cache",      "aliens", Supply),
+    ]
+};
 
 /// The facings a manifest draws, in its order; the west side is the east side flipped.
 const DRAWN: [&str; 5] = ["S", "SE", "E", "NE", "N"];

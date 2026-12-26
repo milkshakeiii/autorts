@@ -2,7 +2,7 @@
 # opens up (design/cards.md, "S. Socket setups"; Henry, 2026-12-21: "Build
 # them"). Each is built on data/cards/base.toml's Hall, Depot and workers, and
 # has its own buildings, written as the base's are but for their size, which is
-# the size of the picture each is drawn as (`cards::dress`).
+# the size of the pictures drawn for one like it (`cards::dress`).
 #
 # The twelve picks come in the same order whatever the setup, two rounds of a
 # rare, two uncommons and three commons:

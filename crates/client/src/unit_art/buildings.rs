@@ -661,7 +661,8 @@ impl Buildings {
             let clock = g.world.tick.saturating_sub(1);
             let Some(((x, y), i)) = shot.pose(clock) else { continue };
             let spot = |(x, y): Point| (x as f32, y as f32);
-            let shows = fog::shows(g, player, shot.owner, spot(shot.ground.0), spot(shot.ground.1));
+            let ends = fog::Ends { owner: shot.owner, from: Target::Building(id), to: shot.target };
+            let shows = fog::shows(g, player, ends, spot(shot.ground.0), spot(shot.ground.1));
             let k = self.kinds[shot.kind].as_ref().unwrap();
             if k.sheet.shots.is_empty() {
                 let aligned = g.building(id).is_some_and(|b| {
@@ -1087,6 +1088,56 @@ mod tests {
             // The first ground player 1 sees is under the cliff, 288 px down; a shot flies over it.
             assert!(top[1] < 210, "{from} fires from up there: {top:?}");
             assert!((225..VIEW_H).contains(&top[0]), "{from}: {top:?}");
+        }
+    }
+
+    /// A player's own shots show whole: over a cliff they can't see up, and at a hall with only
+    /// its near side in sight.
+    #[test]
+    fn a_players_own_shots_show_whole() {
+        use autorts_sim::fights::game_drawn_as;
+        // Low ground, with a wall across it.
+        let map = vec![format!("{}#{}", ".".repeat(12), ".".repeat(35)); 24].join("\n");
+        for from in ["raptor", "beetle1", "salamander", "tower", "stone_gaze"] {
+            let unit = !matches!(from, "tower" | "stone_gaze");
+            let mut g = game_drawn_as(&map, &[("hydralisk", if unit { from } else { "raptor" })]);
+            let (me, foe) = (2, 1);
+            let sight = 5 * autorts_sim::terrain::TILE as i64;
+            if unit {
+                let ids = place(&mut g, me, "hydralisk", 1, (11, 8));
+                g.order_hold(&ids);
+                let kind = g.world.units.iter().find(|u| u.id == ids[0]).unwrap().kind;
+                g.combat_kinds[kind].sight = sight;
+            } else {
+                let colony = g.factions[1].buildings.iter_mut().find(|b| b.id == "sunken_colony").unwrap();
+                colony.sprite = (from == "stone_gaze").then(|| from.into());
+                let k = g.building_kind_index(1, "sunken_colony").unwrap();
+                let id = g.add_building(k, me, 10, 7, true);
+                let kind = g.building(id).unwrap().kind;
+                g.building_combat[kind].sight = sight;
+            }
+            let hall = g.add_building(g.building_kind_index(0, "command_center").unwrap(), foe, 15, 7, true);
+            let mut art = MatchArt::new(&g);
+            let mut drawn = 0;
+            for _ in 0..5 * TICKS_PER_SECOND {
+                g.step();
+                art.update(&g);
+                assert!(g.can_see(me, Target::Building(hall)) && !g.visible(me, 12, 8) && !g.visible(me, 17, 8), "{from}");
+                let draw = |art: &MatchArt, player| {
+                    let mut fb = Framebuffer::new();
+                    crate::view::draw_match(&mut fb, &g, Camera { x: 0, y: 0 }, player, art, &[]);
+                    fb
+                };
+                let [mine, all] = [Some(me), None].map(|p| draw(&art, p));
+                let kept = (std::mem::take(&mut art.shots), std::mem::take(&mut art.beams), std::mem::take(&mut art.buildings.shots), std::mem::take(&mut art.hits));
+                let without = draw(&art, None);
+                (art.shots, art.beams, art.buildings.shots, art.hits) = kept;
+                for i in (0..VIEW_H as usize * FB_W).filter(|&i| all.px[i] != without.px[i]) {
+                    drawn += 1;
+                    assert!(mine.px[i] == all.px[i], "{from} at {}: {} {}", art.clock(), i % FB_W, i / FB_W);
+                }
+            }
+            assert!(drawn > 500, "{from}: {drawn}");
         }
     }
 

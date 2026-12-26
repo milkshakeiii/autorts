@@ -130,11 +130,20 @@ pub(crate) fn node(g: &Game, seen: Option<&Seen>, i: usize) -> NodeSeen {
     seen.map_or(NodeSeen { remaining_milli: n.remaining_milli, built: n.building.is_some() }, |s| s.nodes[i])
 }
 
+/// Who fired a shot, whose it is, and at what.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Ends {
+    pub owner: u8,
+    pub from: Target,
+    pub to: Target,
+}
+
 /// How much of a shot's way over the ground shows to a player, from 0 where it left to 1 where
 /// it's aimed: from the first of it over ground they see now to the last. The ends beyond would
-/// point at whoever fired from out of sight, or at where the target went. (What's between them
-/// shows even over a cliff they can't see up.) A player's own show from where they leave.
-pub(crate) fn shows(g: &Game, player: Option<u8>, owner: u8, from: (f32, f32), to: (f32, f32)) -> RangeInclusive<f32> {
+/// point at whoever fired from out of sight, or at where the target went. What's between them
+/// shows even over a cliff they can't see up; and so does all of the way from a shooter they see,
+/// or that was theirs, and to a target they see (it may be a building with its middle in the dark).
+pub(crate) fn shows(g: &Game, player: Option<u8>, ends: Ends, from: (f32, f32), to: (f32, f32)) -> RangeInclusive<f32> {
     let Some(p) = player else { return 0.0..=1.0 };
     const STEPS: i32 = 64;
     let seen = |k: &i32| {
@@ -142,10 +151,13 @@ pub(crate) fn shows(g: &Game, player: Option<u8>, owner: u8, from: (f32, f32), t
         let tile = |a: f32, b: f32| ((a + (b - a) * t) / TILE_PX as f32).floor() as i32;
         g.visible(p, tile(from.0, to.0), tile(from.1, to.1))
     };
-    let Some(first) = (0..=STEPS).find(seen) else { return 1.0..=0.0 };
-    let last = (first..=STEPS).rev().find(seen).unwrap_or(first);
-    let part = |k: i32| k as f32 / STEPS as f32;
-    (if owner == p { 0.0 } else { part(first) })..=part(last)
+    let (shooter, target) = (g.can_see(p, ends.from), g.can_see(p, ends.to));
+    let first = if shooter || ends.owner == p { Some(0) } else { (0..=STEPS).find(seen).or(target.then_some(STEPS)) };
+    let last = if target { Some(STEPS) } else { (0..=STEPS).rev().find(seen).or(shooter.then_some(0)) };
+    match (first, last) {
+        (Some(first), Some(last)) => first as f32 / STEPS as f32..=last as f32 / STEPS as f32,
+        _ => 1.0..=0.0,
+    }
 }
 
 impl Fog {
@@ -329,9 +341,12 @@ mod tests {
         // Low ground on both sides of a wall that nobody down there sees the top of.
         let map = vec![format!("{}#{}", ".".repeat(9), ".".repeat(38)); 16].join("\n");
         let mut g = game_drawn_as(&map, &[]);
-        place(&mut g, 1, "marine", 1, (7, 8));
+        let own = Target::Unit(place(&mut g, 1, "marine", 1, (7, 8))[0]);
         g.see_now();
         let at = |x: i32| ((x * TILE_PX + 16) as f32, (8 * TILE_PX + 16) as f32);
+        // Both ends' units gone since, so only the ground tells.
+        let gone = Target::Unit(u32::MAX);
+        let shows = |g: &Game, player, owner, a, b| shows(g, player, Ends { owner, from: gone, to: gone }, a, b);
         assert!(g.visible(1, 7, 8) && !g.visible(1, 9, 8) && g.visible(1, 11, 8) && !g.visible(1, 30, 8));
         // Over the wall, seen at both ends, all of it.
         assert_eq!((shows(&g, Some(1), 1, at(7), at(11)), shows(&g, Some(1), 2, at(11), at(7))), (0.0..=1.0, 0.0..=1.0));
@@ -341,6 +356,17 @@ mod tests {
         assert!(*out.start() == 0.0 && *out.end() < 0.5, "{out:?}");
         assert!(shows(&g, Some(1), 2, at(30), at(40)).is_empty());
         assert_eq!(shows(&g, None, 2, at(30), at(40)), 0.0..=1.0);
+        // A player's own, from out there: all of it, and nothing with none of its way in sight.
+        assert_eq!(shows(&g, Some(1), 1, at(30), at(7)), 0.0..=1.0);
+        assert!(shows(&g, Some(1), 1, at(30), at(40)).is_empty());
+        // From a unit, or at a building, that's in sight though the ground under its middle isn't.
+        let far = (11..40).find(|&x| !g.visible(1, x, 8)).unwrap();
+        let hall = g.add_building(g.building_kind_index(1, "hatchery").unwrap(), 2, far - 1, 7, true);
+        let hall = Target::Building(hall);
+        assert!(g.can_see(1, hall) && !g.visible(1, far + 1, 8));
+        assert_eq!(super::shows(&g, Some(1), Ends { owner: 1, from: own, to: hall }, at(7), at(far + 1)), 0.0..=1.0);
+        assert_eq!(super::shows(&g, Some(1), Ends { owner: 2, from: hall, to: own }, at(far + 1), at(7)), 0.0..=1.0);
+        assert!(*super::shows(&g, Some(1), Ends { owner: 1, from: own, to: gone }, at(7), at(far + 1)).end() < 1.0);
     }
 
     /// A player's own building that's gone from a node is known to be gone, though it took the

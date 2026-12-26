@@ -21,8 +21,8 @@ A map is three files: its text, one character a tile (the legend is below); its 
 ## Playing on one
 
 - **The start screen** has a MAP row: RANDOM, which is how it opens, and each map by name. A match's summary and its notes file say which map it was on.
-- **By name**, from the command line: `autorts --map mesa` shows the map by itself, `autorts --play terran --map mesa` plays on it, `autorts --watch --map mesa` has bot v3 play itself on it, and `tools league --bots v4 --map mesa` plays a league on it.
-- **To watch bot v4 on one**, give `--replay` a match's setup line, as a league prints for a stalled match: `autorts --replay "factions=terran,zerg bots=v4,v4 seed=7 minutes=15 map=mesa"`.
+- **By name**, from the command line: `autorts --map mesa` shows the map by itself, `autorts --play terran --map mesa` plays on it, `autorts --watch --map mesa` has the bot play itself on it, and `tools league --bots v5 --map mesa` plays a league on it.
+- **To watch the bot on one**, give `--replay` a match's setup line, as a league prints for a stalled match: `autorts --replay "factions=terran,zerg bots=v5,v5 seed=7 minutes=15 map=mesa"`.
 - **A map that isn't one of the game's yet** goes the same way, by its file: `--map maps/new.txt`, its resources file beside it as `new.toml`. A replay of a match on such a map carries the map inside it.
 - A setup line says `map=mesa`. With no map named it's the demo map, so setup lines and replays from before 2026-12-12 read as they did.
 - The game's maps are the list `MAPS` in [`crates/sim/src/game.rs`](../crates/sim/src/game.rs): a new map joins the game by being added there.

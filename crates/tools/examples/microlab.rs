@@ -81,7 +81,7 @@ fn army(g: &Game, kinds: &[(usize, Rarity)], a: &Args, rng: &mut Rng) -> Vec<(us
     let shares = match a.mix.as_str() {
         "commons" => [1.0, 0.0, 0.0],
         "rich" => [0.34, 0.33, 0.33],
-        // (Bot v4's armies on 2026-12-22: 56% commons, 31% uncommons and 13% rares.)
+        // (The bot's armies on 2026-12-22: 56% commons, 31% uncommons and 13% rares.)
         _ => [0.55, 0.3, 0.15],
     };
     let mut out = Vec::new();
@@ -139,10 +139,6 @@ struct Did {
 static SPENT: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 static TICKS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
-fn level(bot: &str) -> Option<u8> {
-    ["v0", "v1", "v2", "v3", "v4", "v5", "v5x"].iter().position(|b| *b == bot).map(|l| l.min(5) as u8)
-}
-
 /// One fight: the share each side has left. `ways` is which bot has each side, and `west`
 /// which of the two sides starts to the west and is made first.
 fn fight(mut g: Game, a: &Args, armies: [&[Soldier]; 2], ways: [usize; 2], west: usize, apart: i32, did: &mut [Did; 2]) -> [f64; 2] {
@@ -172,13 +168,9 @@ fn fight(mut g: Game, a: &Args, armies: [&[Soldier]; 2], ways: [usize; 2], west:
     let mut minds: Vec<(Intel, Tactics)> = (0..2)
         .map(|side| {
             g.order_attack_move(&ids[side], goals[side]);
-            let mut intel = Intel::new(&g, side as u8 + 1);
-            intel.alike = true;
+            let intel = Intel::new(&g, side as u8 + 1);
             let mut t = Tactics::new(&g, &intel, side as u64);
-            t.set_level(level(&a.bots[ways[side]]).unwrap());
             t.alt = a.bots[ways[side]] == "v5x";
-            t.sim = false;
-            t.skirmish_phase = Some(0);
             (intel, t)
         })
         .collect();
@@ -273,7 +265,7 @@ fn main() -> ExitCode {
             _ => a.bots = Default::default(),
         }
     }
-    if a.bots.iter().any(|b| level(b).is_none()) || !["real", "rich", "commons"].contains(&a.mix.as_str()) {
+    if a.bots.iter().any(|b| !["v5", "v5x"].contains(&b.as_str())) || !["real", "rich", "commons"].contains(&a.mix.as_str()) {
         eprintln!("usage: microlab [--bots v5x,v5] [--decks N] [--seed N] [--worth N] [--mix real|rich|commons] [--cross] [--strung TILES] [--only ABILITY] [--casts]");
         return ExitCode::FAILURE;
     }

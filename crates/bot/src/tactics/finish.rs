@@ -1,4 +1,4 @@
-//! How bot v5 finishes a match it has won (from level 5). With next to nothing left of the
+//! How the bot finishes a match it has won. With next to nothing left of the
 //! enemy's army, one army walking from base to base takes minutes over it, while the enemy
 //! makes a few more units in the bases it isn't at. So the army splits into parties, each
 //! with a base of its own to take down, or a stretch of ground to look over. They come
@@ -137,7 +137,7 @@ impl Tactics {
         // Whose place is done with gets another: a base that's still there is where its
         // buildings that are left are.
         let mut parts = std::mem::take(&mut self.field.finish.parts);
-        let squares = self.squares(g);
+        let squares = Squares::of(g);
         let may_look = |parts: &[Part], i: usize| bases.is_empty() || parts.iter().enumerate().filter(|(j, p)| *j == i || !p.base).map(|(_, p)| p.ids.len()).sum::<usize>() * LOOKERS <= able.len();
         for i in 0..parts.len() {
             let ids: Vec<u32> = parts[i].ids.iter().copied().collect();
@@ -246,7 +246,7 @@ impl Tactics {
         if let Some(p) = likely(&mut spots.filter(|p| unseen(p))) {
             return Some((p, false));
         }
-        let squares = self.squares(g);
+        let squares = Squares::of(g);
         let (across, down) = squares.count();
         let all = (0..down).flat_map(|y| (0..across).map(move |x| (x, y))).map(|c| squares.middle(c));
         if let Some(p) = likely(&mut all.filter(|p| unseen(p))) {
@@ -258,7 +258,7 @@ impl Tactics {
     /// Whether the square a place is in (or one of them, on a line between two) has been in
     /// sight within so many seconds.
     fn seen_lately(&self, g: &Game, p: Pos, seconds: u64) -> bool {
-        self.squares(g).at(p).iter().filter_map(|c| self.seen_at.get(c)).any(|t| t + seconds * TICKS_PER_SECOND as u64 >= g.world.tick)
+        Squares::of(g).at(p).iter().filter_map(|c| self.seen_at.get(c)).any(|t| t + seconds * TICKS_PER_SECOND as u64 >= g.world.tick)
     }
 
     /// Orders for the parties, and where the biggest of them is headed.
@@ -373,7 +373,7 @@ mod tests {
                     b.intel.known.clear();
                     // All of it was in sight a moment ago, by the squares' middles.
                     let near = b.intel.enemy_home;
-                    let squares = t.squares(&g);
+                    let squares = Squares::of(&g);
                     let (across, down) = squares.count();
                     let all = (0..down).flat_map(|y| (0..across).map(move |x| (x, y)));
                     t.seen_at = all.filter(|c| squares.middle(*c).dist(near) < 30 * T).map(|c| (c, tick)).collect();

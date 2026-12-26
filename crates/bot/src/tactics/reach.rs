@@ -1,4 +1,4 @@
-//! What a unit does about an enemy it can't get at (from level 5).
+//! What a unit does about an enemy it can't get at.
 //!
 //! The game has a fighter go for the nearest enemy that fights, before any building, whatever's
 //! in the way: one in a gap that's too narrow for it, or up a cliff, or over water. It walks as
@@ -102,7 +102,7 @@ impl Tactics {
         if let Some(o) = others.iter().find(|o| reaches.gets_at(g, me, m, o.2)) {
             g.order_attack(&[m.id], o.2);
         } else if f.order == Order::Attack(was_after) {
-            order_to(g, (self.level, self.home), &[m.id], self.goal(m.id), true);
+            order_to(g, self.home, &[m.id], self.goal(m.id), true);
         } else {
             return false;
         }

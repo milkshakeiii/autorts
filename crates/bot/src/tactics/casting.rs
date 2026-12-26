@@ -1,4 +1,4 @@
-//! Which spells a unit casts, and when: bot v5's way.
+//! Which spells a unit casts, and when.
 //!
 //! Every spell a unit could cast now is reckoned at what it would come to, in thousandths
 //! of a resource: damage at what the health it takes is worth, a stun or a slow at the
@@ -7,11 +7,11 @@
 //! a better spell of its own would have made of that mana. The best is cast, if anything's
 //! left of it.
 //!
-//! Bot v4 and those before it (`Tactics::cast_spells`) cast the first of a card's spells
-//! that comes up to a mark of its own, by its target's strength. Cheap units that shoot and
+//! The bot before this one cast the first of a card's spells that came up to a mark of its
+//! own, by its target's strength. Cheap units that shoot and
 //! fliers never came up to the marks, though they're worth the most for their health, and a
 //! weak spell written first on a card took the mana of a strong one. In even fights between
-//! drafted armies this way, with what else bot v5 does better in a fight (`Tactics::micro`),
+//! drafted armies this way, with what else this one does better in a fight (`Tactics::micro`),
 //! wins 67% and 72% of the time (the `microlab` example, two runs, 2026-12-22). In whole
 //! matches it's worth less, and that isn't certain: 53.6% of 224, 1.8 points either way.
 //! There it kills 148 of the enemy's army for each 100 it loses, and not 118.
@@ -571,12 +571,8 @@ mod tests {
 
         fn new(spells: &[Ability]) -> Field {
             let g = FieldLike::of(&Field::units(spells)).make(48, 24);
-            let mut intel = Intel::new(&g, 1);
-            intel.alike = true;
-            let mut t = Tactics::new(&g, &intel, 1);
-            t.set_level(5);
-            t.sim = false;
-            t.skirmish_phase = Some(0);
+            let intel = Intel::new(&g, 1);
+            let t = Tactics::new(&g, &intel, 1);
             Field { g, intel, t }
         }
 
@@ -729,8 +725,6 @@ mod tests {
                 g.see_now();
                 for (bot, ids) in bots.iter_mut().zip(&ids) {
                     let t = bot.tactics.as_mut().unwrap();
-                    t.set_level(5);
-                    t.skirmish_phase = Some(0);
                     g.fighters.get_mut(&ids[0]).unwrap().mana = 100_000;
                     t.skirmish(&mut g, &mut bot.intel, home);
                     let Some(CastTarget::Unit(id)) = g.fighter(ids[0]).unwrap().casting.as_ref().map(|c| c.target) else { panic!("{map}: nothing cast") };

@@ -12,7 +12,7 @@
 //! replay 1
 //! build abc1234
 //! started 1765000000
-//! setup factions=zerg,terran bots=v0,tactics seed=8128 minutes=0
+//! setup factions=zerg,terran bots=v5,tactics5 seed=8128 minutes=0
 //! human 2
 //! 1203 2 build barracks 30 40
 //! 1450 2 train 17 marine

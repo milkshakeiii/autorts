@@ -5,7 +5,8 @@
 //! units are run by the tactical layer, as in any match, and the other side by the
 //! bot the level names. In the other levels a script sends the enemy in, so nobody
 //! plays it, and the player's units do what they're told (the hero, the fliers) or
-//! walk by themselves (lanes).
+//! walk by themselves (lanes). There's one bot, and it always plays as well as it can: a level's
+//! made easier by its own numbers (`enemy_train_speed`), not by a worse bot.
 
 use autorts_sim::campaign::{Level, ME, Run};
 use autorts_sim::data::Faction;
@@ -60,10 +61,12 @@ mod tests {
     fn the_first_match_is_won_by_a_bot_with_the_first_three_sockets() {
         let l = level("1").unwrap();
         // (Its five workers meet the nest's first eight before there's a fighter, and it goes by
-        // one worker: of 48 starts a twelfth of a second apart bot v4 won 37, and 27 since
-        // 2026-12-23, when workers' walks got a little longer. Seed 5 till then.)
-        let (won, ticks) = play(l, &sample_team("1"), "v4", 1, 20).unwrap();
-        assert_eq!(won, Some(true), "after {} s", ticks / 24);
+        // one worker: one of sixteen was lost so, 2026-12-26.)
+        let played: Vec<_> = std::thread::scope(|s| {
+            let all: Vec<_> = (1..=6).map(|seed| s.spawn(move || play(l, &sample_team("1"), "v5", seed, 20).unwrap())).collect();
+            all.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert!(played.iter().filter(|p| p.0 == Some(true)).count() >= 5, "{played:?}");
     }
 
     /// The first match as a person plays it: the tactical layer running the units,
@@ -71,7 +74,7 @@ mod tests {
     /// whenever the hall is free). What happened: whether it was won, the seconds it
     /// took, and the workers and fighters lost.
     ///
-    /// (Bot v4 playing the whole side, above, isn't that: its build layer tells its
+    /// (The bot playing the whole side, above, isn't that: its build layer tells its
     /// tactical layer things, and it won this level while a person's army never left
     /// home.)
     fn first_match_as_a_player(team: &Faction, workers: usize, minutes: u64) -> (Option<bool>, u64, usize, usize) {
@@ -149,14 +152,14 @@ mod tests {
         }
     }
 
-    /// Every match, with bot v4 playing the team someone reaching it would have: each
+    /// Every match, with the bot playing the team someone reaching it would have: each
     /// can be won. Slow without `--release`, so it's run by hand: `cargo test --release
     /// -p autorts-bot the_matches -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn the_matches_can_all_be_won() {
         for l in levels().iter().filter(|l| l.genre == Genre::Match) {
-            let (won, ticks) = play(l, &sample_team(&l.id), "v4", 5, 25).unwrap();
+            let (won, ticks) = play(l, &sample_team(&l.id), "v5", 5, 25).unwrap();
             println!("level {} ({} against {} played by {}): {won:?} after {}:{:02}", l.id, l.map, l.enemy, l.enemy_bot(), ticks / 24 / 60, ticks / 24 % 60);
             assert_eq!(won, Some(true), "level {}", l.id);
         }

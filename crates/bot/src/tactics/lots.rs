@@ -1,4 +1,4 @@
-//! Those sent after an army that's already out attacking (from level 5): they cross the map in
+//! Those sent after an army that's already out attacking: they cross the map in
 //! **lots**, each by itself, and are the army's once they've come up with it.
 //!
 //! New fighters used to be the army's as soon as they were sent, one after another: half of an
@@ -169,7 +169,7 @@ mod tests {
                 let (mut g, mut bots, twin) = begun(map, [0, 0]);
                 let (slow, quick) = (kind(&g, "marine"), kind(&g, "vulture"));
                 let t = bots[0].tactics.as_ref().unwrap();
-                let n = t.paths4.0.len();
+                let n = t.paths.0.len();
                 let (from, at, to) = (t.on_path(n / 5), t.on_path(n * 3 / 5), t.on_path(n * 7 / 10));
                 let own = |p: Pos| if i == 0 { p } else { twin(p) };
                 let ids: Vec<u32> = (0..6).map(|n| g.spawn_unit(i as u8 + 1, if n < 3 { slow } else { quick }, own(Pos::new(from.x + (n % 3) * TILE + 7, from.y + (n / 3) * TILE + 5)))).collect();

@@ -22,12 +22,15 @@
 #                     "mirror": the locals have the campaign team as far as it's
 #                     open by this level, each socket with what it starts from
 #   enemy_uses        the sockets a mirror team plays with (none named: all)
-#   bot               who plays the enemy in a match ("idle": nobody)
+#   bot               who plays the enemy in a match: "v5" (the bot, and there's one),
+#                     "rush" (a script that rushes) or "idle" (nobody)
 #   nest              the monsters get a nest on their start: the enemy base
 #   matter            what the player starts with
 #   income            matter a second, with no workers (lanes)
 #   supply            supply given on top of the buildings' (lanes)
 #   train_speed       how many times faster than usual the player's units train
+#   enemy_train_speed the same for the enemy's: under 1 for an easier match, since
+#                     the bot always plays as well as it can
 #   lives             runners that may reach the way out (towers)
 #   bounty            what a kill pays, as a multiple of the monster's cost (towers;
 #                     none given: its cost)
@@ -207,7 +210,8 @@ map = "crossing"
 opens = ["barracks", "fighter_2", "depot"]
 needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
 enemy = "mirror"
-bot = "ref0"
+bot = "v5"
+enemy_train_speed = 0.5
 
 # Level 4 is in three parts, each a fight of its own from the heroes' first level:
 # a hero is designed before each, and each part fights with all the heroes so far.
@@ -491,7 +495,8 @@ opens = ["aerie", "air_weapons"]
 needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
 enemy = "mirror"
 enemy_uses = ["worker", "hall", "depot", "tower", "aerie", "flier", "air_weapons"]
-bot = "v2"
+bot = "v5"
+enemy_train_speed = 0.5
 
 [[level]]
 id = "9"
@@ -574,7 +579,7 @@ map = "back-door"
 opens = ["tech", "weapons"]
 needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
 enemy = "legion"
-bot = "v3"
+bot = "v5"
 
 [[level]]
 id = "11"
@@ -647,7 +652,7 @@ map = "canyon"
 opens = ["fighter_4"]
 needs = ["worker", "hall", "fighter_1", "barracks", "fighter_2", "depot"]
 enemy = "titans"
-bot = "v4"
+bot = "v5"
 
 [[level]]
 id = "r"

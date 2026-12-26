@@ -25,7 +25,7 @@
 //! What it's worth, in practice fights at equal cost (share killed less share lost; `tools
 //! armylab` on 80 situations nothing was tuned on, armies of 1,200 to 4,800): +0.45 after 40
 //! trials, where the best there is is +0.52, the best single unit +0.31, and choosing by how one
-//! unit at a time does, as bot v4 does, +0.18. A match has had 40 trials after half a minute. In
+//! unit at a time does, as bot v4 did, +0.18. A match has had 40 trials after half a minute. In
 //! matches on the cards it won 59.8 +-2.5% of 224 against bot v5 with bot v4's way of choosing,
 //! and with the old teams 59% of 114.
 //! With one unit, healer or pair made far too strong it finds it (`tools armylab blind`), and

@@ -591,7 +591,6 @@ pub fn along(a: &Args) -> String {
         let s = Situation { seed, pair, me, minute: 0, theirs: Vec::new(), known: Vec::new(), mine: Vec::new(), built: Vec::new() };
         let f = Field::new(&s, super::PLAIN, 0);
         let g = &f.g;
-        autorts_bot::fight::try_fights_at(5);
         let mut c = composer(&f);
         let priced = |who: u8, m: &[(String, f64)]| -> Vec<(usize, u32)> { f.named(who, m).into_iter().map(|(k, n)| (k, (n * worth(g, k) as f64).round() as u32)).collect() };
         let sum = |m: &[(usize, u32)]| m.iter().map(|x| x.1).sum::<u32>();
@@ -622,13 +621,13 @@ pub fn along(a: &Args) -> String {
             theirs.sort_by_key(|&(k, w)| (std::cmp::Reverse(w), k));
             let mut plan = None;
             for second in 0..APART {
-                c.means.trials = if c.search.as_ref().is_some_and(|s| s.known() < 40) { 4 } else { 1 };
+                c.means.trials = if c.search.known() < 40 { 4 } else { 1 };
                 let got = c.compose(g, &theirs, &up, &up);
                 if second == 0 {
                     plan = got;
                 }
             }
-            let plan = plan.map_or(Vec::new(), |c| whole(&by_worth(&f, &c.army, &[])));
+            let plan = plan.map_or(Vec::new(), |c| whole(&by_worth(&f, &c.army)));
             plans.push(plan.clone());
             let Some(other) = sides.get(&(seed, pair, 3 - me)).and_then(|o| o.iter().find(|o| o.second == l.second)) else { continue };
             let theirs = mix(priced(3 - me, &other.old.iter().chain(&other.young).cloned().collect::<Vec<_>>()));

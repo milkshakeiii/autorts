@@ -10,7 +10,7 @@
 //! - `tools openings [MINUTES]`: plays the scripted Terran and Zerg openings
 //!   (default 9 minutes) and prints each side's economy minute by minute.
 //! - `tools cards [MATCHES] [--from SEED] [--swapped] [--log]`: plays matches between decks
-//!   drafted by chance, the newest bot on both sides, and says how each went. With
+//!   drafted by chance, the bot on both sides, and says how each went. With
 //!   `--swapped` each player has the other's deck, to tell a player's lean from a deck's.
 //! - `tools drafts --bots A,B [--pairs N]`: two bots against each other with drafted decks,
 //!   each pair of decks both ways round, and how each bot plays: see `drafts`.
@@ -57,7 +57,6 @@ fn main() -> ExitCode {
         Some("armylab") => armylab::armylab(&args[1..]),
         Some("teams") => teams::teams(&args[1..]),
         Some("duel") => duels(),
-        Some("duel-levels") => duel_levels(&args[1..]),
         Some("plans") => plans(),
         Some("replay") => replays(&args[1..]),
         Some("points") => points(&args[1..]),
@@ -72,7 +71,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("usage: tools check-data [DIR] | templates | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | points [FILE...] [--lab] | fights | bench-fight [PER SIDE] | duel | duel-levels [NEW OLD] | plans | replay FILE... | teams [NAME...] [--check] | league [--teams A,B,...] [--bots BOT[,BOT]] [--games N] | mirror [--teams A,B,...] [--map MAP[,MAP]] [--seconds N] [--exchanged] | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
+            eprintln!("usage: tools check-data [DIR] | templates | bench-move [UNITS] [SECONDS] | movement-frames DIR [SECONDS] | openings [MINUTES] | points [FILE...] [--lab] | fights | bench-fight [PER SIDE] | duel | plans | replay FILE... | teams [NAME...] [--check] | league [--teams A,B,...] [--bots BOT[,BOT]] [--games N] | mirror [--teams A,B,...] [--map MAP[,MAP]] [--seconds N] [--exchanged] | match [GAMES] [--a BOT] [--b BOT] [--seed N] [--minutes N] [--save DIR] [--one SETUP [--log]]");
             ExitCode::FAILURE
         }
     }
@@ -554,8 +553,8 @@ fn bench_fight(per_side: u32) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Plays bot A against bot B over many matches: every pairing of factions, from
-/// both starts, with a different seed each time. Stalled matches are saved as
+/// Plays bot A against bot B (the bot against the rush script, unless it's said) over many
+/// matches: every pairing of the two test factions, from both starts, with a different seed each time. Stalled matches are saved as
 /// replays. With `--one SETUP`, plays one match (a replay) and reports on it.
 fn matches(args: &[String]) -> ExitCode {
     use autorts_bot::matches::{Outcome, Setup};
@@ -563,7 +562,7 @@ fn matches(args: &[String]) -> ExitCode {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     let mut games = 200usize;
-    let (mut a, mut b) = ("v0".to_string(), "ref0".to_string());
+    let (mut a, mut b) = ("v5".to_string(), "rush".to_string());
     let mut seed = 1u64;
     let mut minutes = 40u32;
     let mut save = PathBuf::from("replays");
@@ -704,7 +703,7 @@ fn matches(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Plays matches between decks drafted by chance, the newest bot on both sides, and says
+/// Plays matches between decks drafted by chance, the bot on both sides, and says
 /// how each went: `tools cards [MATCHES] [--from SEED] [--swapped] [--log]`.
 fn cards(args: &[String]) -> ExitCode {
     use autorts_sim::cards::{self, Deck};
@@ -857,95 +856,23 @@ fn replays(files: &[String]) -> ExitCode {
     if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
-/// The build order the bot works out for each faction, for bot v0 and for
-/// reference bot 0.
+/// What the bot works out from each test faction's data: its worker, what gives it supply, the
+/// army it sets out with, and so on. (What it makes once it's seen the enemy's army is for
+/// `tools armylab`.)
 fn plans() -> ExitCode {
-    use autorts_bot::planner::{Composer, Style, describe, plan};
+    use autorts_bot::build::Count;
     let g = autorts_sim::game::Game::on_demo_map(&[0, 1]);
-    for (faction, name) in g.factions.iter().enumerate().map(|(i, f)| (i, f.faction.name.clone())) {
-        for (style, bot) in [(Style::Full, "bot v0"), (Style::Simple, "reference bot 0")] {
-            println!("{name}, {bot}:");
-            for line in describe(&g, &plan(&g, faction, style)).lines() {
-                println!("  {line}");
-            }
-            if style == Style::Full {
-                // What it switches to once it has seen the enemy's army: here, as if
-                // it had every building, against each unit the other faction trains.
-                let me = g.players.iter().position(|p| p.faction == faction).unwrap() as u8 + 1;
-                let mut composer = Composer::new(&g, me);
-                let all: std::collections::BTreeSet<usize> = (0..g.building_kinds.len()).collect();
-                println!("  once it has seen the enemy's army, it makes what does best against it in practice fights. With every building up:");
-                for e in (0..g.units.len()).filter(|&k| g.units[k].faction != faction && g.units[k].gather.is_empty() && !g.combat_kinds[k].attacks.is_empty() && g.building_kinds.iter().any(|b| b.trains.contains(&k))) {
-                    let Some(c) = composer.compose(&g, &[(e, 1000)], &all, &all) else { continue };
-                    let army = c.army;
-                    let shares: u32 = army.iter().map(|a| a.1).sum::<u32>().max(1);
-                    let text: Vec<String> = army.iter().map(|(k, s)| format!("{} {}%", g.world.kinds[*k].name, s * 100 / shares)).collect();
-                    println!("    against {}: {}", g.world.kinds[e].name, text.join(", "));
-                }
-            }
-            println!();
-        }
+    for (faction, f) in g.factions.iter().enumerate() {
+        let p = autorts_bot::planner::plan(&g, faction);
+        let unit = |k: usize| g.world.kinds[k].name.clone();
+        let building = |k: Option<usize>| k.map_or("none".to_string(), |k| g.building_kinds[k].name.clone());
+        println!("{}:", f.faction.name);
+        println!("  worker: {}, main building: {}, energy from: {}", unit(p.worker), building(p.hall), building(p.energy_building));
+        println!("  supply from: {}", p.supply_unit.map_or_else(|| building(p.supply_building), unit));
+        println!("  army to set out with, by supply: {}", p.army.iter().map(|(k, n)| format!("{} {n}", unit(*k))).collect::<Vec<_>>().join(", "));
+        println!("  against a rush: {}", building(p.defense));
+        println!("  against what hides: {}", p.detection.iter().map(|(k, n)| format!("{}{}", building(Some(*k)), if *n == Count::PerBase { " at each base" } else { "" })).collect::<Vec<_>>().join(", "));
     }
-    ExitCode::SUCCESS
-}
-
-/// Fights with the tactical layer on both sides, one a level above the other
-/// (default 3 against 2), each fight both ways round: the share of its
-/// starting health each level has left, on average, and its wins.
-fn duel_levels(args: &[String]) -> ExitCode {
-    use autorts_bot::duel::duel_levels;
-    let (new, old): (u8, u8) = (args.first().and_then(|a| a.parse().ok()).unwrap_or(3), args.get(1).and_then(|a| a.parse().ok()).unwrap_or(2));
-    let base = autorts_sim::game::Game::on_demo_map(&[0, 1]);
-    type F<'a> = &'a [(&'a str, u32)];
-    let fights: &[(&str, F, F)] = &[
-        ("12 Marines each", &[("marine", 12)], &[("marine", 12)]),
-        ("12 Hydralisks each", &[("hydralisk", 12)], &[("hydralisk", 12)]),
-        ("24 Zerglings each", &[("zergling", 24)], &[("zergling", 24)]),
-        ("12 Marines vs 14 Zerglings", &[("marine", 12)], &[("zergling", 14)]),
-        ("10 Marines, 2 Medics vs 7 Hydralisks", &[("marine", 10), ("medic", 2)], &[("hydralisk", 7)]),
-        ("8 Marines, 4 Firebats vs 6 Hydralisks, 8 Zerglings", &[("marine", 8), ("firebat", 4)], &[("hydralisk", 6), ("zergling", 8)]),
-        ("4 Tanks, 8 Marines vs 14 Hydralisks, 16 Zerglings", &[("siege_tank", 4), ("marine", 8)], &[("hydralisk", 14), ("zergling", 16)]),
-        ("6 Goliaths, 6 Marines vs 8 Mutalisks, 8 Hydralisks", &[("goliath", 6), ("marine", 6)], &[("mutalisk", 8), ("hydralisk", 8)]),
-        ("8 Vultures vs 7 Hydralisks", &[("vulture", 8)], &[("hydralisk", 7)]),
-        ("2 Battlecruisers, 6 Marines vs 8 Hydralisks, 2 Mutalisks", &[("battlecruiser", 2), ("marine", 6)], &[("hydralisk", 8), ("mutalisk", 2)]),
-        ("3 Ultralisks, 12 Zerglings vs 8 Tanks, 14 Marines", &[("ultralisk", 3), ("zergling", 12)], &[("siege_tank", 8), ("marine", 14)]),
-        ("3 Lurkers, 8 Zerglings vs 20 Marines, 3 Medics", &[("lurker", 3), ("zergling", 8)], &[("marine", 20), ("medic", 3)]),
-        // Kiting: longer reach against something a little faster.
-        ("10 Marines vs 6 Firebats", &[("marine", 10)], &[("firebat", 6)]),
-        ("8 Hydralisks vs 8 Firebats", &[("hydralisk", 8)], &[("firebat", 8)]),
-        ("5 Goliaths vs 20 Zerglings", &[("goliath", 5)], &[("zergling", 20)]),
-        ("6 Goliaths vs 12 Marines", &[("goliath", 6)], &[("marine", 12)]),
-        ("8 Hydralisks vs 2 Ultralisks", &[("hydralisk", 8)], &[("ultralisk", 2)]),
-        // Longer reach against something that shoots.
-        ("2 Battlecruisers vs 14 Marines", &[("battlecruiser", 2)], &[("marine", 14)]),
-        ("4 Guardians vs 7 Hydralisks", &[("guardian", 4)], &[("hydralisk", 7)]),
-        ("8 Ghosts vs 6 Hydralisks", &[("ghost", 8)], &[("hydralisk", 6)]),
-    ];
-    const TRIALS: u64 = 24;
-    let kinds = |side: F| -> Vec<(usize, u32)> { side.iter().map(|(id, n)| (base.world.kind_index(id).unwrap_or_else(|| panic!("no unit kind {id}")), *n)).collect() };
-    println!("{:<58} {:>22} {:>22}", format!("health left, level {new} : level {old} (level {new}'s wins)"), "new on the west", "new on the east");
-    let (mut tn, mut to, mut n) = (0.0, 0.0, 0);
-    for (name, west, east) in fights {
-        let mut cells = Vec::new();
-        for new_west in [true, false] {
-            let (mut hn, mut ho, mut wins) = (0u32, 0u32, 0u32);
-            for trial in 0..TRIALS {
-                let levels = if new_west { [new, old] } else { [old, new] };
-                let r = duel_levels(&base, &kinds(west), &kinds(east), levels, trial, 90);
-                let (i, j) = if new_west { (0, 1) } else { (1, 0) };
-                hn += r.health[i];
-                ho += r.health[j];
-                wins += (r.winner == Some(i as u8 + 1)) as u32;
-            }
-            let (a, b) = (hn as f64 / TRIALS as f64 / 10.0, ho as f64 / TRIALS as f64 / 10.0);
-            tn += a;
-            to += b;
-            n += 1;
-            cells.push(format!("{a:.0}% : {b:.0}% ({wins}/{TRIALS})"));
-        }
-        println!("{:<58} {:>22} {:>22}", name, cells[0], cells[1]);
-    }
-    println!("{:<58} {:>22}", "all fights", format!("{:.1}% : {:.1}%", tn / n as f64, to / n as f64));
     ExitCode::SUCCESS
 }
 
@@ -974,9 +901,6 @@ fn duels() -> ExitCode {
         pull_back: std::env::var("NO_PULL").is_err(),
         focus: std::env::var("NO_FOCUS").is_err(),
         kite: std::env::var("NO_KITE").is_err(),
-        swap_sides: std::env::var("SWAP_SIDES").is_ok(),
-        level: std::env::var("LEVEL").ok().and_then(|l| l.parse().ok()).unwrap_or(0),
-        even: false,
     };
     println!("{:<62} {:>24} {:>24} {:>24}", "average units left, west : east (west's wins)", "reflexes only", "tactics west", "tactics east");
     for (name, west, east) in fights {

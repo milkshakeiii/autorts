@@ -19,7 +19,7 @@ use crate::draft::{Draft, DraftAction};
 use crate::font::{text, text_width};
 use crate::map_art::MapArt;
 use crate::palette::{self, Palette};
-use crate::play::{Key, NEWEST_BOT, Play, SPEEDS};
+use crate::play::{Key, Play, SPEEDS};
 use crate::present::Framebuffer;
 use crate::screens::{Choices, Menu, Next, Notes};
 use crate::shadows::Shadows;
@@ -180,10 +180,10 @@ impl Scene {
         Scene::Menu(Box::new(Menu::new(&dir, Choices::default())))
     }
 
-    /// Straight into a match as Terran (0) or Zerg (1), against the newest bot
+    /// Straight into a match as Terran (0) or Zerg (1), against the bot
     /// with the other faction, from a start left to chance.
     pub fn play(faction: usize, dir: PathBuf) -> Scene {
-        let choices = Choices { faction: Some(faction), enemy_faction: Some(1 - faction), enemy_bot: NEWEST_BOT, map: Some(autorts_sim::game::MAPS[0].0) };
+        let choices = Choices { faction: Some(faction), enemy_faction: Some(1 - faction), map: Some(autorts_sim::game::MAPS[0].0) };
         let (setup, me) = choices.setup(crate::screens::clock_seed());
         Scene::start_match(setup, me, Flow { dir, choices })
     }

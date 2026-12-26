@@ -38,7 +38,7 @@
 //!
 //! **How long two matches stay the same.** On Two fronts and Causeways, the
 //! two maps whose ground is exactly its own image, every team's match with
-//! bot v4 at both starts is its image's for a whole match of 20 minutes
+//! the bot at both starts is its image's for a whole match of 20 minutes
 //! (three seeds, 114 matches; 2026-12-14). The tests ask for two minutes, to
 //! keep them quick; `tools mirror --seconds 1200 --seeds 3` plays them all
 //! through. The five other maps' ground isn't quite its own image (a

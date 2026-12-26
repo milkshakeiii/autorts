@@ -97,7 +97,7 @@ const PUSHED: i64 = 8 * SUB as i64;
 const SPREAD: i64 = 4 * TILE as i64;
 
 /// How near a node one of its side's finished buildings makes it that side's to gather
-/// from, wherever on the map it is (`Game::pick_node`). Bot v4 counts the nodes within
+/// from, wherever on the map it is (`Game::pick_node`). The bot counts the nodes within
 /// ten tiles of a main building as that base's.
 const BASE_REACH: i64 = 10 * TILE as i64;
 

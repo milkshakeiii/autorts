@@ -14,7 +14,7 @@ use crate::files::shown;
 use crate::font::{ADVANCE, text, text_scaled, text_width};
 use crate::map_art::{self, Look};
 use crate::palette::{self, Index};
-use crate::play::{NEWEST_BOT, Play, Result_, Summary, bot_title, map_title};
+use crate::play::{BOT, Play, Result_, Summary, map_title};
 use crate::present::{FB_H, FB_W, Framebuffer};
 
 const W: i32 = FB_W as i32;
@@ -60,7 +60,6 @@ pub enum MenuAction {
     /// The player's faction: 0 Terran, 1 Zerg, or chosen at random.
     Faction(Option<usize>),
     EnemyFaction(Option<usize>),
-    EnemyBot(&'static str),
     /// The map: one of the game's, by name, or one of them at random.
     Map(Option<&'static str>),
     /// How the maps are drawn (`map_art::Look`): each in its own tileset, all in one, or
@@ -81,14 +80,13 @@ pub enum MenuAction {
 pub struct Choices {
     pub faction: Option<usize>,
     pub enemy_faction: Option<usize>,
-    pub enemy_bot: &'static str,
     /// One of the game's maps (`autorts_sim::game::MAPS`), or any of them.
     pub map: Option<&'static str>,
 }
 
 impl Default for Choices {
     fn default() -> Choices {
-        Choices { faction: Some(0), enemy_faction: None, enemy_bot: NEWEST_BOT, map: None }
+        Choices { faction: Some(0), enemy_faction: None, map: None }
     }
 }
 
@@ -102,7 +100,7 @@ impl Choices {
         let enemy = pick(self.enemy_faction);
         let me = 1 + rng.below(2) as u8;
         let map = self.map.unwrap_or_else(|| MAPS[rng.below(MAPS.len() as u64) as usize].0);
-        (Play::on_map(Play::setup(faction, me, enemy, self.enemy_bot, seed), map), me)
+        (Play::on_map(Play::setup(faction, me, enemy, BOT, seed), map), me)
     }
 }
 
@@ -142,19 +140,13 @@ impl Menu {
             out.push((MenuAction::Faction(*f), (BTN_X + i as i32 * 96, 160, 88, 20), name.to_string(), c.faction == *f));
             out.push((MenuAction::EnemyFaction(*f), (BTN_X + i as i32 * 96, 190, 88, 20), name.to_string(), c.enemy_faction == *f));
         }
-        // The newest bot first.
-        for (i, bot) in [NEWEST_BOT, "v4", "v3", "v2", "v1", "v0", "ref0"].into_iter().enumerate() {
-            let label = if bot == "ref0" { "REFERENCE BOT 0 (EASIEST)".to_string() } else { bot_title(bot) };
-            let w = if bot == "ref0" { 180 } else { 50 };
-            out.push((MenuAction::EnemyBot(bot), (BTN_X + i as i32 * 56, 220, w, 20), label, c.enemy_bot == bot));
-        }
         // The maps: any of them, then each by name, every button as wide as its
         // name needs.
         let mut x = BTN_X;
         for map in std::iter::once(None).chain(MAPS.iter().map(|m| Some(m.0))) {
             let label = map.map_or("RANDOM".to_string(), map_title);
             let w = text_width(&label) + 10;
-            out.push((MenuAction::Map(map), (x, 250, w, 20), label, c.map == map));
+            out.push((MenuAction::Map(map), (x, 220, w, 20), label, c.map == map));
             x += w + 5;
         }
         let mut x = BTN_X;
@@ -165,7 +157,7 @@ impl Menu {
                 Look::Plain => "PLAIN TILES".to_string(),
             };
             let w = text_width(&label) + 10;
-            out.push((MenuAction::Terrain(look), (x, 280, w, 20), label, map_art::look() == look));
+            out.push((MenuAction::Terrain(look), (x, 250, w, 20), label, map_art::look() == look));
             x += w + 5;
         }
         out.push((MenuAction::Start, (W / 2 - 150, 328, 140, 28), "START (ENTER)".into(), false));
@@ -178,7 +170,6 @@ impl Menu {
         match a {
             MenuAction::Faction(f) => self.choices.faction = *f,
             MenuAction::EnemyFaction(f) => self.choices.enemy_faction = *f,
-            MenuAction::EnemyBot(b) => self.choices.enemy_bot = b,
             MenuAction::Map(m) => self.choices.map = *m,
             MenuAction::Terrain(l) => map_art::set_look(*l),
             MenuAction::Start => self.start = Some(self.choices.setup(clock_seed())),
@@ -210,9 +201,8 @@ impl Menu {
         centered(fb, 104, &format!("PLAYTEST BUILD {}", crate::BUILD.to_uppercase()), palette::TEXT_DIM);
         text(fb, ROW_X, 167, "YOU PLAY", palette::WHITE);
         text(fb, ROW_X, 197, "AGAINST", palette::WHITE);
-        text(fb, ROW_X, 227, "OPPONENT", palette::WHITE);
-        text(fb, ROW_X, 257, "MAP", palette::WHITE);
-        text(fb, ROW_X, 287, "TERRAIN", palette::WHITE);
+        text(fb, ROW_X, 227, "MAP", palette::WHITE);
+        text(fb, ROW_X, 257, "TERRAIN", palette::WHITE);
         for (_, r, label, chosen) in self.buttons() {
             let hover = self.pointer.is_some_and(|p| inside(r, p));
             button(fb, r, &label, chosen, hover);

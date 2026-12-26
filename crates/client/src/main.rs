@@ -8,7 +8,7 @@
 //!   match that `tools match` saved.
 //! - `--movement`: show stage 2's movement demo instead.
 //! - `--play terran` or `--play zerg`: go straight into a match.
-//! - `--watch`: watch bot v3 play itself, Terran against Zerg, instead. `--seed N`
+//! - `--watch`: watch the bot play itself, Terran against Zerg, instead. `--seed N`
 //!   picks which match.
 //! - `--economy`: stage 3's economy demo (two scripted openings) instead.
 //! - `--fight N`: show stage 4's fight N (1 to 6) instead.
@@ -372,7 +372,7 @@ fn main() -> ExitCode {
                     let title = std::path::Path::new(r).file_stem().filter(|_| std::path::Path::new(r).exists()).map_or(String::new(), |s| s.to_string_lossy().to_string());
                     (Replay::load(r), title)
                 }
-                None => (Ok(Replay::of_setup(Setup::new([0, 1], ["v3", "v3"], seed, 60))), format!("BOT V3 AGAINST BOT V3, SEED {seed}")),
+                None => (Ok(Replay::of_setup(Setup::new([0, 1], [autorts_client::play::BOT; 2], seed, 60))), format!("THE BOT AGAINST ITSELF, SEED {seed}")),
             };
             // (A replay that names no map of its own is watched on the map to try.)
             let loaded = loaded.map(|mut r| {

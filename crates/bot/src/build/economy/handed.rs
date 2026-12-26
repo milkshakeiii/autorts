@@ -1,5 +1,5 @@
-//! AUTOMATE, bot v5's way: the buildings a person has handed over, run as bot v5 runs its
-//! own. The choice of army, the units others turn into, research and the money kept back for
+//! AUTOMATE: the buildings a person has handed over (`crate::automate`), run as the bot runs
+//! its own. The choice of army, the units others turn into, research and the money kept back for
 //! it, and waiting for a dear unit are all the bot's own code, limited to those buildings
 //! (`Builder::only`). What's here is what's different about their being a person's:
 //!
@@ -16,11 +16,6 @@
 //! - **It's told nothing by the tactical layer**, which has no build layer to advise on a
 //!   person's side (`Tactics::advises`), so how much army is wanted goes by what's been seen
 //!   of the enemy's.
-//!
-//! The old way (`automate`, for levels below 5) had a chooser of its own that ranked units
-//! nobody could make yet. When all it had chosen were such, the buildings stood idle: in one
-//! match eleven of fourteen did for two and a half minutes, with 1,400 matter in the bank
-//! (2026-12-22).
 
 use super::*;
 
@@ -46,15 +41,15 @@ impl Builder {
         }
         self.reserve = Cost::default();
         let tick = g.world.tick;
-        self.v4.gathered.push_back((tick, g.player(p).gathered_matter_milli));
-        while self.v4.gathered.front().is_some_and(|s| s.0 + 20 * (TICKS_PER_SECOND as u64) < tick) {
-            self.v4.gathered.pop_front();
+        self.economy.gathered.push_back((tick, g.player(p).gathered_matter_milli));
+        while self.economy.gathered.front().is_some_and(|s| s.0 + 20 * (TICKS_PER_SECOND as u64) < tick) {
+            self.economy.gathered.pop_front();
         }
         // (The army's looked at every round, and all there is to choose from may be another
         // building's.)
         self.recompose(g, intel);
 
-        self.supply4(g, intel);
+        self.supply(g, intel);
         self.detector_for_a_person(g, intel);
 
         let workers = self.workers(g);
@@ -73,31 +68,31 @@ impl Builder {
         let fighters_first = attacked || (makes_fighters && one_place && (army < level || (army < theirs && workers * 3 >= FIRST_WORKERS * 2)));
 
         if fighters_first {
-            self.train_army(g, false, wk);
+            self.train_army(g, false);
             // (Workers out of what's over once the dearest of the army's units is paid for.)
             let dearest = self.plan.army.iter().filter(|a| self.makeable(g, a.0)).map(|a| g.units[a.0].cost.matter).max().unwrap_or(0);
             self.set_aside(Cost { matter: dearest, energy: 0 });
             if !halls.is_empty() {
-                self.workers4(g, workers, want, false, true);
+                self.make_workers(g, workers, want, false, true);
             }
-            self.v4.energy_wanted = false;
+            self.economy.energy_wanted = false;
             return;
         }
         if !halls.is_empty() {
             // (Every place at once in one that has nothing else to make, and while there's a
             // first base still to fill.)
-            if self.v4.first_base == 0 {
-                self.v4.first_base = self.rooms(g, Resource::Matter).max(8);
+            if self.economy.first_base == 0 {
+                self.economy.first_base = self.rooms(g, Resource::Matter).max(8);
             }
-            let fast = !one_place && (!makes_fighters || workers < self.v4.first_base);
-            self.workers4(g, workers, want, fast, false);
+            let fast = !one_place && (!makes_fighters || workers < self.economy.first_base);
+            self.make_workers(g, workers, want, fast, false);
         }
         // (What a research is short of is for the next round's workers to go by: they've had their
         // turn in this one.)
-        self.v4.energy_wanted = false;
-        self.research(g, Some(SAVE_AT));
+        self.economy.energy_wanted = false;
+        self.research(g);
         self.change_units(g, intel);
-        self.train_army(g, workers < want, wk);
+        self.train_army(g, workers < want);
     }
 
     /// The units these buildings can make as things stand, and what those turn into once
@@ -204,7 +199,7 @@ impl Builder {
         let Some(b) = g.buildings.iter().filter(|b| b.owner == p && b.complete && self.runs(b.id) && g.building_kinds[b.kind].trains.contains(&d)).min_by_key(|b| (b.queue.len() + b.active.len(), intel.frame.key(g.building_center(b)))).map(|b| b.id) else { return };
         let cost = g.units[d].cost;
         if g.spendable(p).1 < cost.energy as u64 {
-            self.v4.energy_wanted = true;
+            self.economy.energy_wanted = true;
         } else if !self.afford(g, cost) {
             self.set_aside(cost);
         } else {
@@ -216,7 +211,7 @@ impl Builder {
     /// their units call for, and as many again as are away building or scouting.
     fn workers_for_a_person(&self, g: &Game) -> usize {
         let on_energy = (self.energy_share_for_a_person(g) * self.workers(g) as f64 * 1.15).ceil() as usize;
-        (self.rooms_soon(g) + on_energy.max(2).min(self.rooms(g, Resource::Energy)) + self.workers_away(g)).min(self.plan.max_workers)
+        (self.rooms_soon(g) + on_energy.max(2).min(self.rooms(g, Resource::Energy)) + self.workers_away(g)).min(MOST_WORKERS)
     }
 
     /// What a worker made for a person gathers: energy while the units they can make call for
@@ -233,14 +228,14 @@ impl Builder {
         // (The dearest thing the side might buy: a person has some by for that.)
         let prices = (0..g.building_kinds.len()).filter(|&b| g.building_kinds[b].faction == faction).map(|b| g.building_kinds[b].cost).chain((0..g.units.len()).filter(|&u| g.units[u].faction == faction).map(|u| g.units[u].cost));
         let dearest = prices.fold(Cost::default(), |d, c| Cost { matter: d.matter.max(c.matter), energy: d.energy.max(c.energy) });
-        let soon = (self.v4.income() * PILED_UP * TICKS_PER_SECOND as u64 / 1000) as f64;
+        let soon = (self.economy.income() * PILED_UP * TICKS_PER_SECOND as u64 / 1000) as f64;
         let share = self.energy_share_for_a_person(g).min(0.9);
         if energy as f64 > soon * share / (1.0 - share) + dearest.energy as f64 {
             return Resource::Matter;
         }
         let short = on < (share * self.workers(g) as f64 * 1.15).ceil() as usize;
         // (Two to begin with: once there are workers enough, or at once for a unit that detects.)
-        let a_start = on < 2 && (self.v4.energy_wanted || energy < dearest.energy as u64 && self.workers(g) >= FIRST_WORKERS);
+        let a_start = on < 2 && (self.economy.energy_wanted || energy < dearest.energy as u64 && self.workers(g) >= FIRST_WORKERS);
         let matter_piled = energy < dearest.energy as u64 && matter as f64 > soon + dearest.matter as f64;
         if short || a_start || matter_piled { Resource::Energy } else { Resource::Matter }
     }

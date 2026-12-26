@@ -1,12 +1,12 @@
-//! Bot v5's attacks (from level 5): when the army sets out (`set_out`), whether it carries on
-//! (`attack5`), and how it's sent (`press_on`).
+//! The army's attacks: when the army sets out (`set_out`), whether it carries on
+//! (`attack`), and how it's sent (`press_on`).
 //!
 //! An attack isn't turned round for nothing: one bad answer on the way is a doubt and no more
 //! (`DOUBTS`), a fight that's near even is left at the second bad answer, and one that's won
 //! or costs next to nothing isn't left at all (`cheap`).
 //!
 //! It goes for the enemy's nearest base, against its whole army. Striking at one that only a
-//! part of that army could get to in time was tried as well, and taken out again: bot v5 did as
+//! part of that army could get to in time was tried as well, and taken out again: the bot did as
 //! well without (50% of 112 matches against itself, a point either way: 2026-12-23).
 
 use super::*;
@@ -25,7 +25,7 @@ const FAR_BEHIND: i64 = 25;
 /// one two, and a good one takes them all away.
 const DOUBTS: u8 = 4;
 /// Of the army that's on its way, those this near its middle are together, in tiles: they'd all
-/// be there for a fight. (With only those fourteen tiles off counted, as bot v4 has it, sixteen
+/// be there for a fight. (With only those fourteen tiles off counted sixteen
 /// of 36 fights broken off had been tried with less than a third of what this side had:
 /// twenty-four of them left one that a single one of theirs was losing. 2026-12-22.)
 const TOGETHER: i64 = 28;
@@ -118,7 +118,6 @@ impl Tactics {
         self.towers_wanted = false;
         self.target = target;
         self.retry = None;
-        self.went_at = g.world.tick;
         self.mode = Mode::Attack;
         self.next_think = g.world.tick + 3 * TICKS_PER_SECOND as u64;
         self.field.doubts = 0;
@@ -150,11 +149,11 @@ impl Tactics {
         self.target.filter(|_| self.mode == Mode::Attack)
     }
 
-    /// What an attack would be tried with, as `attack_plan` has it for bot v4. It differs in
-    /// what it takes for granted once the army's on its way: what the enemy may have besides what's
-    /// known isn't taken to have grown since it set out. (The reckoning goes by what this side
-    /// has made: an army was called back because its own side had trained more behind it.)
-    pub(super) fn plan5(&self, g: &Game, intel: &Intel, ids: &[u32], from: Pos, looked: bool, on_the_way: bool) -> Option<AttackPlan> {
+    /// The fights that an attack on the enemy's nearest base would be, for trying them out. Once the
+    /// army's on its way, what the enemy may have besides what's known isn't taken to have grown
+    /// since it set out. (The reckoning goes by what this side has made: an army was called back
+    /// because its own side had trained more behind it.)
+    pub(super) fn attack_plan(&self, g: &Game, intel: &Intel, ids: &[u32], from: Pos, looked: bool, on_the_way: bool) -> Option<AttackPlan> {
         let keep = self.target.filter(|_| on_the_way);
         let mut bases = self.enemy_bases(g, intel);
         // (A campaign's nest is where the map starts it, seen yet or not.)
@@ -171,9 +170,8 @@ impl Tactics {
         // Gathered up, fourteen tiles short of the base.
         let d = centre.dist(from).max(1);
         let stand = if d > 14 * T { Pos::new(centre.x + ((from.x - centre.x) as i64 * 14 * T / d) as i32, centre.y + ((from.y - centre.y) as i64 * 14 * T / d) as i32) } else { from };
-        let here = Side { units: Tactics::placed(&mine, stand, self.facing(centre), Tactics::ties(intel)), buildings: Vec::new() };
         let nothing = AttackPlan { centre, first: None, with_workers: None };
-        if here.units.is_empty() {
+        if mine.is_empty() {
             return Some(nothing);
         }
         let (known, mut estimate) = self.enemy_worth(g, intel, looked);
@@ -189,21 +187,25 @@ impl Tactics {
             None if looked && (!workers.is_empty() || !towers.is_empty()) => Vec::new(),
             None => return Some(nothing),
         };
-        let against = |units: &[(usize, i64)]| Side { units: Tactics::placed(units, centre, self.facing(from), Tactics::ties(intel)), buildings: towers.clone() };
+        // (Theirs look the way the army comes from.)
+        let ties = intel.frame.signs();
+        let against = |units: &[(usize, i64)]| -> Sides {
+            (Side { units: Tactics::placed(&mine, stand, centre, ties), buildings: Vec::new() }, Side { units: Tactics::placed(units, centre, from, ties), buildings: towers.clone() })
+        };
         let mut plan = nothing;
         if !units.is_empty() || !towers.is_empty() {
-            plan.first = Some(Tactics::scaled(here.clone(), against(&units)));
+            plan.first = Some(against(&units));
         }
         // (Only while it has next to no army: later they'd sooner run.)
         if !workers.is_empty() && !on_the_way && estimate < 300 {
             units.extend(workers);
-            plan.with_workers = Some(Tactics::scaled(here, against(&units)));
+            plan.with_workers = Some(against(&units));
         }
         Some(plan)
     }
 
     /// A fight's outcome with so much of what this side loses counted as not lost. (What was
-    /// tried may have been a smaller fight than the real one, the same on both sides: `scaled`.)
+    /// tried may have been a smaller fight than the real one, the same on both sides: `fight::AT_MOST`.)
     fn less(g: &Game, army: &[u32], p: Prediction, not_lost: u64) -> Prediction {
         let all: u64 = army.iter().filter_map(|&id| g.world.unit(id)).map(|u| worth(g, u.kind) as u64).sum();
         let not_lost = not_lost.min(all) * p.mine as u64 / all.max(1);
@@ -211,7 +213,7 @@ impl Tactics {
     }
 
     /// Whether a fight costs next to nothing, or is as good as won: that one isn't left for the
-    /// odds in it. (Bot v4 broke off from one last worker's worth of enemy with an army of 5,800
+    /// odds in it. (It once broke off from one last worker's worth of enemy with an army of 5,800
     /// behind it: it was to lose 30 and kill 1.)
     pub(super) fn cheap(p: &Prediction) -> bool {
         p.mine_lost as u64 * 10 <= p.mine as u64 || (p.theirs_lost as u64 * 10 >= p.theirs as u64 * 8 && p.mine_lost as u64 * 3 <= p.mine as u64)
@@ -220,7 +222,7 @@ impl Tactics {
     /// Out attacking, the army at `at`: carry on with the fight it's in, or with the way there?
     /// Asked about every two seconds in touch with the enemy and every five on the way (two,
     /// once there's a doubt); the answer to the last asking is acted on here.
-    pub(super) fn attack5(&mut self, g: &Game, intel: &Intel, army: &[u32], at: Pos, looked: bool) {
+    pub(super) fn attack(&mut self, g: &Game, intel: &Intel, army: &[u32], at: Pos, looked: bool) {
         let tick = g.world.tick;
         let sec = TICKS_PER_SECOND as u64;
         let not_lost = if self.committed { self.made_again(g) } else { 0 };
@@ -299,7 +301,7 @@ impl Tactics {
         let near = |ids: &[u32]| -> Vec<u32> { ids.iter().copied().filter(|&id| g.world.unit(id).is_some_and(|u| u.pos.dist(at) < TOGETHER * T)).collect() };
         let (all, here) = (self.fighters(g), near(army));
         self.field.with_all = self.field.doubts > 0 && power(g, intel, &all) * 3 > power(g, intel, &here) * 4;
-        match self.plan5(g, intel, if self.field.with_all { &all } else { &here }, at, looked, true) {
+        match self.attack_plan(g, intel, if self.field.with_all { &all } else { &here }, at, looked, true) {
             Some(AttackPlan { centre, first: Some(sides), .. }) => {
                 self.ask(Q::OnTheWay, g, &sides, 30, false);
                 self.way_asked = Some(centre);
@@ -485,7 +487,7 @@ mod tests {
         let hear = |t: &mut Tactics, p: Prediction| {
             t.way_asked = Some(to);
             t.asked.insert(Q::OnTheWay, said(p));
-            t.attack5(&g, intel, &ids, at, false);
+            t.attack(&g, intel, &ids, at, false);
             t.mode == Mode::Attack
         };
         for p in [AWFUL, WON, BAD, BAD, BAD, WON, AWFUL] {
@@ -509,7 +511,7 @@ mod tests {
             let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
             t.carry_asked = Some(false);
             t.asked.insert(Q::CarryOn, said(p));
-            t.attack5(&g, intel, &ids, at, false);
+            t.attack(&g, intel, &ids, at, false);
             assert_eq!(t.mode == Mode::Attack, stays, "{p:?}");
         }
     }
@@ -601,7 +603,7 @@ mod tests {
 
     /// An army that knows of a few of the enemy's, and hasn't seen its base lately, isn't kept at
     /// home by all the others there might be: it reckons with a quarter of what it's made itself
-    /// and not half, as bot v4 does. A person's side too.
+    /// and not half. A person's side too.
     #[test]
     fn a_strong_army_isnt_kept_home_by_what_might_be() {
         for advises in [true, false] {
@@ -625,12 +627,10 @@ mod tests {
             let w = worth(&g, marine);
             t.made_worth = 42 * w as u64;
             assert_eq!(t.enemy_worth(&g, intel, false), (6 * w, 15 * w));
-            let AttackPlan { centre, first: Some(sides), .. } = t.plan5(&g, intel, &ids, at, false, false).unwrap() else { panic!("there's a fight to try") };
+            let AttackPlan { centre, first: Some(sides), .. } = t.attack_plan(&g, intel, &ids, at, false, false).unwrap() else { panic!("there's a fight to try") };
             let p = crate::fight::predict(&g, 1, &sides.0, &sides.1, 30, true);
             let all = power(&g, intel, &ids);
             assert!(t.set_out(&g, intel, &ids, false, false, all, Some((centre, Some(p)))), "it goes: {p:?}");
-            t.level = 4;
-            assert_eq!(t.enemy_worth(&g, intel, false), (6 * w, 24 * w), "bot v4");
         }
     }
 
@@ -647,7 +647,7 @@ mod tests {
             t.mode = Mode::Attack;
             t.carry_asked = Some(false);
             t.asked.insert(Q::CarryOn, said(p));
-            t.attack5(&g, intel, &ids, at, false);
+            t.attack(&g, intel, &ids, at, false);
             t.mode == Mode::Attack
         };
         assert!([near, WON, near].into_iter().all(&mut hear), "one at a time they don't count");
@@ -676,14 +676,14 @@ mod tests {
         bots[0].intel.known.insert(9000, crate::intel::Known { kind: hall, x, y, ready_at: 0 });
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
         t.next_think = 0;
-        t.attack5(&g, intel, &ids, at, false);
+        t.attack(&g, intel, &ids, at, false);
         assert!(!t.field.with_all, "with no doubt about it, it's tried with those who are there");
         t.asked.insert(Q::OnTheWay, said(BAD));
         t.next_think = 0;
-        t.attack5(&g, intel, &ids, at, false);
+        t.attack(&g, intel, &ids, at, false);
         assert!(t.field.doubts == 1 && t.field.with_all && t.way_asked.is_some(), "in doubt, with everybody");
         t.asked.insert(Q::OnTheWay, said(WON));
-        t.attack5(&g, intel, &ids, at, false);
+        t.attack(&g, intel, &ids, at, false);
         assert!(t.field.doubts == 0 && rest.iter().all(|id| t.army.contains(id)), "they're sent after it");
         let army: Vec<u32> = t.army.iter().copied().collect();
         let since = g.world.tick;
@@ -742,7 +742,7 @@ mod tests {
             // (Eight buildings round a hole of two tiles by two, on open ground out from home.)
             let t = bots[0].tactics.as_ref().unwrap();
             let open = |x: i32, y: i32| (y - 4..y + 6).all(|y| (x - 4..x + 6).all(|x| g.world.layers[layer].open(x, y)));
-            let (x, y) = (20..t.paths4.0.len()).map(|i| t.on_path(i).tile()).find(|&(x, y)| open(x, y)).unwrap();
+            let (x, y) = (20..t.paths.0.len()).map(|i| t.on_path(i).tile()).find(|&(x, y)| open(x, y)).unwrap();
             for (dx, dy) in (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (2 * dx, 2 * dy))).filter(|&d| d != (0, 0)) {
                 g.add_building(small, 1, x + dx, y + dy, true);
                 let far = twin(Pos::new((x + dx + 1) * TILE, (y + dy + 1) * TILE)).tile();
@@ -750,18 +750,17 @@ mod tests {
             }
             let hole = Pos::new(x * TILE + TILE / 2, y * TILE + TILE / 2);
             let ids = [homes[0], hole].map(|p| [g.spawn_unit(1, marine, p), g.spawn_unit(2, marine, twin(p))]);
-            let sent = |level: u8, i: usize, id: u32| Feet::default().of(&g, (level, homes[i]), id, if i == 0 { hole } else { twin(hole) });
-            let outside = sent(5, 0, ids[0][0]);
+            let sent = |i: usize, id: u32| Feet::default().of(&g, homes[i], id, if i == 0 { hole } else { twin(hole) });
+            let outside = sent(0, ids[0][0]);
             assert!(outside.dist(hole) > 2 * T && outside.dist(hole) < 5 * T, "{map}: just outside");
-            assert_eq!(sent(5, 1, ids[0][1]), twin(outside), "{map}: and the same from the other end");
+            assert_eq!(sent(1, ids[0][1]), twin(outside), "{map}: and the same from the other end");
             // (The hole's corner is in one of its tiles and in three that are shut, and which of
             // the four it's written down as goes by the compass.)
             let corner = Pos::new(x * TILE, y * TILE);
-            let [one, other] = [(0, corner), (1, twin(corner))].map(|(i, p)| Feet::default().of(&g, (5, homes[i]), ids[0][i], p));
+            let [one, other] = [(0, corner), (1, twin(corner))].map(|(i, p)| Feet::default().of(&g, homes[i], ids[0][i], p));
             assert!(one != corner && twin(one) == other, "{map}: {one:?} and {other:?}");
-            assert_eq!(sent(5, 0, ids[1][0]), hole, "{map}: it's in there");
-            assert_eq!(sent(4, 0, ids[0][0]), hole, "{map}: bot v4 is as it was");
-            order_to(&mut g, (5, homes[0]), &[ids[0][0]], hole, true);
+            assert_eq!(sent(0, ids[1][0]), hole, "{map}: it's in there");
+            order_to(&mut g, homes[0], &[ids[0][0]], hole, true);
             g.step();
             assert!(g.world.unit(ids[0][0]).unwrap().is_moving(), "{map}: and it goes");
         }

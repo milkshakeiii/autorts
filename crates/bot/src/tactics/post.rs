@@ -1,4 +1,4 @@
-//! Where bot v5's army waits while it isn't attacking (from level 5): a post out on the map,
+//! Where the army waits while it isn't attacking: a post out on the map,
 //! on the way to the enemy, and not at home where it was built.
 //!
 //! - The **post** is a place on the path to the enemy. It creeps out as far as `FARTHEST` of
@@ -47,7 +47,7 @@ pub(super) struct Post {
 impl Tactics {
     /// How far along the path to the enemy the front door is: farther out with every base.
     pub(super) fn front_door(&self, g: &Game) -> usize {
-        let n = self.paths4.0.len();
+        let n = self.paths.0.len();
         let bases = g.buildings.iter().filter(|b| b.owner == self.me && b.complete && !g.building_kinds[b.kind].dropoff.is_empty()).count().max(1);
         (16 + 8 * (bases - 1)).min(n / 3).min(n.saturating_sub(1))
     }
@@ -55,7 +55,7 @@ impl Tactics {
     /// How far along the path an army waits that would lose in the open: in front of the
     /// outermost of its bases on the way, and a quarter of the way at least.
     fn in_front(&self, g: &Game) -> usize {
-        let n = self.paths4.0.len();
+        let n = self.paths.0.len();
         let halls = g.buildings.iter().filter(|b| b.owner == self.me && b.complete && !g.building_kinds[b.kind].dropoff.is_empty()).map(|b| g.building_center(b));
         let outermost = halls.map(|c| (self.along(c), c)).filter(|&(i, c)| self.on_path(i).dist(c) < 16 * T).map(|(i, _)| i + 10).max().unwrap_or(0);
         self.front_door(g).max(n / 4).max(outermost.min(n * 45 / 100))
@@ -63,13 +63,13 @@ impl Tactics {
 
     /// The middle of a tile of the path to the enemy.
     pub(super) fn on_path(&self, i: usize) -> Pos {
-        let path = &self.paths4.0;
+        let path = &self.paths.0;
         path.get(i.min(path.len().saturating_sub(1))).map_or(self.home, |t| Pos::tile_center(t.0, t.1))
     }
 
     /// The tile of the path nearest a place: of two as near, the one nearer home.
     pub(super) fn along(&self, p: Pos) -> usize {
-        self.paths4.0.iter().enumerate().min_by_key(|(i, t)| (Pos::tile_center(t.0, t.1).dist2(p), *i)).map_or(0, |(i, _)| i)
+        self.paths.0.iter().enumerate().min_by_key(|(i, t)| (Pos::tile_center(t.0, t.1).dist2(p), *i)).map_or(0, |(i, _)| i)
     }
 
     /// Where the army's post is.
@@ -88,7 +88,7 @@ impl Tactics {
     /// Where the post should be: as far out as is short of the enemy's, or, with an army that
     /// would lose in the open, just in front of its bases.
     pub(super) fn post_wanted(&self, g: &Game, intel: &Intel) -> usize {
-        let n = self.paths4.0.len();
+        let n = self.paths.0.len();
         let door = self.front_door(g);
         let most = if self.hold_back { self.in_front(g) } else { (n * FARTHEST / 100).min(door + EACH * self.field.post.out.len()) };
         let theirs: Vec<Pos> = intel.known.values().map(|k| known_middle(g, k)).chain([intel.enemy_home]).collect();
@@ -128,8 +128,8 @@ impl Tactics {
 
     /// Whether a good part of the enemy's army has been seen well on this side of the map
     /// lately. (What `safety` calls `incoming`, for a side with no build layer as well; and
-    /// nearer than that has it, which goes for anything past the middle. Another bot v5's army
-    /// has its post there, and this one stood at its hall for as long: half of all the time it
+    /// nearer than that has it, which goes for anything past the middle. An enemy that plays
+    /// this way has its post there, and this one stood at its hall for as long: half of all the time it
     /// was kept home, 2026-12-22.)
     pub(super) fn coming_near(&self, g: &Game, intel: &Intel) -> bool {
         let tick = g.world.tick;
@@ -232,7 +232,7 @@ mod tests {
                 assert!(most <= 12, "{map}: {most} tiles at once");
                 bots[0].tactics.as_ref().unwrap().field.post.at
             };
-            let n = bots[0].tactics.as_ref().unwrap().paths4.0.len();
+            let n = bots[0].tactics.as_ref().unwrap().paths.0.len();
             assert_eq!(creep(&mut bots, 90), n * 6 / 10, "{map}: of {n}");
             // A building of the enemy's on the way.
             let hall = g.buildings.iter().find(|b| b.owner == 2).unwrap().kind;
@@ -278,7 +278,7 @@ mod tests {
         for s in 114..160 {
             t.creep(&g, intel, s * SEC);
         }
-        assert!(t.field.post.at <= out.max(t.paths4.0.len() / 4));
+        assert!(t.field.post.at <= out.max(t.paths.0.len() / 4));
     }
 
     /// A few alone don't go as far out as an army does.
@@ -325,7 +325,7 @@ mod tests {
     fn the_army_stands_at_home_only_for_a_real_army() {
         let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
         let (marine, scv) = (kind(&g, "marine"), kind(&g, "scv"));
-        let n = bots[0].tactics.as_ref().unwrap().paths4.0.len();
+        let n = bots[0].tactics.as_ref().unwrap().paths.0.len();
         let mut waits = |part: usize, held: bool| {
             let at = bots[0].tactics.as_ref().unwrap().on_path(n * part / 100);
             g.world.units.retain(|u| u.kind != marine);

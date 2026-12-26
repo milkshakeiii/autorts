@@ -153,6 +153,10 @@ pub struct Level {
     pub supply: u32,
     #[serde(default)]
     pub train_speed: f64,
+    /// The same for the enemy's: under 1 is an easier match, over 1 a harder one. One bot
+    /// plays every match, as well as it can.
+    #[serde(default)]
+    pub enemy_train_speed: f64,
     #[serde(default)]
     pub lives: u32,
     /// What a kill pays in tower defense, as a multiple of the monster's cost (none
@@ -697,9 +701,11 @@ pub fn start(level: &Level, team: &Faction, seed: u64) -> Result<Run, String> {
         g.players[0].matter_milli = m as u64 * 1000;
     }
     g.players[0].extra_supply2 = level.supply * 2;
-    if level.train_speed > 0.0 {
-        for u in g.units.iter_mut().filter(|u| u.faction == 0) {
-            u.build_ticks = ((u.build_ticks as f64 / level.train_speed).round() as u32).max(1);
+    for (faction, speed) in [(0, level.train_speed), (1, level.enemy_train_speed)] {
+        if speed > 0.0 {
+            for u in g.units.iter_mut().filter(|u| u.faction == faction) {
+                u.build_ticks = ((u.build_ticks as f64 / speed).round() as u32).max(1);
+            }
         }
     }
     // Where a script sends the enemy in there's nothing to scout: the player

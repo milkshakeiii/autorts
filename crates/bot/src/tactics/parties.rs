@@ -1,4 +1,4 @@
-//! What's threatening home, party by party (from level 5).
+//! What's threatening home, party by party.
 //!
 //! `Intel::threat` is one place and one strength for everything of the enemy's near this
 //! side's buildings: with an enemy at each of two bases it's a point between them where
@@ -40,7 +40,7 @@ const SMALL: i64 = 8;
 const STILL_SMALL: i64 = 6;
 /// Guards are sent until they're this strong for every 10 of the party's strength, and more
 /// only once they're down to `TOO_FEW`. (At 1.7 times as strong they'd win, and lose about a
-/// fifth of themselves at it; at two and a half times it's a twelfth. Against bot v5 without
+/// fifth of themselves at it; at two and a half times it's a twelfth. Against itself without
 /// guards the first won 46% of 168 matches and the second 50% of 224, two points either way:
 /// 2026-12-22.)
 const GUARDS: i64 = 25;
@@ -147,10 +147,9 @@ struct Foe {
 }
 
 impl Tactics {
-    /// What the army has to answer at home: where, and how strong. (Below level 5 it's
-    /// everything that's seen there.)
-    pub(crate) fn army_threat(&self, intel: &Intel) -> Option<(Pos, i64)> {
-        if self.own5() { self.parties.army } else { intel.threat }
+    /// What the army has to answer at home: where, and how strong.
+    pub(crate) fn army_threat(&self) -> Option<(Pos, i64)> {
+        self.parties.army
     }
 
     /// Where a guard is sent, if a unit is one.
@@ -308,8 +307,8 @@ impl Tactics {
         let army = one.map(|p| (p.place, theirs.iter().map(|p| p.strength).sum()));
         let answering = one.map(|p| p.no);
         // The workers stay at work for anything of a quarter of the army's strength or less: the
-        // army sees to it. v4's miners all left their work for one enemy, to fight it or to run
-        // to the farthest base. (With this alone bot v5 beat itself without it in 59% of 112
+        // army sees to it. The miners once all left their work for one enemy, to fight it or to run
+        // to the farthest base. (With this alone the bot beat itself without it in 59% of 112
         // matches, three points either way, and gathered 13% more: 2026-12-22.) They're told of
         // every party that's more, the army's first: those at another base mined on as they were
         // killed.
@@ -348,7 +347,7 @@ impl Tactics {
         if worth == Some(true) {
             let join: Vec<u32> = near.drain(..asked.min(near.len())).collect();
             if !join.is_empty() {
-                order_to(g, (self.level, self.home), &join, at, true);
+                order_to(g, self.home, &join, at, true);
                 self.fleeing_workers.retain(|id| !join.contains(id));
                 self.fighting_workers.extend(join.iter().copied());
                 fighting.extend(join);
@@ -360,7 +359,7 @@ impl Tactics {
             }
             let run: Vec<u32> = near.iter().copied().filter(|id| away.is_some() && !self.fleeing_workers.contains(id)).collect();
             if let Some(safe) = away.filter(|_| !run.is_empty()) {
-                order_to(g, (self.level, self.home), &run, safe, false);
+                order_to(g, self.home, &run, safe, false);
                 // Invisible, if they can be.
                 for &id in &run {
                     self.hide(g, id);
@@ -371,7 +370,7 @@ impl Tactics {
         // Those who have finished their target go for the next.
         let idle: Vec<u32> = fighting.iter().copied().filter(|&id| g.fighter(id).is_some_and(|f| f.order == Order::Idle && f.target.is_none())).collect();
         if !idle.is_empty() {
-            order_to(g, (self.level, self.home), &idle, at, true);
+            order_to(g, self.home, &idle, at, true);
         }
         // And now, for the next second.
         let joining = want.saturating_sub(fighting.len()).min(near.len());

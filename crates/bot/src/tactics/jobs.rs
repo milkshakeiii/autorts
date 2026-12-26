@@ -1,4 +1,4 @@
-//! Who does what: one table for every unit that isn't simply the army's (from level 5).
+//! Who does what: one table for every unit that isn't simply the army's.
 //!
 //! The scouts, the raids and the guards each used to keep a set of their own, and `fighters`
 //! took one set after another away; a unit could be in two of them, and every new use for a
@@ -6,7 +6,7 @@
 //! with none are the army's.
 //!
 //! The table's filled once a second, always in the same order: the scouts keep theirs, then
-//! the raids have who they need, then the guards (`field::decide5`). So whoever comes later
+//! the raids have who they need, then the guards (`field`). So whoever comes later
 //! never takes a unit from whoever came before.
 //!
 //! - `who_could` asks for units for a job, `put_on` gives them it and `take_off` gives them
@@ -111,9 +111,6 @@ impl Tactics {
 
     /// The army, the guards and what detects: whoever would be there if home were attacked.
     pub(super) fn at_home(&self, g: &Game) -> Vec<u32> {
-        if !self.own5() {
-            return self.fighters(g);
-        }
         self.everyone(g).into_iter().filter(|&id| matches!(self.jobs.of(id), None | Some(Job::Guard(_) | Job::Detect))).collect()
     }
 
@@ -283,11 +280,11 @@ mod tests {
                 }
                 let at = format!("seed {seed}, {} s, {}", g.world.tick / TICKS_PER_SECOND as u64, b.name);
                 let scouts = t.jobs.on(Job::Scout);
-                assert_eq!(scouts, t.scouts.keys().copied().collect::<Vec<_>>(), "{at}: the scouts");
+                assert_eq!(scouts, t.scouts.iter().copied().collect::<Vec<_>>(), "{at}: the scouts");
                 assert!(scouts.len() <= 2, "{at}: {} scouts", scouts.len());
                 let raiders = t.jobs.those(|j| matches!(j, Job::Raid(_)));
                 let raids: BTreeSet<Job> = raiders.iter().filter_map(|&id| t.jobs.of(id)).filter(|j| *j != Job::Raid(0)).collect();
-                assert!(raids.len() <= 1 && raids.iter().all(|&j| t.jobs.on(j).len() <= 5) && t.raid.is_none(), "{at}: one raid at a time, and none of the older bots' kind: {raiders:?}");
+                assert!(raids.len() <= 1 && raids.iter().all(|&j| t.jobs.on(j).len() <= 5), "{at}: one raid at a time: {raiders:?}");
                 let guards = t.jobs.those(|j| matches!(j, Job::Guard(_)));
                 for (id, (job, _)) in &t.jobs.who {
                     assert!(!t.army.contains(id), "{at}: {id} is {job:?} and in the army");

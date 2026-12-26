@@ -1,22 +1,37 @@
-# The bots
+# The bot
 
-What the newest bot does, how to tell whether a change to it is any good, and what has been tried and didn't pay. Henry's decisions are in [`design.md`](design.md); what's quoted here is Henry's, and the rest is Claude's. How each part works, with its numbers, is written at the top of its own file in `crates/bot/src`; this page is the way in.
+There is one. What it does, how to tell whether a change to it is any good, and what has been tried and didn't pay. Henry's decisions are in [`design.md`](design.md); what's quoted here is Henry's, and the rest is Claude's. How each part works, with its numbers, is written at the top of its own file in `crates/bot/src`; this page is the way in.
 
 ## What it's for
 
 - "We want very general purpose strong", and "it shouldn't be tied to specific units or factions": it goes by the units' numbers, never by a unit's, card's or building's name.
 - It never cheats the fog of war. Everything it knows comes through `intel`.
-- "The player should always get the best unit micro, including scouting and harassing and so forth": the layer that runs the newest bot's units runs the player's too (`HUMAN_BOT`). Nothing is given to one and not the other.
+- "The player should always get the best unit micro, including scouting and harassing and so forth": the layer that runs the bot's units runs the player's too (`HUMAN_BOT`). Nothing is given to one and not the other.
 - It's judged by watching as well as by wins. "It doesn't look good when you build an army and the AI just keeps it sitting where you built it."
 - Unit choice looks for the best army against the enemy's, not for variety: "Wider variety isn't exactly the goal, ideal army composition is. Technically if we (accidentally ) made one unit very overpowered, we'd hope the bot's decision making would be general enough to figure that out and abuse it."
 - Both ends of a map and both players' numbers are played alike ([`even-sides.md`](even-sides.md)).
 - A tick is 42 thousandths of a second. A practice fight goes through `fight::ask` to a helper thread, and its answer is taken at a set later tick, so a match is the same on any machine.
 
-## The bots by name
+## What goes by a name
 
-`v5` is the newest, made in the round of 2026-12-22 to 24 for drafted teams. `v0` to `v4` are kept exactly as they were, as yardsticks: a change for the newest is behind `level >= 5`, and `tools drafts --bots v4,v4` has to give the same matches before and after. `v5x` is `v5` with whatever is being tried switched on (`alt`); with nothing being tried the two are the same. `tactics5` runs a person's units, and `person5` is a stand-in for a person who only presses buttons, with `tactics5` running the units, for measuring what a person's side looks like. `rush` is a yardstick for meeting an early attack. The full list is at the top of `lib.rs`.
+| Name | What it is |
+|---|---|
+| `v5` | The bot. It's the opponent in every mode, and the only one. |
+| `tactics5` | Its unit layer alone. It runs a person's units. |
+| `v5x` | The bot with whatever is being tried switched on (`alt`), for working on it. With nothing being tried it's the same as `v5`. |
+| `person5` | A stand-in for a person who only presses buttons, with `tactics5` running the units: for measuring what a person's side looks like. |
+| `rush` | A script and not a bot: it puts everything into one early attack. It's the enemy of one campaign level, "The rusher", and what the bot is tried against to see that rushing is possible and isn't the best thing to do. |
+| `idle` | Nobody. |
 
-## What v5 does that v4 didn't
+**The older bots are gone** (2026-12-26). There were `v0` to `v4` and "reference bot 0", each kept exactly as it was as a yardstick for the next. Henry: "we should consider removing all AI bots except the current, best one. (Easier opponents probably won't map exactly onto our previous bot iterations. But they'll still be around in history if we need them.)" They're in the history up to commit b7db9ef, and a replay saved with one of them plays in the game of its time. Numbers against `v4` below are from before that.
+
+There's no easier opponent yet. A campaign level is made easier by its own numbers (`enemy_train_speed`, [`campaign.md`](campaign.md)).
+
+To try a bigger change than `alt` can hold, build the tools from before it as well, and play the two from there.
+
+## What it does
+
+It was made in the round of 2026-12-22 to 24 for drafted teams. Most of this is what set it apart from `v4`.
 
 | What | Where | In short |
 |---|---|---|
@@ -30,14 +45,14 @@ What the newest bot does, how to tell whether a change to it is any good, and wh
 | Cliffs | `route.rs`, `tactics.rs` | Careful ways go over cliffs for units that climb. One that shoots doesn't step back between shots over a cliff: its weapon's ready again long before it's over and back. |
 | What it can't reach | `tactics/reach.rs` | Strikes something it can get at, instead of standing before what it can't. |
 | Unit choice | `planner/mixes.rs` | Tries whole mixes of its units against the enemy's army, all through the match. |
-| Economy and build order | `build/v4.rs` | Keeps miners at work, makes lost workers again, sees supply coming, saves for one thing after another (below), puts up a better building only for an army that's clearly better. |
-| AUTOMATE | `build/v4/handed.rs` | A person's handed-over buildings are run by the bot's own build layer, unit choice included. |
+| Economy and build order | `build/economy.rs` | Keeps miners at work, makes lost workers again, sees supply coming, saves for one thing after another (below), puts up a better building only for an army that's clearly better. |
+| AUTOMATE | `build/economy/handed.rs` | A person's handed-over buildings are run by the bot's own build layer, unit choice included. |
 
 ### How it spends
 
 Henry, 2026-12-24: "Maybe it needs to know how badly it needs to build units now vs waiting for the best army? Usually in RTSs you rarely want to pool resources. You tech but you do it saving for one building/tech at a time. That's not a hard rule though." It came of a fault found with Zerg, which is only for testing: v5 won about half its matches against v4 with it, and 90% with drafted decks. Henry: "the bot should be able to play it well because generality is our goal, so this looks like it might be pointing at a real issue".
 
-While it's safe, in this order: supply, workers, the buildings on its list, research, and what's left goes on units. While the next of those can't be paid for yet nothing's left, so it saves for one thing after another, and the army waits. In danger the units come first (`build/v4.rs`, at the top). That much v4 does too. (A rule that kept back the cost of one building and not of the whole list was written, and taken out again: a cost is only kept back when it's more than there is, and then nothing else can be bought whether it's one or five. 158 matches were the same in every number with it and without.) What v5 does besides:
+While it's safe, in this order: supply, workers, the buildings on its list, research, and what's left goes on units. While the next of those can't be paid for yet nothing's left, so it saves for one thing after another, and the army waits. In danger the units come first (`build/economy.rs`, at the top). That much v4 did too. (A rule that kept back the cost of one building and not of the whole list was written, and taken out again: a cost is only kept back when it's more than there is, and then nothing else can be bought whether it's one or five. 158 matches were the same in every number with it and without.) What it does besides:
 
 - At least 30% of the army it plans is always what it can make now, however much better what waits on a building would be.
 - Another place to make units goes up if any unit that's planned out of it is short, and not only the one it'd be put up for.
@@ -121,8 +136,9 @@ These cost days to find out. Each is written up where it would have gone.
 - A side that has lost all its workers but has the bigger army stays at home with it.
 - Money lies unspent at times, mostly at the supply limit late in a match, and for a minute or two in the middle of one while the next places go up.
 - It never puts a better building off to strike while it's the stronger: "safe" asks only whether its home would hold.
-- With a small team of cheap units that all come out of the hall (`brood_war_zerg_opening`) v4 still beats it by a little: something in the tactics, and not the money.
-- The Swarm, one of the old teams, loses every match to the rush, with v4 as with v5.
+- With a small team of cheap units that all come out of the hall (`brood_war_zerg_opening`) v4 still beat it by a little: something in the tactics, and not the money.
+- The Swarm, one of the old teams, loses every match to the rush, as it did with v4.
+- A rush is seen late. A worker sent to scout at 40 seconds is at the enemy's base by 70, and has gone on to look elsewhere by when the first rushers are made, at 105. Over ten seeds it saw them 0 to 18 seconds before they arrived, and at half of the ten only as they came. (Found 2026-12-26, moving an old bot's test over: that bot's scout stayed, and gave 20 seconds.)
 - An army of many cheap units worth more than the enemy's but beaten by it in a tried fight stays home, rightly by the trial, and it looks timid.
 - When a hidden unit could first be here is reckoned too early if the building that makes it needs another first: Terran puts up its detection two minutes before it could be wanted. Put right it wins no more (47 and a half of 96), and no drafted deck is touched.
 - Units that detect, drain mana or blink earn little of their price.

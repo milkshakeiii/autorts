@@ -306,7 +306,7 @@ impl Layer {
     }
 
     /// Which of the `NEIGHBOURS` of each tile can be stepped to from it, a bit for each in
-    /// their order: for whoever makes a flow field of their own (bot v5's careful ways do).
+    /// their order: for whoever makes a flow field of their own (the bot's careful ways do).
     /// A climber's jumps come on top of them (`hops_from`).
     pub fn steps(&self) -> &[u8] {
         self.steps.get_or_init(|| {
@@ -653,7 +653,7 @@ impl Next {
 /// where it comes to a cliff rather than further along, and a group spreads out along it.) Of
 /// two such jumps, it's the one that lands nearest the first of `toward`, and so on, as of
 /// two steps. `extra` is what the field adds to this tile's cost for its danger,
-/// if it's one that does (bot v5's careful ways).
+/// if it's one that does (the bot's careful ways).
 pub fn onward(layer: &Layer, field: &[u32], x: i32, y: i32, toward: &[Pos], extra: u32) -> Option<Next> {
     let hops = layer.hops_from(x, y);
     if !hops.is_empty() {

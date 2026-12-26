@@ -4,16 +4,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use autorts_bot::intel::fights;
-use autorts_bot::planner::{Composer, Means, plan4, worth};
+use autorts_bot::planner::{Composer, Means, worth};
 use autorts_sim::game::Game;
 
 use super::field::{Army, Field, How, Mix};
 
-/// How many trials bot v5's chooser has for a choice; with none it's bot v4's that's asked.
+/// How many trials the bot's chooser has for a choice.
 pub static TRIALS: AtomicU64 = AtomicU64::new(0);
 
-/// The army a bot would make against this one, as a mix by worth: what `Composer` chooses, with
-/// the casters its plan has go along with so much supply of army. `known` is the enemy's kinds
+/// The army the bot would make against this one, as a mix by worth: what `Composer` chooses. `known` is the enemy's kinds
 /// and what's known of each, by worth, and `size` what the enemy's whole army is worth. `up` is
 /// the buildings it has (every one there is, by default), and `among` the units it may choose
 /// from if that's not all. (Its `by_supply` is as it's been set: nought, by default.)
@@ -22,49 +21,31 @@ pub static TRIALS: AtomicU64 = AtomicU64::new(0);
 /// in here, with everything it needs asked the way `Builder::recompose` asks it.
 pub fn chosen(f: &Field, composer: &mut Composer, known: &[(usize, f64)], size: u32, up: &BTreeSet<usize>) -> Option<Mix> {
     let g = &f.g;
-    autorts_bot::fight::try_fights_at(5);
     composer.enemy_worth = size;
     let theirs = g.player(3 - f.me).faction;
     composer.air_threat = (0..g.units.len()).any(|u| g.units[u].faction == theirs && g.world.kinds[u].flies() && fights(g, u));
     let mut mix: Vec<(usize, i64)> = known.iter().map(|&(k, w)| (k, w.round() as i64)).filter(|m| m.1 > 0).collect();
     mix.sort_by_key(|&(k, w)| (std::cmp::Reverse(w), k));
-    // (Bot v5's goes on for as long as it's let: here, for so many trials from nothing.)
-    if composer.search.is_some() {
-        composer.means = Means { later: 1_000_000, trials: 2, ..Means::default() };
-        let mut army = None;
-        let had = composer.search.as_ref().map_or(0, |s| s.looks);
-        while composer.search.as_ref().is_some_and(|s| s.looks < had + TRIALS.load(Relaxed)) || army.is_none() {
-            army = composer.compose(g, &mix, up, up);
-        }
-        return Some(by_worth(f, &army?.army, &[]));
-    }
-    // (It tries one fight a call, twice a second in a match.)
-    let mut army = composer.compose(g, &mix, up, up);
-    while army.is_none() && composer.pending {
+    // (It goes on for as long as it's let: here, for so many trials from nothing.)
+    composer.means = Means { later: 1_000_000, trials: 2, ..Means::default() };
+    let mut army = None;
+    let had = composer.search.looks;
+    while composer.search.looks < had + TRIALS.load(Relaxed) || (army.is_none() && composer.pending) {
         army = composer.compose(g, &mix, up, up);
     }
-    Some(by_worth(f, &army?.army, &plan4(g, g.player(f.me).faction).support))
+    Some(by_worth(f, &army?.army))
 }
 
-/// A composer as the build layer has it: bot v5's, or with no trials bot v4's.
+/// A composer as the build layer has it.
 pub fn composer(f: &Field) -> Composer {
-    let mut c = Composer::with(&f.g, f.me, true);
-    c.even = true;
-    c.mixed = true;
-    c.asks_ahead = true;
-    if TRIALS.load(Relaxed) > 0 {
-        c.try_mixes(&f.g);
-    }
-    c
+    Composer::new(&f.g, f.me)
 }
 
-/// An army's shares by supply, as the build layer trains it, as shares of its worth, with one
-/// caster for so much supply of it.
-pub fn by_worth(f: &Field, army: &[(usize, u32)], support: &[(usize, u32)]) -> Mix {
+/// An army's shares by supply, as the build layer trains it, as shares of its worth.
+pub fn by_worth(f: &Field, army: &[(usize, u32)]) -> Mix {
     let g = &f.g;
     let shares: f64 = army.iter().map(|a| a.1 as f64).sum::<f64>().max(1.0);
-    let mut out: Mix = army.iter().map(|&(k, s)| (k, s as f64 / shares / g.units[k].supply2.max(1) as f64 * worth(g, k) as f64)).collect();
-    out.extend(support.iter().map(|&(k, per)| (k, worth(g, k) as f64 / (2 * per.max(1)) as f64)));
+    let out: Mix = army.iter().map(|&(k, s)| (k, s as f64 / shares / g.units[k].supply2.max(1) as f64 * worth(g, k) as f64)).collect();
     whole(&out)
 }
 

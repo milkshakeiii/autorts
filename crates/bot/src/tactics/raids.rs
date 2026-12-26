@@ -1,4 +1,4 @@
-//! Bot v5's raids (level 5): a few units sent at the enemy's workers while its army's elsewhere.
+//! Raids: a few units sent at the enemy's workers while its army's elsewhere.
 //!
 //! - **One at a time**, from home or while the army attacks. Not while the army falls back, nor
 //!   with more at home than a few units can see to.
@@ -216,7 +216,7 @@ impl Tactics {
 
     /// The raid a unit is on, for the small decisions: whether it's on its way back, and
     /// where the workers are that it's after.
-    pub(super) fn raid_of5(&self, id: u32) -> Option<(bool, Pos)> {
+    pub(super) fn raid_of(&self, id: u32) -> Option<(bool, Pos)> {
         let Some(Job::Raid(no)) = self.jobs.of(id) else { return None };
         if Job::Raid(no) == HURT_ONES {
             return Some((true, self.home));
@@ -241,7 +241,7 @@ impl Tactics {
     /// Sends a raid, if there's anyone to go and anywhere to go to.
     fn send_raid(&mut self, g: &mut Game, intel: &Intel, tick: u64) -> Option<Out> {
         let everyone = self.everyone(g);
-        if matches!(self.mode, Mode::Retreat(_)) || self.army_threat(intel).is_some_and(|t| t.1 * 4 > power(g, intel, &everyone)) {
+        if matches!(self.mode, Mode::Retreat(_)) || self.army_threat().is_some_and(|t| t.1 * 4 > power(g, intel, &everyone)) {
             return None;
         }
         // What kinds there are to send, the best first, each with who'd go along with it.
@@ -414,7 +414,7 @@ impl Tactics {
     /// again.
     fn lead_raid(&mut self, g: &mut Game, intel: &Intel, tick: u64, mut r: Out) -> Option<Out> {
         let sec = TICKS_PER_SECOND as u64;
-        let by = (self.level, self.home);
+        let by = self.home;
         // One that's badly hurt goes home by itself.
         let hurt: Vec<u32> = self.raiders(g, r.no).into_iter().filter(|&id| !r.home && g.world.unit(id).zip(g.fighter(id)).is_some_and(|(u, f)| f.hp * 100 < g.max_hp(u.kind) * HURT)).collect();
         if !hurt.is_empty() {
@@ -575,7 +575,7 @@ impl Tactics {
         for &id in ids {
             self.hide(g, id);
         }
-        order_to(g, (self.level, self.home), ids, target, false);
+        order_to(g, self.home, ids, target, false);
     }
 
     /// Whether something of the enemy's that's known could see an invisible unit at a place.
@@ -1210,7 +1210,7 @@ mod tests {
         play_on(&mut g, &mut b, 2, |_, _| false);
         assert_eq!(t(&b).jobs.on(HURT_ONES), [sent[0]]);
         assert_eq!(t(&b).jobs.on(Job::Raid(1)), sent[1..]);
-        assert_eq!(t(&b).raid_of5(sent[0]), Some((true, homes[0])));
+        assert_eq!(t(&b).raid_of(sent[0]), Some((true, homes[0])));
         assert!(!t(&b).raids.out.as_ref().unwrap().home);
         assert!(play_on(&mut g, &mut b, 60, |_, b| t(b).jobs.on(HURT_ONES).is_empty()) && g.world.unit(sent[0]).unwrap().pos.dist(homes[0]) < 20 * T, "and it gets there");
     }

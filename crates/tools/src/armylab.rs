@@ -10,10 +10,10 @@
 //! a mean is worked out over the pairs of decks, since the situations out of one match are
 //! much alike.
 //!
-//! What it said on 2026-12-23, over 80 situations nothing had been tuned on: bot v5's choice after 40
+//! What it said on 2026-12-23, over 80 situations nothing had been tuned on: the bot's choice after 40
 //! trials of mixes is +0.45 where the best there is is +0.52, and the best of one kind alone +0.31.
-//! Chosen by how one kind at a time does, as bot v4 does and bot v5 did (`--trials 0`), it's +0.18:
-//! how much of each kind that takes is no better than as much of each. And an answer to the
+//! Chosen by how one kind at a time does, as it was till then, it was +0.18: how much of each
+//! kind that takes is no better than as much of each. And an answer to the
 //! enemy's army as it was a minute ago has lost a tenth of an army by the time (`stale`).
 //!
 //! A chooser that's asked in another way is put in at `search::chosen`, the one place that asks.
@@ -32,11 +32,11 @@
 //!     tools armylab efforts     what the plainest searches get for some 12, 25, 45 and 100 fights: what a
 //!                               chooser with little time has to beat.
 //!     tools armylab times       how long the bot's trials take, by size and by what's in them.
-//!     tools armylab follow      matches of v5 with itself: from the plan to the army standing,
+//!     tools armylab follow      matches of the bot with itself: from the plan to the army standing,
 //!                               each at equal cost against the enemy's, and where the loss is.
 //!     tools armylab stale       in the same matches, what the best answer to the enemy's army of a
 //!                               minute or two ago is worth against the one it has by now.
-//!     tools armylab along       bot v5's chooser run along the same matches, a second at a time, on
+//!     tools armylab along       the bot's chooser run along the same matches, a second at a time, on
 //!                               what one side knew and had: what its plan is worth all the way, and
 //!                               not only when it's asked afresh.
 //!     tools armylab check       the lab's fights beside `fight::Trial`'s, which the bot tries.
@@ -54,7 +54,7 @@
 //!                   at equal cost that there's little room above them
 //!   --full-mana     everybody's mana is full to begin with
 //!   --trials 40     how many trials the bot has for each choice. In a match it's had so many after
-//!                   half a minute, and goes on. With 0 it chooses as bot v4 does.
+//!                   half a minute, and goes on.
 //!   --layouts 8     how many ways each is drawn up to be judged
 //!   --seed 44 --pairs 24  the matches the situations are out of (follow, stale: seeds 60 to 63, 12
 //!                   pairs of each)
@@ -80,8 +80,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use autorts_bot::fight::{Side, SimUnit, Trial, try_fights_at, waits};
-use autorts_bot::planner::{efficiency_even, worth};
+use autorts_bot::fight::{Side, SimUnit, Trial, waits};
+use autorts_bot::planner::worth;
 use autorts_sim::terrain::{Pos, TILE};
 
 pub(crate) use field::{BOOSTS, boost};
@@ -292,8 +292,7 @@ fn asked(f: &Field, s: &Situation, a: &Args, c: &mut autorts_bot::planner::Compo
         c.among = Some(makeable(f, &up).into_iter().collect());
     }
     chosen(f, c, &told(f, s, a), size, &up).unwrap_or_else(|| {
-        let plan = autorts_bot::planner::plan4(&f.g, f.g.player(s.me).faction);
-        search::by_worth(f, &plan.army, &plan.support)
+        search::by_worth(f, &autorts_bot::planner::plan(&f.g, f.g.player(s.me).faction).army)
     })
 }
 
@@ -569,7 +568,7 @@ fn grow(a: &Args) -> String {
     o
 }
 
-/// A fight as the bot tries it (`planner::mix_trial`): in rows, sixteen tiles apart, for 30 s.
+/// A fight of the size and shape the bot tries: in rows, sixteen tiles apart, for 30 s.
 fn trial(f: &Field, mine: &Army, theirs: &Army) -> Trial {
     let rows = |units: &Army, x: i32| -> Side {
         let mut side = Side::default();
@@ -579,7 +578,6 @@ fn trial(f: &Field, mine: &Army, theirs: &Army) -> Trial {
         }
         side
     };
-    try_fights_at(5);
     Trial::new(&f.g, f.me, &rows(mine, 20), &rows(theirs, 36), 30, true, false).expect("two armies")
 }
 
@@ -638,15 +636,9 @@ fn times(a: &Args) -> String {
             });
             let mut ms: Vec<f64> = results.into_iter().flatten().collect();
             ms.sort_by(f64::total_cmp);
-            let _ = writeln!(o, "bot v5's trials of mixes at {size}, {name}: {:.1} ms, nine in ten under {:.1}, longest {:.1}", mean(&ms), ms[ms.len() * 9 / 10], ms[ms.len() - 1]);
+            let _ = writeln!(o, "the bot's trials of mixes at {size}, {name}: {:.1} ms, nine in ten under {:.1}, longest {:.1}", mean(&ms), ms[ms.len() * 9 / 10], ms[ms.len() - 1]);
         }
     }
-    let duels = each(a.threads, &all, |n, s| {
-        let f = Field::new(s, PLAIN, 0);
-        let (mine, theirs) = (f.kinds[n % f.kinds.len()], f.named(3 - s.me, &s.theirs)[0].0);
-        least(Box::new(|| { let from = Instant::now(); std::hint::black_box(efficiency_even(&f.g, s.me, mine, theirs)); from.elapsed().as_secs_f64() * 1000.0 }))
-    });
-    let _ = writeln!(o, "one kind against another (two fights, 600 worth a side): {:.1} ms, most {:.1}", mean(&duels), duels.iter().copied().fold(0.0, f64::max));
     o
 }
 

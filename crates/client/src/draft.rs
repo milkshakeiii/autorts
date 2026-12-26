@@ -10,7 +10,7 @@
 //! (what the cards are trained at: `cards::setups`), the worker out of three, twelve picks
 //! out of three each (units, and on a setup with places for it, research), and the deck laid
 //! out with BATTLE under it. The battle is an
-//! ordinary match against the newest bot with a deck drafted by chance, and comes back here.
+//! ordinary match against the bot with a deck drafted by chance, and comes back here.
 //!
 //! Between the last pick and the deck is what it looks like. Henry, 2026-12-25: "There should
 //! perhaps just be a customization screen after the draft is done where you choose your
@@ -41,7 +41,7 @@ use crate::describe;
 use crate::font::{text, text_scaled, text_width};
 use crate::map_art::{MapArt, Theme};
 use crate::palette::{self, Index, Palette};
-use crate::play::{NEWEST_BOT, Play, Result_};
+use crate::play::{BOT, Play, Result_};
 use crate::present::{FB_H, FB_W, Framebuffer};
 use crate::screens::{button, clock_seed, inside};
 use crate::unit_art::{Colours, Shown, buildings};
@@ -822,7 +822,7 @@ impl Draft {
     }
 
     /// The battle: an ordinary match on a map left to chance, the deck against one drafted
-    /// by chance and played by the newest bot.
+    /// by chance and played by the bot.
     pub fn battle(&mut self) -> Result<Play, String> {
         self.go = false;
         let seed = if self.trial { self.rng.next_u64() } else { clock_seed() };
@@ -832,7 +832,7 @@ impl Draft {
 
     /// The battle from a start (1 top left, 2 bottom right), the rest drawn from a seed.
     pub fn battle_as(&self, seed: u64, me: u8) -> Result<Play, String> {
-        self.battle_against(seed, me, NEWEST_BOT)
+        self.battle_against(seed, me, BOT)
     }
 
     /// The same, against a bot by name.

@@ -1,4 +1,4 @@
-//! What a person's handed-over buildings make, from bot v5: whatever is and isn't handed over.
+//! What a person's handed-over buildings make, whatever is and isn't handed over.
 
 use autorts_sim::cards::{self, Deck};
 use autorts_sim::data::Resource;
@@ -270,7 +270,7 @@ fn whats_handed_over_knows_who_scouts() {
     let [me, _] = &mut bots;
     assert_eq!(me.tactics.as_mut().unwrap().make_scout(&mut g, &me.intel, worker), Ok(()));
     crate::matches::step(&mut g, &mut bots);
-    let known = &bots[0].automation.as_ref().unwrap().builder.as_ref().unwrap().on_jobs;
+    let known = &bots[0].automation.as_ref().unwrap().builder.on_jobs;
     assert_eq!(known.iter().copied().collect::<Vec<_>>(), [worker]);
 }
 

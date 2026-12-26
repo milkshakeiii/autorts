@@ -33,7 +33,7 @@ use crate::colors;
 use crate::fields::{self, Act, Context, Field, ItemKind, Path, Row, Seg, Spec};
 use crate::font::{ADVANCE, text, text_scaled, text_width};
 use crate::palette::{self, Index, Palette};
-use crate::play::{Key, NEWEST_BOT, Play};
+use crate::play::{Key, BOT, Play};
 use crate::present::{FB_H, FB_W, Framebuffer};
 use crate::screens::clock_seed;
 use crate::sprites::SpriteSet;
@@ -639,7 +639,7 @@ impl Editor {
         }
     }
 
-    /// Saves, and sets up a match with the faction against the newest bot.
+    /// Saves, and sets up a match with the faction against the bot.
     pub fn play(&mut self) {
         if self.campaign.is_some() {
             self.campaign_play();
@@ -674,7 +674,7 @@ impl Editor {
         self.save();
         let seed = clock_seed();
         let me = 1 + Rng::new(seed).below(2) as u8;
-        let mut setup = Play::setup(0, me, self.enemy, NEWEST_BOT, seed);
+        let mut setup = Play::setup(0, me, self.enemy, BOT, seed);
         setup.custom[me as usize - 1] = Some(team.to_toml());
         self.start = Some((setup, me));
     }
@@ -2666,7 +2666,7 @@ mod tests {
         { let at = top_button(&e, Top::Play); click(&mut e, at); }
         let (setup, me) = e.start.take().expect("a match");
         assert!(setup.custom[me as usize - 1].is_some());
-        assert_eq!(setup.bots[2 - me as usize], NEWEST_BOT, "against the newest bot");
+        assert_eq!(setup.bots[2 - me as usize], BOT, "against the bot");
         setup.start().expect("the match starts");
         // Saved on PLAY, and read back the same.
         let file = e.file.clone().unwrap();

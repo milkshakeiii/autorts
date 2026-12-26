@@ -1,5 +1,5 @@
-//! A stand-in for a person's side, for measuring what their units look like to them: bots
-//! `person4` and `person5`. The tactical layer runs the army, as it does for a person, and
+//! A stand-in for a person's side, for measuring what their units look like to them: the test
+//! script `person5`. The tactical layer runs the army, as it does for a person, and
 //! this does the building the way one who only presses buttons might: one thing a second at
 //! most, workers before anything to sixteen a main building, supply as it runs short, the
 //! buildings that open the deck up in turn as the workers grow, and more of them as matter
@@ -12,9 +12,8 @@
 //! up more of them and filled the line of each with its own workers, it never handed over a
 //! Workshop, and it sent every fourth worker for energy with a thousand of it in the bank.
 //!
-//! With bot v5's AUTOMATE it now beats bot v4 six times in ten (59.8% of 112 matches on one
-//! seed and 62.5% of 112 on another, +-4 each). That says nothing of how a person would do:
-//! it acts every second and forgets nothing. It's the side of a match to judge "the AI just
+//! How it does against the bot says nothing of how a person would: it acts every second and
+//! forgets nothing. It's the side of a match to judge "the AI just
 //! keeps it sitting where you built it" by (Henry, 2026-12-22). `play::tests::
 //! deck_battles_by_a_stand_in_player` in the client does the same with the mouse.
 
@@ -110,21 +109,6 @@ impl Person {
             .collect();
         if !hand.is_empty() {
             return hand;
-        }
-        // What units turn into, every few seconds: the first that can be paid for. (From bot v5
-        // AUTOMATE sees to it.)
-        if self.sites.level < 5 && s.is_multiple_of(4) {
-            let mine: Vec<(u32, usize)> = g.world.units.iter().filter(|u| u.owner == p && !u.hidden).map(|u| (u.id, u.kind)).collect();
-            for (id, kind) in mine {
-                for into in g.paid_forms(kind) {
-                    if g.check_transform(id, into).is_ok() {
-                        let name = g.world.kinds[into].id.clone();
-                        if g.transform(id, &name).is_ok() {
-                            return Vec::new();
-                        }
-                    }
-                }
-            }
         }
         let (m, e) = g.spendable(p);
         // Energy in heaps and no matter: some of those on energy are sent for matter.

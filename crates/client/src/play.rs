@@ -1,6 +1,6 @@
 //! Playing a match (stage 5): the player places buildings, queues units and
 //! research, and chooses what workers gather; the bot's tactical layer runs the
-//! units. The other side is a bot (v0 unless chosen otherwise).
+//! units. The other side is played by the bot (`BOT`).
 //!
 //! Every order the player gives is recorded, with its tick, so the match can be
 //! replayed exactly (see `autorts_bot::replay`). The match ends when one side
@@ -206,7 +206,7 @@ pub struct Summary {
 }
 
 impl Summary {
-    /// One line, like "YOU WON AS TERRAN AGAINST BOT V0 (ZERG) IN 8:12".
+    /// One line, like "YOU WON AS TERRAN AGAINST THE BOT (ZERG) IN 8:12".
     pub fn line(&self) -> String {
         let secs = self.ticks / 24;
         let time = format!("{}:{:02}", secs / 60, secs % 60);
@@ -219,14 +219,15 @@ impl Summary {
     }
 }
 
-/// The bot that runs the player's units: the newest bot's tactical layer
+/// What runs the player's units: the bot's tactical layer
 /// alone, scouting and raids included (Henry, 2026-12-12: "the player should
 /// always get the best unit micro, including scouting and harassing and so
 /// forth"). What gets built and trained is the player's to decide.
 pub const HUMAN_BOT: &str = "tactics5";
 
-/// The bot a player meets unless they choose another: the newest.
-pub const NEWEST_BOT: &str = "v5";
+/// The bot, which plays the other side. There's one (Henry, 2026-12-26: "we should consider
+/// removing all AI bots except the current, best one"); easier opponents are still to be made.
+pub const BOT: &str = "v5";
 
 /// A map to try: every match started in this run of the program is played on
 /// it (`autorts --map FILE` with `--play`, `--watch` or the start screen),
@@ -245,17 +246,11 @@ pub fn map_title(name: &str) -> String {
     if autorts_sim::game::MAPS.iter().any(|m| m.0 == name) { name.replace('-', " ").to_uppercase() } else { "A MAP OF ITS OWN".into() }
 }
 
-/// A bot's name as the player sees it.
+/// Who plays a side, as the player sees it: the bot, or a script (`autorts_bot::BOTS`).
 pub fn bot_title(name: &str) -> String {
     match name {
-        "v5" => "BOT V5".into(),
-        "v4" => "BOT V4".into(),
-        "v3" => "BOT V3".into(),
-        "v2" => "BOT V2".into(),
-        "v1" => "BOT V1".into(),
-        "v0" => "BOT V0".into(),
-        "ref0" => "REFERENCE BOT 0".into(),
-        other => format!("BOT {}", other.to_uppercase()),
+        BOT => "THE BOT".into(),
+        script => format!("THE SCRIPT {}", script.to_uppercase()),
     }
 }
 
@@ -621,7 +616,7 @@ impl Play {
     }
 
     /// The setup for a match: the player's faction and start, the enemy's faction
-    /// and bot, and a seed. It's on the demo map, unless the program was started
+    /// and who plays it, and a seed. It's on the demo map, unless the program was started
     /// with a map to try (`try_map`).
     pub fn setup(faction: usize, me: u8, enemy_faction: usize, enemy_bot: &str, seed: u64) -> Setup {
         let mut factions = [faction, enemy_faction];
@@ -634,9 +629,9 @@ impl Play {
     }
 
     /// The same match every time, for tests: the player is player 1 with `faction`
-    /// (0 Terran, 1 Zerg), against bot v0 with the other.
+    /// (0 Terran, 1 Zerg), against the bot with the other.
     pub fn with_seed(faction: usize, seed: u64) -> Play {
-        Play::from_setup(Play::setup(faction, 1, 1 - faction, "v0", seed), 1, None).expect("the bots exist")
+        Play::from_setup(Play::setup(faction, 1, 1 - faction, BOT, seed), 1, None).expect("the bots exist")
     }
 
     /// The match so far, for the notes.
@@ -2562,20 +2557,19 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let mut scene = Scene::menu(dir.clone());
         let click = |scene: &mut Scene, r: (i32, i32, i32, i32)| assert!(scene.screen_click((r.0 + r.2 / 2, r.1 + r.3 / 2)));
-        // Zerg, against reference bot 0, on the map called fords.
+        // Zerg, on the map called fords.
         let Scene::Menu(m) = &scene else { panic!() };
         let find = |m: &crate::screens::Menu, a: MenuAction| m.buttons().into_iter().find(|b| b.0 == a).unwrap().1;
-        let (zerg, ref0, start) = (find(m, MenuAction::Faction(Some(1))), find(m, MenuAction::EnemyBot("ref0")), find(m, MenuAction::Start));
+        let (zerg, start) = (find(m, MenuAction::Faction(Some(1))), find(m, MenuAction::Start));
         let fords = find(m, MenuAction::Map(Some("fords")));
         click(&mut scene, zerg);
-        click(&mut scene, ref0);
         click(&mut scene, fords);
         click(&mut scene, start);
         assert!(scene.step(), "on to the match");
         let Scene::Play(play, _) = &mut scene else { panic!("not playing") };
         let me = play.me;
         assert_eq!(play.game.player(me).faction, 1);
-        assert_eq!(play.recorder.replay.setup.bots[2 - me as usize], "ref0");
+        assert_eq!(play.recorder.replay.setup.bots[2 - me as usize], BOT);
         assert_eq!(play.recorder.replay.setup.bots[me as usize - 1], HUMAN_BOT);
         assert_eq!(play.recorder.replay.setup.map.name(), "fords");
         // Some orders: a Drone, and two workers to energy.
@@ -2599,7 +2593,7 @@ mod tests {
 
         // The notes: 4 for fun, and a line of text.
         let Scene::Notes(notes, _) = &scene else { panic!("no notes") };
-        assert!(notes.summary.line().starts_with("YOU LEFT AT 0:30, AS ZERG AGAINST REFERENCE BOT 0 ("), "{}", notes.summary.line());
+        assert!(notes.summary.line().starts_with("YOU LEFT AT 0:30, AS ZERG AGAINST THE BOT ("), "{}", notes.summary.line());
         let four = notes.buttons().into_iter().find(|b| b.0 == NotesAction::Fun(4)).unwrap().1;
         let again = notes.buttons().into_iter().find(|b| b.0 == NotesAction::Again).unwrap().1;
         click(&mut scene, four);
@@ -2611,7 +2605,7 @@ mod tests {
         click(&mut scene, again);
         assert!(scene.step(), "back to the start screen");
         let Scene::Menu(m) = &scene else { panic!("not the start screen") };
-        assert_eq!(m.choices, Choices { faction: Some(1), enemy_faction: None, enemy_bot: "ref0", map: Some("fords") }, "the choices are kept");
+        assert_eq!(m.choices, Choices { faction: Some(1), enemy_faction: None, map: Some("fords") }, "the choices are kept");
 
         // The files.
         let notes = std::fs::read_to_string(dir.join("match-001.notes.txt")).unwrap();
@@ -2628,34 +2622,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The start screen offers the newest bot first, and it's the one chosen
-    /// until the player picks another. Every bot it offers exists, and the row
-    /// of them fits on the screen. (Henry, 2026-12-12, asked whether to add bot
-    /// v4 before he playtests: "Yes, add v4".)
+    /// A match from the start screen as it opens is against the bot, with the player's own units
+    /// run as ever, and the bot plays: two minutes in, it has trained workers and built something.
     #[test]
-    fn the_start_screen_offers_the_newest_bot_first() {
-        use crate::present::FB_W;
-        use crate::screens::{Choices, Menu, MenuAction};
-        let menu = Menu::new(std::path::Path::new("."), Choices::default());
-        let bots: Vec<_> = menu.buttons().into_iter().filter_map(|(a, r, label, chosen)| if let MenuAction::EnemyBot(b) = a { Some((b, r, label, chosen)) } else { None }).collect();
-        assert_eq!(bots.iter().map(|b| b.0).collect::<Vec<_>>(), [NEWEST_BOT, "v4", "v3", "v2", "v1", "v0", "ref0"]);
-        assert_eq!(bots.iter().filter(|b| b.3).map(|b| b.0).collect::<Vec<_>>(), [NEWEST_BOT], "the newest is chosen");
-        for (i, (bot, (x, _, w, _), label, _)) in bots.iter().enumerate() {
-            assert!(autorts_bot::BOTS.contains(bot), "no bot called {bot}");
-            assert!(crate::font::text_width(label) + 8 <= *w, "{label} doesn't fit its button");
-            assert!(x + w <= FB_W as i32 - 8, "{label} runs off the screen");
-            if let Some((_, (next, ..), ..)) = bots.get(i + 1) {
-                assert!(x + w < *next, "{label} overlaps the next");
-            }
-        }
-        // A match from the start screen as it opens is against it, with the
-        // player's own units run as ever. (So is one from the army-building
-        // screen's Play, or from `--play`.)
-        let (setup, me) = Choices::default().setup(7);
-        assert_eq!(setup.bots[2 - me as usize], NEWEST_BOT);
+    fn a_match_from_the_start_screen_is_against_the_bot() {
+        let (setup, me) = crate::screens::Choices::default().setup(7);
+        assert_eq!(setup.bots[2 - me as usize], BOT);
         assert_eq!(setup.bots[me as usize - 1], HUMAN_BOT);
-        // And it plays: two minutes in, it has trained workers and built
-        // something.
         let mut play = Play::from_setup(setup, me, None).expect("the bots exist");
         let them = 3 - me;
         let count = |p: &Play| (p.game.world.units.iter().filter(|u| u.owner == them).count(), p.game.buildings.iter().filter(|b| b.owner == them).count());
@@ -2728,7 +2701,7 @@ mod tests {
     #[test]
     fn starts_are_left_to_chance() {
         use crate::screens::Choices;
-        let fixed = Choices { faction: Some(0), enemy_faction: Some(1), enemy_bot: "v0", map: Some("demo") };
+        let fixed = Choices { faction: Some(0), enemy_faction: Some(1), map: Some("demo") };
         let mut starts = [0; 2];
         for seed in 0..40 {
             let (setup, me) = fixed.setup(seed);
@@ -2736,9 +2709,10 @@ mod tests {
             assert_eq!(setup.factions[me as usize - 1], 0);
             assert_eq!(setup.factions[2 - me as usize], 1);
             assert_eq!(setup.bots[me as usize - 1], HUMAN_BOT);
+            assert_eq!(setup.bots[2 - me as usize], BOT);
         }
         assert!(starts[0] >= 10 && starts[1] >= 10, "{starts:?}");
-        let random = Choices { faction: None, enemy_faction: None, enemy_bot: "v0", map: Some("demo") };
+        let random = Choices { faction: None, enemy_faction: None, map: Some("demo") };
         let mut kinds = std::collections::BTreeSet::new();
         for seed in 0..40 {
             let (setup, _) = random.setup(seed);
@@ -3188,8 +3162,8 @@ mod tests {
     fn deck_battles_by_a_stand_in_player() {
         use crate::draft::{Draft, DraftAction};
         use autorts_sim::cards::{self, DRAFT};
-        // (On the first setup, or the one AUTORTS_SETUP names. Against the newest bot, as the draft's battle is, or the one AUTORTS_AGAINST names.)
-        let against = std::env::var("AUTORTS_AGAINST").unwrap_or(NEWEST_BOT.to_string());
+        // (On the first setup, or the one AUTORTS_SETUP names. Against the bot, as the draft's battle is, or the one AUTORTS_AGAINST names.)
+        let against = std::env::var("AUTORTS_AGAINST").unwrap_or(BOT.to_string());
         let setup = std::env::var("AUTORTS_SETUP").map_or(0, |id| cards::setups().iter().position(|s| s.id == id).expect("AUTORTS_SETUP is a setup"));
         println!("{} against {against}", cards::setups()[setup].name);
         let setup_at = setup;
@@ -3360,7 +3334,7 @@ mod tests {
     }
 
     /// How far units move between starting an attack and its strike or launch, in drafted
-    /// decks' battles, newest bot against newest bot (Henry, 2026-12-20: "it seems that
+    /// decks' battles, the bot against itself (Henry, 2026-12-20: "it seems that
     /// sometimes units can jiggle themselves around and do attacks/abilities at the same
     /// time"). Run with `--ignored --nocapture`; it prints the counts.
     #[test]
@@ -3382,8 +3356,8 @@ mod tests {
             }
             let mine = cards::faction(&d.deck()).unwrap();
             let theirs = cards::faction(&Deck::drafted(seed * 7)).unwrap();
-            let mut setup = Play::on_map(Play::setup(0, 1, 0, NEWEST_BOT, seed), autorts_sim::game::MAPS[seed as usize % autorts_sim::game::MAPS.len()].0);
-            setup.bots[0] = NEWEST_BOT.to_string();
+            let mut setup = Play::on_map(Play::setup(0, 1, 0, BOT, seed), autorts_sim::game::MAPS[seed as usize % autorts_sim::game::MAPS.len()].0);
+            setup.bots[0] = BOT.to_string();
             setup.custom = [Some(mine.to_toml()), Some(theirs.to_toml())];
             let mut play = Play::from_setup(setup, 1, None).unwrap();
             let mut open: BTreeMap<(u32, u64), (Pos, bool, bool)> = BTreeMap::new();
@@ -3652,7 +3626,7 @@ mod tests {
     /// matter and for energy, a Depot, then the buildings the setup has for a common, an
     /// uncommon and a rare, and a card of each trained. The buttons of the building that
     /// trains them are its cards, small. (Against a side that stays at home: this one makes no
-    /// army, and the newest bot came for it before it had its rare one, 2026-12-23.)
+    /// army, and the bot came for it before it had its rare one, 2026-12-23.)
     fn a_deck_by_mouse_alone(setup: &str) {
         use crate::draft::{Draft, DraftAction};
         use autorts_sim::cards::{self, DRAFT, Rarity};
@@ -3808,7 +3782,7 @@ mod tests {
     #[test]
     fn the_details_are_clear_of_every_maps_minimap() {
         for (name, ..) in autorts_sim::game::MAPS {
-            let play = Play::from_setup(Play::on_map(Play::setup(0, 1, 0, NEWEST_BOT, 1), name), 1, None).unwrap();
+            let play = Play::from_setup(Play::on_map(Play::setup(0, 1, 0, BOT, 1), name), 1, None).unwrap();
             let end = MINIMAP_X + minimap_size(&play.game.world.map).0;
             assert!(play.info_x() > end + 1, "{name}");
             assert!(play.info_x() + 2 * MAKEUP_W <= CARD_X - 8, "{name}");

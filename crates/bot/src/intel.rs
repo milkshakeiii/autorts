@@ -51,17 +51,12 @@ pub struct Intel {
     pub enemy_home: Pos,
     /// This side's way round of reading the map, the image of the other's.
     pub frame: crate::frame::Frame,
-    /// Whether what's kept here is rounded as this side reads the map, so
-    /// that the bot plays from one start as the image of how it plays from
-    /// the other: from level 4 (`Bot::new`). The older bots round down, west
-    /// and north, as they always did.
-    pub alike: bool,
     /// Enemy buildings, as last seen, by id.
     pub known: BTreeMap<u32, Known>,
     /// The enemy has shown a unit that can turn invisible.
     pub seen_invisible: bool,
     /// The enemy's been seen with everything it takes to make one: the
-    /// building that trains it and what it needs first. (Bot v4 goes by this
+    /// building that trains it and what it needs first. (The bot goes by this
     /// too: a detector takes longer to put up than the unit takes to arrive.)
     pub hiders_possible: bool,
     /// The cheapest such unit. (What's not been seen of the enemy's army is
@@ -78,7 +73,7 @@ pub struct Intel {
     /// Those fighters: strength and when last seen, by unit id.
     army_seen: BTreeMap<u32, (i64, u64, usize)>,
     /// Every enemy fighter seen and not seen to die (nor lost track of for three
-    /// minutes), as last seen (bot v1 goes by these; bot v0 by the shorter memory above).
+    /// minutes), as last seen (What the enemy's army is reckoned by.)
     roster: BTreeMap<u32, Remembered>,
     /// What the enemy fighters seen to die had cost, in all.
     pub killed_worth: u64,
@@ -173,7 +168,6 @@ impl Intel {
             home: start(me),
             enemy_home: start(enemy),
             frame: crate::frame::Frame::of(g, start(me), start(enemy)),
-            alike: false,
             known: BTreeMap::new(),
             seen_invisible: false,
             hiders_possible: false,
@@ -196,18 +190,6 @@ impl Intel {
             searched: Vec::new(),
             scouted_at: None,
         }
-    }
-
-    /// What the enemy's army is made of, as far as it's known: each unit kind and
-    /// the strength seen of it, strongest first.
-    pub fn enemy_mix(&self) -> Vec<(usize, i64)> {
-        let mut by_kind: BTreeMap<usize, i64> = BTreeMap::new();
-        for (power, _, kind) in self.army_seen.values() {
-            *by_kind.entry(*kind).or_insert(0) += power;
-        }
-        let mut mix: Vec<(usize, i64)> = by_kind.into_iter().collect();
-        mix.sort_by_key(|&(k, p)| (std::cmp::Reverse(p), k));
-        mix
     }
 
     /// What it knows, without the places, for `trace`.
@@ -295,10 +277,10 @@ impl Intel {
         // its far corner from the other: of two bots walking up to where a
         // building had been, one forgot it sooner. maps/README.md, "Found
         // while drawing them", 3r.)
-        let (me, alike) = (self.me, self.alike);
+        let me = self.me;
         self.known.retain(|id, k| {
             let kind = &g.building_kinds[k.kind];
-            let in_view = if alike { (k.y..k.y + kind.h).any(|y| (k.x..k.x + kind.w).any(|x| g.visible(me, x, y))) } else { g.visible(me, k.x, k.y) };
+            let in_view = (k.y..k.y + kind.h).any(|y| (k.x..k.x + kind.w).any(|x| g.visible(me, x, y)));
             g.building(*id).is_some() || !in_view
         });
         if !self.seen_invisible {
@@ -392,19 +374,17 @@ impl Intel {
                 sum = (sum.0 + s.pos.x as i64, sum.1 + s.pos.y as i64, sum.2 + 1, sum.3 + s.power);
             }
         }
-        let frame = if self.alike { self.frame } else { crate::frame::Frame::as_drawn() };
-        self.threat = (sum.2 > 0).then(|| (Pos::new(frame.x(sum.0, sum.2) as i32, frame.y(sum.1, sum.2) as i32), sum.3));
+        self.threat = (sum.2 > 0).then(|| (Pos::new(self.frame.x(sum.0, sum.2) as i32, self.frame.y(sum.1, sum.2) as i32), sum.3));
+    }
+
+    /// The tile a place is in: for a place exactly on the line between two
+    /// tiles, as this side reads the map (`Frame::tile`).
+    pub fn tile_of(&self, p: Pos) -> (i32, i32) {
+        self.frame.tile(p)
     }
 
     /// Where to go to destroy enemy buildings: the known one nearest to `from`; or
     /// the enemy's start, until it's been seen empty; or the next place to search.
-    /// The tile a place is in: for a place exactly on the line between two
-    /// tiles, as this side reads the map from level 4 (`Frame::tile`), and the
-    /// eastern or southern one before.
-    pub fn tile_of(&self, p: Pos) -> (i32, i32) {
-        if self.alike { self.frame.tile(p) } else { p.tile() }
-    }
-
     pub fn attack_target(&mut self, g: &Game, from: Pos) -> Pos {
         let centre = |k: &Known| {
             let bk = &g.building_kinds[k.kind];
@@ -417,28 +397,14 @@ impl Intel {
         // everywhere, nearest first. A place counts as searched once it's in sight.
         let mut places: Vec<(i32, i32)> = vec![self.tile_of(self.enemy_home)];
         let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
-        if self.alike {
-            // (The same places as below, as this side reads the map: the
-            // tile at a spot's middle, the one past the first corner of a
-            // patch, and a grid from the first corner of the map.)
-            let read = |x: i32, y: i32| self.tile_of(self.frame.as_read(Pos::new(x * TILE + TILE / 2, y * TILE + TILE / 2), w * TILE, h * TILE));
-            places.extend(g.base_spots().into_iter().map(|(x, y)| self.tile_of(Pos::new(x * TILE + 2 * TILE, y * TILE + 3 * TILE / 2))));
-            places.extend(g.nodes.iter().filter(|n| n.rect.2 > 1).map(|n| {
-                let (x, y) = self.frame.corner_past(n.rect);
-                (x, y)
-            }));
-            let mut grid: Vec<(i32, i32)> = (4..h).step_by(8).flat_map(|y| (4..w).step_by(8).map(move |x| (x, y))).map(|(x, y)| read(x, y)).collect();
-            grid.sort_by_key(|&(x, y)| self.frame.key(Pos::tile_center(x, y)));
-            places.extend(grid);
-        } else {
-            places.extend(g.base_spots().into_iter().map(|(x, y)| (x + 2, y + 1)));
-            places.extend(g.nodes.iter().filter(|n| n.rect.2 > 1).map(|n| (n.rect.0, n.rect.1 + n.rect.3)));
-            for y in (4..h).step_by(8) {
-                for x in (4..w).step_by(8) {
-                    places.push((x, y));
-                }
-            }
-        }
+        // (As this side reads the map: the tile at a spot's middle, the one past the first corner
+        // of a patch, and a grid from the first corner of the map.)
+        let read = |x: i32, y: i32| self.tile_of(self.frame.as_read(Pos::new(x * TILE + TILE / 2, y * TILE + TILE / 2), w * TILE, h * TILE));
+        places.extend(g.base_spots().into_iter().map(|(x, y)| self.tile_of(Pos::new(x * TILE + 2 * TILE, y * TILE + 3 * TILE / 2))));
+        places.extend(g.nodes.iter().filter(|n| n.rect.2 > 1).map(|n| self.frame.corner_past(n.rect)));
+        let mut grid: Vec<(i32, i32)> = (4..h).step_by(8).flat_map(|y| (4..w).step_by(8).map(move |x| (x, y))).map(|(x, y)| read(x, y)).collect();
+        grid.sort_by_key(|&(x, y)| self.frame.key(Pos::tile_center(x, y)));
+        places.extend(grid);
         let me = self.me;
         for &p in &places {
             if g.visible(me, p.0, p.1) && !self.searched.contains(&p) {

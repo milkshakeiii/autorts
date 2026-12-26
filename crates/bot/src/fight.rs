@@ -133,7 +133,7 @@ impl Side {
     }
 }
 
-/// From level 5, how many units a fight's tried with at most, both sides together: a bigger one
+/// How many units a fight's tried with at most, both sides together: a bigger one
 /// is tried with a fair share of each side (`Side::share`), and what comes out is reckoned up
 /// again.
 ///
@@ -142,7 +142,7 @@ impl Side {
 /// 50 to 150, decisive, won, better to stay) had the same answer as with everyone in it. Tried
 /// again whole with everyone standing up to half a tile elsewhere, 91.7% and 94.5%; with 120 of
 /// them 94.0% and 88.9%; with 90, 89.9% and 89.0%; with 60, 88.2% and 84.8%; and as it was done
-/// before, every second or third unit of each side with 46 to 90 left, 86.1% and 82.5%. (With
+/// before this, every second or third unit of each side with 46 to 90 left, 86.1% and 82.5%. (With
 /// 90 standing as far apart as they did, 89.5% and 85.7%.) A fight of 246 took 151 thousandths
 /// of a second, one with 90 of them 42.
 const AT_MOST: usize = 90;
@@ -175,26 +175,6 @@ impl Prediction {
     pub fn wins(&self) -> bool {
         self.theirs_lost as u64 * 10 >= self.theirs as u64 * 9 && (self.mine_lost as u64) * 10 <= self.mine as u64 * 7
     }
-}
-
-thread_local! {
-    /// The tactical level fights are tried out at: the level of the bot that's
-    /// asking (set as its turn begins), from level 3. Before that, level 0, as
-    /// the fights were always tried.
-    static TRIED_AT: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
-}
-
-/// Sets the level fights are tried out at, for the bot whose turn it is: its
-/// own from level 3 (it then tries fights with the small decisions it would
-/// really make, and takes the enemy to be as good), 0 below that.
-pub fn try_fights_at(level: u8) {
-    TRIED_AT.with(|l| l.set(if level >= 3 { level } else { 0 }));
-}
-
-/// Whether a big fight tried by the bot whose turn it is, is cut down to a fair share of both
-/// sides (`AT_MOST`) as it's set up, so that nobody has to beforehand.
-pub(crate) fn cuts_down() -> bool {
-    TRIED_AT.with(|l| l.get()) >= 5
 }
 
 const FIELD_W: i32 = 72;
@@ -235,8 +215,6 @@ pub struct Trial {
     seconds: u32,
     skilled: bool,
     flee: bool,
-    /// The level its small decisions are made at (`try_fights_at`).
-    level: u8,
     /// How many of how many units are in it, where it's a share of a bigger one (`AT_MOST`).
     share: (u64, u64),
 }
@@ -251,46 +229,35 @@ impl Trial {
     /// A fight to try (see `predict`), or with `flee` a running away (see
     /// `escape`). `None` if a side has nothing in it: there's no fight to try.
     pub fn new(base: &Game, me: u8, mine: &Side, theirs: &Side, seconds: u32, skilled: bool, flee: bool) -> Option<Trial> {
-        let level = TRIED_AT.with(|l| l.get());
-        let turned;
-        let (mine, theirs) = if level >= 4 {
-            turned = Trial::the_same_way_round(base, mine, theirs);
-            (&turned.0, &turned.1)
-        } else {
-            (mine, theirs)
-        };
+        let (mut mine, mut theirs) = Trial::the_same_way_round(base, mine, theirs);
         let all = mine.units.len() + theirs.units.len();
-        let (cut, mut share) = (cuts_down() && all > AT_MOST, (1, 1));
-        let fewer;
-        let (mine, theirs) = if cut {
+        let mut share = (1, 1);
+        if all > AT_MOST {
             share = (AT_MOST as u64, all as u64);
-            fewer = [mine, theirs].map(|side| side.share(base, AT_MOST as i64, all as i64));
-            (&fewer[0], &fewer[1])
-        } else {
-            (mine, theirs)
-        };
+            [mine, theirs] = [mine, theirs].map(|side| side.share(base, AT_MOST as i64, all as i64));
+        }
         let (Some(a), Some(b)) = (mine.units_middle(), theirs.middle(base)) else { return None };
         let a = if flee { a } else { mine.middle(base).unwrap_or(a) };
         // (What's tried, turned the way it's tried: the same for both sides
         // of a match and its image.)
         crate::trace::say(|| {
             let side = |s: &Side| format!("{:?} and {:?}", s.units.iter().map(|u| (u.kind, u.pos.x, u.pos.y, u.hp)).collect::<Vec<_>>(), s.buildings.iter().map(|b| (b.kind, b.x, b.y)).collect::<Vec<_>>());
-            format!("player {me} tries, for {seconds} s{}{}, from {a:?} and {b:?}: {} against {}", if skilled { ", skilled" } else { "" }, if flee { ", fleeing" } else { "" }, side(mine), side(theirs))
+            format!("player {me} tries, for {seconds} s{}{}, from {a:?} and {b:?}: {} against {}", if skilled { ", skilled" } else { "" }, if flee { ", fleeing" } else { "" }, side(&mine), side(&theirs))
         });
-        let worths = [mine, theirs].map(|side| side.units.iter().map(|u| worth(base, u.kind)).collect());
-        let plots = [mine, theirs].map(|side| {
+        let worths = [&mine, &theirs].map(|side| side.units.iter().map(|u| worth(base, u.kind)).collect());
+        let plots = [&mine, &theirs].map(|side| {
             let plot = |b: &SimBuilding| {
                 let k = &base.building_kinds[b.kind];
                 (k.w, k.h, (k.cost.matter + k.cost.energy) as u64)
             };
             side.buildings.iter().map(plot).collect()
         });
-        Some(Trial { field: FieldLike::of(base), me, mine: mine.clone(), theirs: theirs.clone(), middles: (a, b), worths, plots, seconds, skilled, flee, level, share })
+        Some(Trial { field: FieldLike::of(base), me, mine, theirs, middles: (a, b), worths, plots, seconds, skilled, flee, share })
     }
 
     /// The two sides with the map turned over, east to west or north to south
-    /// or both, so that the enemy is to the south and east: from bot v4's, a
-    /// fight is tried the same way round whichever end of the map asks.
+    /// or both, so that the enemy is to the south and east: a fight is tried
+    /// the same way round whichever end of the map asks.
     ///
     /// The two players of a match look at each other from opposite ends, and a
     /// fight turned round isn't the same fight: it doesn't come out quite the
@@ -358,7 +325,7 @@ impl Trial {
 
     /// Sets it up on its practice field, and runs it to the end.
     pub fn run(self) -> Prediction {
-        let Trial { field, me, mine, theirs, middles: (a, b), worths, plots, seconds, skilled, flee, level, share } = self;
+        let Trial { field, me, mine, theirs, middles: (a, b), worths, plots, seconds, skilled, flee, share } = self;
         let mut g = field.make(FIELD_W as usize, FIELD_H as usize);
         let enemy = 3 - me;
         // The field's middle is halfway between the two sides; for running away,
@@ -373,12 +340,11 @@ impl Trial {
         let place = |p: Pos| Pos::new((p.x - mid.x + centre.x).clamp(2 * TILE, (FIELD_W - 2) * TILE), (p.y - mid.y + centre.y).clamp(2 * TILE, (FIELD_H - 2) * TILE));
         let mut brought = [0u64, 0u64];
         let mut ids: [Vec<u32>; 2] = [Vec::new(), Vec::new()];
-        let mut towers: [Vec<u32>; 2] = [Vec::new(), Vec::new()];
         for (i, (side, owner)) in [(&mine, me), (&theirs, enemy)].into_iter().enumerate() {
             for (b, &(w, h, cost)) in side.buildings.iter().zip(&plots[i]).filter(|_| !(flee && owner == me)) {
                 let at = place(Pos::new(b.x * TILE, b.y * TILE));
                 let (x, y) = ((at.x / TILE).clamp(1, FIELD_W - w - 1), (at.y / TILE).clamp(1, FIELD_H - h - 1));
-                towers[i].push(g.add_building(b.kind, owner, x, y, true));
+                g.add_building(b.kind, owner, x, y, true);
                 brought[i] += cost;
             }
             for (u, &value) in side.units.iter().zip(&worths[i]) {
@@ -404,8 +370,8 @@ impl Trial {
             g.order_attack_move(&ids[0], goals[0]);
         }
         g.order_attack_move(&ids[1], goals[1]);
-        // From bot v4's, neither side of a tried fight gets a head start. As it
-        // was, the field's clock started at nought, each side made its small
+        // Neither side of a tried fight gets a head start. As it once was, the
+        // field's clock started at nought, each side made its small
         // decisions on its player's own ticks, and nobody on the field could see
         // until its first step. So player 2's side decided blind at the start and
         // next six ticks on, player 1's decided three ticks in, and an even fight
@@ -414,10 +380,7 @@ impl Trial {
         // one made sure of itself and the other shy: Terran against itself went to
         // player 1 27 times in 27. Now the field sees before it starts, both sides
         // decide on the same ticks, and they take turns at going first.
-        let level_field = level >= 4;
-        if level_field {
-            g.see_now();
-        }
+        g.see_now();
         // Each side's small decisions (with `skilled`), and where it's going.
         let mut minds: Vec<(Intel, Tactics, Pos)> = Vec::new();
         if skilled {
@@ -426,18 +389,11 @@ impl Trial {
                     continue;
                 }
                 let intel = Intel::new(&g, owner);
-                let mut t = Tactics::new(&g, &intel, 1);
-                // Whether to fight is what's being asked, so no second-guessing inside.
-                t.sim = false;
-                t.level = level;
-                if level_field {
-                    t.skirmish_phase = Some(0);
-                }
+                let t = Tactics::new(&g, &intel, 1);
                 minds.push((intel, t, goals[i]));
             }
         }
 
-        let _ = towers;
         let ticks = seconds * TICKS_PER_SECOND;
         let left = |g: &Game, i: usize| -> u64 {
             let owner = if i == 0 { me } else { enemy };
@@ -467,9 +423,9 @@ impl Trial {
         let mut quiet = 0;
         let mut before = (left(&g, 0), left(&g, 1));
         for t in 0..ticks {
-            // (On a level field the two sides take turns at deciding first: the
-            // one that decides second has seen the other's orders.)
-            let last_first = level_field && (t as u64 / MICRO_EVERY) % 2 == 1;
+            // (The two sides take turns at deciding first: the one that decides
+            // second has seen the other's orders.)
+            let last_first = (t as u64 / MICRO_EVERY) % 2 == 1;
             let n = minds.len();
             for i in 0..n {
                 let (intel, tactics, objective) = &mut minds[if last_first { n - 1 - i } else { i }];

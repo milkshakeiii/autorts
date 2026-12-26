@@ -312,12 +312,8 @@ impl Field {
             .into_iter()
             .map(|side| {
                 g.order_attack_move(&ids[side], goals[side]);
-                let mut intel = Intel::new(&g, owners[side]);
-                intel.alike = true;
-                let mut t = Tactics::new(&g, &intel, layout);
-                t.set_level(5);
-                t.sim = false;
-                t.skirmish_phase = Some(0);
+                let intel = Intel::new(&g, owners[side]);
+                let t = Tactics::new(&g, &intel, layout);
                 (intel, t)
             })
             .collect();

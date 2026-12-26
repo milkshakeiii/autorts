@@ -1,4 +1,4 @@
-//! For the tests of bot v5's parts: a match just begun, and two sides to set beside each other.
+//! For the tests of the tactical layer's parts: a match just begun, and two sides to set beside each other.
 
 use super::*;
 use crate::Bot;
@@ -7,7 +7,7 @@ use crate::matches::{MapChoice, Setup};
 /// The maps that are exactly their own image: one mirrored, one turned half way round.
 pub(super) const EVEN: [&str; 2] = ["two-fronts", "causeways"];
 
-/// A match of bots v5 just begun, and what turns a place into its twin on the other side.
+/// A match just begun, and what turns a place into its twin on the other side.
 pub(super) fn begun(map: &str, factions: [usize; 2]) -> (Game, [Bot; 2], impl Fn(Pos) -> Pos + Copy) {
     let mut s = Setup::new(factions, ["v5", "v5"], 1, 5);
     s.map = MapChoice::Named(map.to_string());

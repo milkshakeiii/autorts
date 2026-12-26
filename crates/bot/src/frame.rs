@@ -39,11 +39,6 @@ impl Frame {
         Frame { fx: if as_drawn || !west_east { 1 } else { -1 }, fy: if as_drawn || !north_south { 1 } else { -1 } }
     }
 
-    /// The frame of the map as it's drawn.
-    pub fn as_drawn() -> Frame {
-        Frame { fx: 1, fy: 1 }
-    }
-
     /// Something to put places in order by, row by row as this side reads
     /// the map: for going through places, and for choosing between two that
     /// are exactly as good by everything else.
@@ -112,7 +107,7 @@ impl Frame {
 /// whichever is more. `turn` (0 to 3) is which corner of the ring it starts
 /// from, as that side reads the map.
 ///
-/// (Bot v4's rings were round the tile east of its main building's middle,
+/// (The rings were once round the tile east of its main building's middle,
 /// begun from a corner by the compass: one side's first building went up on
 /// the side of its main building toward its patches and the other's on the
 /// side away from them. This is the first thing `mirror::beside_its_image`
@@ -145,7 +140,7 @@ mod tests {
             let (w, h) = (96 * TILE, 64 * TILE);
             let twin = |p: Pos| Pos::new(if west_east { w - p.x } else { p.x }, if north_south { h - p.y } else { p.y });
             let tile_twin = |t: (i32, i32), tw: i32, th: i32| (if west_east { 96 - t.0 - tw } else { t.0 }, if north_south { 64 - t.1 - th } else { t.1 });
-            let (ours, theirs) = (Frame::as_drawn(), Frame { fx: if west_east { -1 } else { 1 }, fy: if north_south { -1 } else { 1 } });
+            let (ours, theirs) = (Frame { fx: 1, fy: 1 }, Frame { fx: if west_east { -1 } else { 1 }, fy: if north_south { -1 } else { 1 } });
             // Places on tile lines, on corners and off them.
             let places: Vec<Pos> = (0..40).map(|i| Pos::new(7 * TILE + (i % 5) * TILE / 2 + (i % 3) * 77, 9 * TILE + (i / 5) * TILE / 2 + (i % 4) * 131)).collect();
             for &p in &places {

@@ -4,13 +4,15 @@
 //! A team is `terran`, `zerg`, or a faction file (one made on the army-building
 //! screen, or one of `data/teams/`). Two ways to run it:
 //!
-//! - **One bot** (`--bots v4`): the teams are what's compared. Every pair of
+//! - **One bot** (`--bots v5`): the teams are what's compared. Every pair of
 //!   teams plays, the same bot running both, from both starts. This is the
 //!   balance run: teams priced the same should win about as often.
-//! - **Two bots** (`--bots v4,v3`): the bots are what's compared. The first
+//! - **Two bots** (`--bots v5x,v5`): the bots are what's compared, a change
+//!   being tried out against the bot without it, say, or the bot against the
+//!   script that rushes (`v5,rush`). The first
 //!   plays each team against the second playing each team (mirrors too), from
 //!   both starts.
-//! - **A bot against itself** (`--bots v4,v4 --same`): the map is what's
+//! - **A bot against itself** (`--bots v5,v5 --same`): the map is what's
 //!   compared. Each team plays itself, the one bot running both sides, so
 //!   nothing differs but the start.
 //!
@@ -26,7 +28,7 @@
 //! played on the map with its two starts' numbers exchanged (`MapChoice::
 //! swapped`): the third and fourth of every four. On the map as drawn player
 //! 1 always sits at start 1, so a side that wins more there has the better
-//! start or the better number, and nothing says which. (Bot v4's matches on
+//! start or the better number, and nothing says which. (The bot's matches on
 //! Two fronts leaned east, and it took a day's tracing to find that part of
 //! it went with the player: maps/README.md, "Found while drawing them", 3n.)
 //! A lean past what chance allows is marked `LEANS` (twice the root of the
@@ -47,7 +49,7 @@ use autorts_bot::matches::{MapChoice, Setup, step};
 use autorts_bot::planner::worth;
 use autorts_sim::world::TICKS_PER_SECOND;
 
-/// A team: its name, and its faction file (`None` for the two built in).
+/// A team: its name, and its faction file (`None` for the two test factions, Terran and Zerg).
 #[derive(Clone)]
 pub struct Team {
     pub name: String,
@@ -202,7 +204,7 @@ fn chance(a: usize, b: usize) -> String {
 
 pub fn league(args: &[String]) -> ExitCode {
     let mut specs: Vec<String> = Vec::new();
-    let mut bots: Vec<String> = vec!["v3".into()];
+    let mut bots: Vec<String> = vec!["v5".into()];
     let (mut games, mut minutes, mut seed) = (4usize, 30u32, 1u64);
     let mut mirrors = false;
     let mut same = false;
@@ -384,7 +386,7 @@ pub fn mirror(args: &[String]) -> ExitCode {
             "--against" => against = true,
             _ => {
                 eprintln!(
-                    "usage: tools mirror [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--map MAP[,MAP]] [--seconds N] [--seed N] [--seeds N] [--against] [--exchanged] [--drafts N]\n  each team plays itself beside the match's image (each player at the other start), and the first tick the two differ is printed\n  --against: the first team plays the second\n  --exchanged: beside the match with the two sides' player numbers exchanged instead\n  --drafts N: N pairs of drafted decks against each other, on each map (the pairs of `tools drafts --seed N`), and teams only if they're given too\n  default: every team of data/teams and the two built in, bot v4, Two fronts and Causeways (the maps that are exactly their own image), 120 seconds, one seed"
+                    "usage: tools mirror [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--map MAP[,MAP]] [--seconds N] [--seed N] [--seeds N] [--against] [--exchanged] [--drafts N]\n  each team plays itself beside the match's image (each player at the other start), and the first tick the two differ is printed\n  --against: the first team plays the second\n  --exchanged: beside the match with the two sides' player numbers exchanged instead\n  --drafts N: N pairs of drafted decks against each other, on each map (the pairs of `tools drafts --seed N`), and teams only if they're given too\n  default: every team of data/teams and the two test factions, Two fronts and Causeways (the maps that are exactly their own image), 120 seconds, one seed"
                 );
                 return ExitCode::FAILURE;
             }

@@ -1,4 +1,4 @@
-//! A careful way across the map (from level 5): one that keeps clear of the enemy.
+//! A careful way across the map: one that keeps clear of the enemy.
 //!
 //! An order to walk somewhere takes the shortest way there, past the enemy's army and under
 //! its towers if that's where the shortest way goes. A raid or a scout is a few units that
@@ -343,7 +343,7 @@ impl Tactics {
             return Going::OnTheWay;
         }
         walk.sent = Some((end, way.made));
-        order_to(g, (self.level, self.home), ids, end, false);
+        order_to(g, self.home, ids, end, false);
         Going::OnTheWay
     }
 
@@ -439,7 +439,7 @@ mod tests {
                         let Some(goal) = layer.open_near(w[1], &[]) else { continue };
                         let field = flow_field(layer, goal);
                         let Some((mut x, mut y)) = layer.open_near(w[0], &[]) else { continue };
-                        while let Some(n) = downhill(layer, &field, x, y) {
+                        while let Some(n) = autorts_sim::terrain::downhill(layer, &field, x, y) {
                             (x, y) = n;
                             near = near.min(Pos::tile_center(x, y).dist(middle));
                         }

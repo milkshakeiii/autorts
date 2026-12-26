@@ -1,14 +1,15 @@
-//! What bot v5's army does (level 5): gather, attack, fall back or answer what's at home, once
-//! a second (`decide5`).
+//! What the army does: gather, attack, fall back or answer what's at home, once a second
+//! (`decide`).
 //!
-//! It began as what bot v4 does (`Tactics::decide` and `think`, with the fights asked about a
-//! second ahead), and it's free to go its own way: nothing older comes through here. What
-//! it's made of is still shared: what the enemy's reckoned to have, how a fight's tried, the
-//! sending.
+//! A fight isn't tried on the tick its answer is wanted. It's asked about on one second's
+//! thinking and answered on the next: set up from where things stand when it's asked, tried
+//! meanwhile (on a helper thread if there are any), and acted on a second later, by which time
+//! things have moved on a little. Everything a decision could want is asked about together, so
+//! it's still one second late and not three; some of those fights turn out not to be wanted.
 //!
 //! Each second goes in this order, and each step has the ones before it to go by:
 //! the enemies at home are sorted into parties; the scouts, the raids and the guards have who
-//! they need, in that order (`jobs`); whoever's left is the army, which decides (`think5`) and
+//! they need, in that order (`jobs`); whoever's left is the army, which decides (`think`) and
 //! is sent; then those with no attack follow it, and the workers are told of what's theirs.
 //!
 //! An attack goes on while others are out: a fight's tried with the army alone, since the rest
@@ -80,14 +81,13 @@ pub struct Ends {
 }
 
 impl Tactics {
-    /// Bot v5's big decisions, once a second.
-    pub(super) fn decide5(&mut self, g: &mut Game, intel: &mut Intel) {
+    /// The big decisions, once a second.
+    pub(super) fn decide(&mut self, g: &mut Game, intel: &mut Intel) {
         let tick = g.world.tick;
         let sec = TICKS_PER_SECOND as u64;
         crate::trace::say(|| self.says(g, intel));
         self.mending.retain(|id| g.world.unit(*id).is_some());
         self.pulled.retain(|id, until| *until > tick && g.world.unit(*id).is_some());
-        self.clouds.retain(|c| c.2 > tick);
 
         // Who does what.
         self.tidy_jobs(g);
@@ -126,7 +126,7 @@ impl Tactics {
         let army: Vec<u32> = if self.mode == Mode::Attack { self.army.iter().copied().collect() } else { out.clone() };
         let reserve: Vec<u32> = fighters.iter().copied().filter(|&id| !self.army.contains(&id) && !self.in_a_lot(id)).collect();
         let anchor = self.anchor(g, &army);
-        self.think5(g, intel, &fighters, &army, &reserve, anchor, rally);
+        self.think(g, intel, &fighters, &army, &reserve, anchor, rally);
 
         // Orders for the army.
         let threat_at = self.parties.army.map(|(p, _)| {
@@ -161,7 +161,7 @@ impl Tactics {
                     .filter(|&id| g.world.unit(id).is_some_and(|u| self.kinds[u.kind].mobile && u.pos.dist(rally) > 4 * T) && !matches!(g.fighter(id).map(|f| &f.order), Some(Order::Move(p)) if *p == rally))
                     .collect();
                 if !go.is_empty() {
-                    order_to(g, (self.level, self.home), &go, rally, false);
+                    order_to(g, self.home, &go, rally, false);
                 }
                 self.wait_apart(g, intel, &waiting, door);
             }
@@ -197,7 +197,7 @@ impl Tactics {
         let at = self.anchor(g, &self.army.iter().copied().collect::<Vec<_>>()).map(|p| self.along(p));
         format!(
             "path {}: door {}, post {}, army at {at:?} headed for {}; {} fighters, {} waiting at the door; target {:?}, split {:?}, doubts {}, answering {:?}, attacks {:?}",
-            self.paths4.0.len(),
+            self.paths.0.len(),
             self.front_door(g),
             self.field.post.at,
             self.along(self.objective),
@@ -236,7 +236,7 @@ impl Tactics {
         let area: i64 = ids.iter().filter_map(|&id| g.world.unit(id)).map(|u| (g.world.kinds[u.kind].radius as i64).pow(2)).sum();
         // (About the room they take up, standing together.)
         let room = area.isqrt() * 13 / 10;
-        let inside = g.buildings.iter().filter(|b| b.owner == me).find(|b| in_or_on(to, (b.x, b.y, g.building_kinds[b.kind].w, g.building_kinds[b.kind].h), intel.alike));
+        let inside = g.buildings.iter().filter(|b| b.owner == me).find(|b| in_or_on(to, (b.x, b.y, g.building_kinds[b.kind].w, g.building_kinds[b.kind].h)));
         if let Some(b) = inside {
             let k = &g.building_kinds[b.kind];
             let c = g.building_center(b);
@@ -286,7 +286,7 @@ impl Tactics {
         });
         let recall: Vec<u32> = strayed.into_iter().filter(|&id| !matches!(g.fighter(id).map(|f| &f.order), Some(Order::Move(p)) if *p == to)).collect();
         if !recall.is_empty() {
-            order_to(g, (self.level, self.home), &recall, to, false);
+            order_to(g, self.home, &recall, to, false);
         }
         self.send(g, &rest, to, close);
     }
@@ -298,9 +298,9 @@ impl Tactics {
     }
 
     /// Once a second: whether to attack, and where; whether to carry on; where to stand when
-    /// attacked. As `think`, with every fight asked about on one second and answered the next.
+    /// attacked. Every fight is asked about on one second and answered the next.
     #[allow(clippy::too_many_arguments)]
-    fn think5(&mut self, g: &Game, intel: &Intel, fighters: &[u32], army: &[u32], reserve: &[u32], anchor: Option<Pos>, rally: Pos) {
+    fn think(&mut self, g: &Game, intel: &Intel, fighters: &[u32], army: &[u32], reserve: &[u32], anchor: Option<Pos>, rally: Pos) {
         let tick = g.world.tick;
         let me = self.me;
         let sec = TICKS_PER_SECOND as u64;
@@ -352,11 +352,11 @@ impl Tactics {
                 let leash = |at: &Pos| threat.is_some() || at.dist(rally) < LEASH * T || g.buildings.iter().any(|b| b.owner == me && g.building_center(b).dist(*at) < 12 * T);
                 if let Some(at) = coming.or(hidden.flatten()).filter(leash) {
                     self.field.hunting = threat.is_none() && !far && at.dist(from) >= UPON * T;
-                    self.defend5(g, intel, fighters, from, at, far, home(at));
+                    self.defend(g, intel, fighters, from, at, far, home(at));
                     return;
                 }
                 self.defend_at = None;
-                self.gather5(g, intel, fighters, from, looked, maxed, all_power);
+                self.gather(g, intel, fighters, from, looked, maxed, all_power);
             }
             Mode::Attack => {
                 let Some(at) = anchor else {
@@ -372,7 +372,7 @@ impl Tactics {
                     self.way_asked = None;
                     self.forget(&[Q::CarryOn, Q::CarryOnRun, Q::OnTheWay]);
                 } else {
-                    self.attack5(g, intel, army, at, looked);
+                    self.attack(g, intel, army, at, looked);
                 }
                 if self.mode == Mode::Attack
                     && let Some((_, threat)) = self.parties.army
@@ -470,7 +470,7 @@ impl Tactics {
     /// Something's near or coming, at `at`: meet it, or give way (at home, to `stand`)? Asked
     /// about every two seconds; the answer to the last asking is acted on here.
     #[allow(clippy::too_many_arguments)]
-    fn defend5(&mut self, g: &Game, intel: &Intel, fighters: &[u32], from: Pos, at: Pos, far: bool, stand: Option<Pos>) {
+    fn defend(&mut self, g: &Game, intel: &Intel, fighters: &[u32], from: Pos, at: Pos, far: bool, stand: Option<Pos>) {
         let tick = g.world.tick;
         let sec = TICKS_PER_SECOND as u64;
         self.attack_asked = None;
@@ -525,7 +525,7 @@ impl Tactics {
     /// Gathered, with nothing coming: whether to go and attack. Asked about every five seconds,
     /// and decided a second on.
     #[allow(clippy::too_many_arguments)]
-    fn gather5(&mut self, g: &Game, intel: &Intel, fighters: &[u32], from: Pos, looked: bool, maxed: bool, all_power: i64) {
+    fn gather(&mut self, g: &Game, intel: &Intel, fighters: &[u32], from: Pos, looked: bool, maxed: bool, all_power: i64) {
         let tick = g.world.tick;
         let sec = TICKS_PER_SECOND as u64;
         self.defend_asked = None;
@@ -600,7 +600,7 @@ impl Tactics {
         self.next_think = tick + 5 * sec;
         // (Those that would go are together, and they close up on the way.)
         let go = self.who_goes(g, fighters);
-        let plan = self.plan5(g, intel, &go, from, looked, false);
+        let plan = self.attack_plan(g, intel, &go, from, looked, false);
         if let Some(plan) = &plan {
             if let Some(sides) = &plan.first {
                 self.ask(Q::Attack, g, sides, 30, false);
@@ -618,7 +618,7 @@ impl Tactics {
                 Asked::Fight
             }
         };
-        self.attack_asked = Some(AttackAsked { plan: plan.map(|p| (p.centre, p.first.is_some(), p.with_workers.is_some())), outmatched, at_home: Asked::Nothing });
+        self.attack_asked = Some(AttackAsked { plan: plan.map(|p| (p.centre, p.first.is_some(), p.with_workers.is_some())), outmatched });
     }
 
 }
@@ -757,16 +757,15 @@ mod tests {
         assert!(high > t.reckoned && high - known >= (t.reckoned - known) * 2, "{high} and then {}, {known} known", t.reckoned);
     }
 
-    /// Buildings that shoot are asked for against an enemy that's all in, and no other. (Bot v4
-    /// has them against any that would win.)
+    /// Buildings that shoot are asked for against an enemy that's all in, and no other.
     #[test]
     fn towers_are_for_an_enemy_thats_all_in() {
-        for (bot, all_in, wanted) in [("v5", false, false), ("v5", true, true), ("v4", false, true)] {
-            let (mut g, mut bots) = crate::matches::Setup::new([0, 0], [bot, "idle"], 1, 5).start().unwrap();
+        for all_in in [false, true] {
+            let (mut g, mut bots) = crate::matches::Setup::new([0, 0], ["v5", "idle"], 1, 5).start().unwrap();
             let t = bots[0].tactics.as_mut().unwrap();
             (t.towers_wanted, t.all_in) = (true, all_in);
             bots[0].act(&mut g);
-            assert_eq!(bots[0].builder.as_ref().unwrap().towers_wanted, wanted, "{bot}, all in {all_in}");
+            assert_eq!(bots[0].builder.as_ref().unwrap().towers_wanted, all_in);
         }
     }
 
@@ -805,7 +804,7 @@ mod tests {
         let sides = (of("wraith", 1, 6), of("firebat", 10, 12));
         t.ask(Q::Safety, &g, &sides, 25, false);
         t.next_safety = u64::MAX;
-        t.decide5(&mut g, intel);
+        t.decide(&mut g, intel);
         assert!(t.exposed, "nothing lost, and the base is gone");
         for all_in in [false, true] {
             t.all_in = all_in;
@@ -827,7 +826,7 @@ mod tests {
             for (n, tiles, gone_for) in [(3, 15, true), (30, 15, false), (3, 32, false)] {
                 let (mut g, mut bots, twin) = begun(map, [0, 0]);
                 let marine = kind(&g, "marine");
-                let post = bots[0].tactics.as_ref().unwrap().paths4.0.len() / 4;
+                let post = bots[0].tactics.as_ref().unwrap().paths.0.len() / 4;
                 let at = bots[0].tactics.as_ref().unwrap().on_path(post);
                 let there = bots[0].tactics.as_ref().unwrap().on_path(post + tiles);
                 let mut ids = [Vec::new(), Vec::new()];
@@ -858,8 +857,8 @@ mod tests {
                     let Some(near) = near else { return None };
                     t.field.hunting = near.dist(from) >= UPON * T;
                     // Asked, and answered a second on.
-                    t.defend5(&g, intel, &ids[i], from, near, false, None);
-                    t.defend5(&g, intel, &ids[i], from, near, false, None);
+                    t.defend(&g, intel, &ids[i], from, near, false, None);
+                    t.defend(&g, intel, &ids[i], from, near, false, None);
                     t.defend_at.map(|p| if i == 0 { p } else { twin(p) })
                 });
                 match goes {

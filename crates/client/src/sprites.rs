@@ -187,6 +187,16 @@ pub struct UnitSprites {
 }
 
 impl UnitSprites {
+    /// The selection ellipse spans 80% of the average width and clears the collision circle.
+    pub(crate) fn selection_ring(&self, width: f32, radius: i32, air: bool) -> (i32, i32) {
+        let mut rx = ((0.4 * width).round() as i32).max(radius + 2);
+        // The walker's narrow side views hide how far its ankle wheels extend (28 px either side).
+        if !air && self.name == "robot2" {
+            rx = rx.max(33);
+        }
+        (rx, rx / 2 + 1)
+    }
+
     pub fn work_frame(&self, ticks: u64) -> usize {
         (ticks * u64::from(self.ground_fps.work) / u64::from(TICKS_PER_SECOND)) as usize
     }
@@ -705,6 +715,32 @@ mod tests {
     }
 
     #[test]
+    fn walker_ring_clears_both_ankle_wheels_only_on_the_ground() {
+        let set = SpriteSet::shared();
+        let walker = set.units.iter().find(|u| u.name == "robot2").unwrap();
+        let width = walker.stand.iter().map(|f| f.w as f32).sum::<f32>() / 8.0;
+        let radius = walker.radius(false);
+        assert_eq!(radius, 19);
+        assert_eq!(walker.selection_ring(width, radius, false), (33, 17));
+        assert_eq!(walker.selection_ring(width, radius, true), (23, 12));
+    }
+
+    #[test]
+    fn ground_robots_fire_from_a_lit_muzzle_in_every_direction() {
+        let set = SpriteSet::shared();
+        for name in ["robot2", "robot2_buggy"] {
+            let u = set.units.iter().find(|u| u.name == name).unwrap();
+            for d in 0..8 {
+                let shot = &u.launch[d];
+                let f = &u.attack[d][shot.frame];
+                let x = (f.ax + shot.dx).round() as usize;
+                let y = (f.ay + shot.dy - shot.lift).round() as usize;
+                assert!(x < f.w && y < f.h && LIGHTS.contains(&(set.pixel(f, x, y) as usize)), "{name} {d}");
+            }
+        }
+    }
+
+    #[test]
     fn robot_forms_keep_their_approved_loops_and_glow() {
         let s = SpriteSet::shared();
         let walker = s.units.iter().find(|u| u.name == "robot2").unwrap();
@@ -726,9 +762,12 @@ mod tests {
             assert_eq!(walker.work[d].len(), 7);
             assert_eq!(walker.air_melee[d].len(), 7);
             assert_eq!(buggy.melee[d].len(), 7);
+            // Half a turn of the 28 px rear tyre, one full turn of the front.
+            assert_eq!(buggy.walk[d].len(), 16);
+            assert_eq!(buggy.stride[d] * buggy.walk[d].len() as f32, 44.0);
             for anim in [&walker.walk, &walker.fly, &walker.special, &walker.death,
                          &walker.air_special, &walker.air_work, &walker.air_death,
-                         &buggy.walk, &buggy.special, &buggy.work, &buggy.death] {
+                         &buggy.special, &buggy.work, &buggy.death] {
                 assert_eq!(anim[d].len(), 8);
             }
             for attack in [&walker.attack, &walker.air_attack, &buggy.attack] {

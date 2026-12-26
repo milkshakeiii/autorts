@@ -1516,7 +1516,8 @@ impl SpriteDemo {
         self.shadows.draw(fb, &self.sprites, &self.world.map, cam, poses);
         for &i in &order {
             if self.selected.contains(&units[i].id) {
-                let (rx, ry) = ring(self.sprite(i), self.world.kinds[units[i].kind].radius / SUB);
+                let radius = self.world.kinds[units[i].kind].radius / SUB;
+                let (rx, ry) = ring(self.sprite(i), radius, self.looks[i].wing.off());
                 ellipse(fb, units[i].pos.x / SUB - cam.x, units[i].pos.y / SUB - ry + RING_BELOW - cam.y, rx, ry);
             }
         }
@@ -1585,7 +1586,7 @@ impl SpriteDemo {
             let s = self.sprite(i);
             let fc = self.looks[i].facing;
             let top = if self.looks[i].wing.off() { s.fly[fc][0].ay } else { s.stand[fc].ay };
-            let (rx, _) = ring(s, self.world.kinds[units[i].kind].radius / SUB);
+            let (rx, _) = ring(s, self.world.kinds[units[i].kind].radius / SUB, self.looks[i].wing.off());
             let (w, x) = (2 * rx, units[i].pos.x / SUB - rx - cam.x);
             let y = units[i].pos.y / SUB - top.round() as i32 - 5 - cam.y;
             if (0..VIEW_H - 3).contains(&y) {
@@ -1758,10 +1759,9 @@ const RING_BELOW: i32 = 3;
 /// rather than centred on them. Henry, on rings the footprint's size centred on the
 /// feet: "the selection circles are a bit low and a bit small, especially for the mega
 /// beast".
-fn ring(s: &UnitSprites, radius: i32) -> (i32, i32) {
-    let w = s.stand.iter().map(|f| f.w as f32).sum::<f32>() / 8.0;
-    let rx = ((0.4 * w).round() as i32).max(radius + 2);
-    (rx, rx / 2 + 1)
+fn ring(s: &UnitSprites, radius: i32, air: bool) -> (i32, i32) {
+    let width = s.stand.iter().map(|f| f.w as f32).sum::<f32>() / 8.0;
+    s.selection_ring(width, radius, air)
 }
 
 /// A filled ellipse in the shadow color, clipped to the map view: a projectile's shadow.

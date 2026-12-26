@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use autorts_bot::intel::Intel;
-use autorts_bot::matches::Setup;
+use autorts_bot::matches::{Setup, Team};
 use autorts_bot::planner::{made_from, worth};
 use autorts_bot::tactics::Tactics;
 use autorts_sim::data::{Ability, AttackType, BuffOn, Cost, Faction, LockdownCondition, Mana, Raises, Unit};
@@ -142,9 +142,9 @@ impl Field {
         let (decks, map) = pair(s.pair, s.seed, None, None);
         let mut setup: Setup = setup_of(&decks, ["v5", "v5"], map, s.seed + s.pair as u64, 20);
         let mine = s.me as usize - 1;
-        let mut f = Faction::parse(setup.custom[mine].as_ref().expect("a deck's faction")).expect("a deck's faction");
+        let mut f = setup.teams[mine].load().expect("a deck's faction");
         let ids = boost(&mut f, what, n);
-        setup.custom[mine] = Some(f.to_toml());
+        setup.teams[mine] = Team::Own(f.to_toml());
         let g = setup.game().expect("a deck's game");
         let faction = g.player(s.me).faction;
         let kinds = Field::armed(&g, faction);

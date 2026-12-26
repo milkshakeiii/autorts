@@ -726,7 +726,7 @@ type Path = Vec<(i32, i32)>;
 /// out are exactly as long, one player's army gathered at its front door and the other's at its
 /// back.)
 pub(crate) fn walk_between(g: &Game, from: Pos, to: Pos) -> Path {
-    let Some(walk) = g.world.layers.iter().find(|l| l.mask == autorts_sim::terrain::WALK && l.clear == 0) else { return Vec::new() };
+    let walk = &g.world.layers[g.world.walk];
     let (sx, sy) = far_way(from, to);
     let (from, to) = (tile_facing(from, (sx, sy)), tile_facing(to, (sx, sy)));
     let (Some(goal), Some(mut at)) = (walk.nearest_open(to.0, to.1 + 3 * sy), walk.nearest_open(from.0, from.1 + 3 * sy)) else { return Vec::new() };

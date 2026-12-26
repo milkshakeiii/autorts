@@ -1,4 +1,4 @@
-# A socket template, made by `cargo run -p autorts-tools -- templates` from data/terran.toml.
+# A socket template, made by `cargo run -p autorts-tools -- templates` from data/test_factions/terran.toml.
 # Don't edit it by hand: change that, and make it again.
 
 [faction]

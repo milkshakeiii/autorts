@@ -1125,7 +1125,8 @@ fn casts_and_healing_play_their_animations() {
 /// its walk again when it's over.
 #[test]
 fn a_climber_in_a_match_shows_its_jump_over_a_cliff() {
-    use autorts_sim::data::{Faction, Movement, RULES_TOML, Rules, TERRAN_TOML};
+    use autorts_sim::data::{Faction, Movement, RULES_TOML, Rules};
+    use autorts_sim::test_factions::TERRAN_TOML;
     use autorts_sim::game::MapResources;
     use autorts_sim::jump::Part;
     use autorts_sim::map::Map;

@@ -6,7 +6,8 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use autorts_sim::check::check_faction;
-use autorts_sim::data::{Faction, RULES_TOML, Rules, TERRAN_TOML, ZERG_TOML};
+use autorts_sim::data::{Faction, RULES_TOML, Rules};
+use autorts_sim::test_factions::{TERRAN_TOML, ZERG_TOML};
 use autorts_sim::points::{Levers, report, snap_costs};
 
 use autorts_sim::teams::BUDGET;
@@ -19,7 +20,7 @@ pub fn teams(args: &[String]) -> ExitCode {
     let only: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
     let mut bad = false;
     let mut rows: Vec<(String, f64, f64, f64, String, usize)> = Vec::new();
-    // The two built in, with their costs raised, for comparison.
+    // The two test factions, with their costs raised, for comparison.
     for (name, text) in [("terran (minimums)", TERRAN_TOML), ("zerg (minimums)", ZERG_TOML)] {
         let mut f = Faction::parse(text).expect("built in");
         snap_costs(&levers, &mut f, &rules);

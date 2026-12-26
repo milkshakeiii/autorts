@@ -2,7 +2,8 @@
 //! Player 1 is Terran and player 2 is Zerg. No upgrades, and no micro: each side
 //! attack-moves at the other.
 
-use crate::data::{RULES_TOML, Rules, TERRAN_TOML, ZERG_TOML};
+use crate::data::{RULES_TOML, Rules};
+use crate::test_factions::{TERRAN_TOML, ZERG_TOML};
 use crate::data::Faction;
 use crate::game::{Game, MapResources};
 use crate::map::Map;

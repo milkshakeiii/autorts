@@ -34,7 +34,7 @@
 //! the demo map, at the low-ground base south-east of player 1's plateau: the plateau's corner in
 //! the top left, its ramp, south face and shadow, the base's patches across the top right and a
 //! main of the team's in the map's place for it, three tiles under them, named BASE; the plateau left clear to climb, but for
-//! the beetle; the three enemies (`DUMMIES`) and a Barracks named ENEMY BASE, with no bot: each enemy stands at its post
+//! the beetle; the three enemies and the building they guard, ENEMY BASE (`YARD_ENEMY`), with no bot: each enemy stands at its post
 //! firing at nothing until one of the player's units comes within 2.5 tiles of it (its aggro
 //! radius, drawn dotted) or it's hit, then fights the nearest, as long as both stay within 6
 //! tiles of its post, and walks back; the unit's side moved only by hand,
@@ -49,7 +49,7 @@
 use autorts_bot::Bot;
 use autorts_sim::art::{BIG_RADIUS, Form};
 use autorts_sim::combat::Target;
-use autorts_sim::data::{Movement, TERRAN_TOML};
+use autorts_sim::data::Movement;
 use autorts_sim::game::Game;
 use autorts_sim::terrain::{Pos, SUB, TILE};
 
@@ -232,7 +232,32 @@ enum YardButton {
 /// against it, about as strong as a Marine or a Zergling. *Claude's picks:* the hammer toad
 /// melee, the 1x1 beetle (throwing stones) ranged and the staff axolotl special, each fighting
 /// with its sprite's own animation for it; the ranged and special ones hit fliers too.
-const DUMMIES: &str = r#"
+///
+/// They're a little faction of their own, with a main building (which the game needs, out of
+/// sight) and the building they're guarding: nothing of the test factions is in the yard.
+const YARD_ENEMY: &str = r#"
+[faction]
+name = "The yard's enemy"
+
+[[building]]
+id = "yard_hall"
+name = "Base"
+hp = 1500
+cost = { matter = 400, energy = 0 }
+size = [4, 3]
+sight = 8
+dropoff = ["matter"]
+start_count = 1
+
+[[building]]
+id = "yard_base"
+name = "Enemy base"
+hp = 1000
+cost = { matter = 150, energy = 0 }
+size = [4, 3]
+sight = 8
+trains = ["yard_toad", "yard_beetle", "yard_axolotl"]
+
 [[unit]]
 id = "yard_toad"
 name = "Toad"
@@ -295,11 +320,11 @@ targets = "both"
 "#;
 
 /// The yard for a unit: player 1 the team (its filled sockets), with nothing in play but its main
-/// building, another of them in view, and the unit; player 2 Terran with the three enemies
-/// added, at their posts round it, and a Barracks under the cliff.
-fn yard(team: &Faction, id: &str, cam: Camera) -> Result<Yard, String> {
+/// building, another of them in view, and the unit; player 2 the yard's own enemy, its three
+/// units at their posts round it, and their building under the cliff.
+fn yard(mode: Mode, team: &Faction, id: &str, cam: Camera) -> Result<Yard, String> {
     let mut ours = templates::playable(team);
-    let mut theirs = Faction::parse(&format!("{TERRAN_TOML}\n{DUMMIES}")).map_err(|e| e.to_string())?;
+    let mut theirs = Faction::parse(YARD_ENEMY).map_err(|e| e.to_string())?;
     let mine = colors::team_of(ours.faction.team_color.as_deref());
     theirs.faction.team_color = Some(colors::TEAM[if mine == 1 { 0 } else { 1 }].0.to_string());
     for u in ours.units.iter_mut().chain(theirs.units.iter_mut()) {
@@ -314,11 +339,11 @@ fn yard(team: &Faction, id: &str, cam: Camera) -> Result<Yard, String> {
     // across and 18 to 22 down, its south face on row 25; the low-ground base's patches on row 22,
     // 31 to 37 across, and its main's place three tiles under them, 34 across. A main of the
     // team's there, the unit by it, the beetle on the plateau by the top of the ramp, the toad
-    // under the south face, the axolotl by the foot of the ramp and the Barracks across from it.
+    // under the south face, the axolotl by the foot of the ramp and the enemy's building across from it.
     // The two halls the game starts with are out of sight.
     let hall = g.buildings.iter().find(|b| b.owner == 1).map(|b| b.kind).ok_or("NO MAIN BUILDING")?;
     g.add_building(hall, 1, 34, 26, true);
-    // Plain names, not the team's or Brood War's.
+    // A plain name, not the team's.
     g.building_kinds[hall].name = "Base".into();
     let at = |x: f64, y: f64| Pos::new((x * TILE as f64) as i32, (y * TILE as f64) as i32);
     let k = g.unit_kind_index(0, id).ok_or("NOT IN THE TEAM")?;
@@ -332,12 +357,10 @@ fn yard(team: &Faction, id: &str, cam: Camera) -> Result<Yard, String> {
         let k = g.unit_kind_index(1, dummy).ok_or("NO DUMMY")?;
         foes.push(g.spawn_unit(2, k, p));
     }
-    if let Some(b) = g.building_kind_index(1, "barracks") {
-        g.add_building(b, 2, 33, 18, true);
-        g.building_kinds[b].name = "Enemy base".into();
-    }
+    let base = g.building_kind_index(1, "yard_base").ok_or("NO ENEMY BASE")?;
+    g.add_building(base, 2, 33, 18, true);
     let bots = vec![Bot::new("idle", &g, 1, 7)?, Bot::new("idle", &g, 2, 7)?];
-    let mut play = Play::yard(g, bots, 1);
+    let mut play = Play::yard(mode, g, bots, 1);
     play.manual = true;
     play.selection = Selection::Units(vec![ours]);
     let hp = foes.iter().map(|&f| play.game.fighter(f).map_or(0, |f| f.hp)).collect();
@@ -450,7 +473,7 @@ impl Editor {
     /// The tabs along the top while the campaign holds the team's screen back: a unit
     /// each, by name.
     fn unit_tabs(&self) -> Vec<(String, Rect, String)> {
-        let mut x = 76;
+        let mut x = 76 + text_width(self.mode().title()) + 12;
         let mut out = Vec::new();
         for id in &self.only_units {
             let Some(u) = self.faction.unit(id) else { continue };
@@ -462,6 +485,12 @@ impl Editor {
         out
     }
 
+    /// The button for what PLAY is against: a test faction, as on the team's screen. (In the
+    /// campaign it's the level.)
+    fn unit_enemy(&self) -> Option<(Rect, String)> {
+        self.top_buttons().into_iter().find(|b| b.0 == Top::Enemy).map(|(_, r, label)| ((W - 64 - r.2, 2, r.2, r.3), label))
+    }
+
     /// The unit screen's unit, if it's open.
     pub fn unit_open(&self) -> Option<&str> {
         self.unit.as_deref().map(|u| u.id.as_str())
@@ -469,11 +498,11 @@ impl Editor {
 
     /// Makes the yard from the team as it is now, looking where it looked.
     fn make_yard(&mut self) {
-        let team = self.faction.clone();
+        let (mode, team) = (self.mode(), self.faction.clone());
         let Some(u) = self.unit.as_deref_mut() else { return };
         let cam = u.yard.as_ref().map_or(START_CAM, |y| y.cam);
         u.made_from = team.to_toml();
-        u.yard = yard(&team, &u.id, cam);
+        u.yard = yard(mode, &team, &u.id, cam);
     }
 
     /// One tick: the yard goes on, made again if the team has changed.
@@ -649,6 +678,10 @@ impl Editor {
         }
         if inside(play_rect(), p) {
             self.play();
+            return;
+        }
+        if self.unit_enemy().is_some_and(|b| inside(b.0, p)) {
+            self.top(&Top::Enemy);
             return;
         }
         if let Some((id, ..)) = self.unit_tabs().into_iter().find(|t| inside(t.1, p)) {
@@ -845,19 +878,31 @@ impl Editor {
         fb.fill_rect(0, TOP_H - 1, W, 1, palette::BLACK);
         self.small_button(fb, back_rect(), if self.only_units.is_empty() { "< TEAM" } else { "MENU" }, palette::TEXT_DIM);
         self.small_button(fb, play_rect(), "PLAY", palette::BAR_WORK);
+        // The mode it's part of, then the team and the unit, or the units' tabs.
+        let mode = self.mode().title();
+        text(fb, 76, 6, mode, palette::BAR_BUILD);
+        let x = 76 + text_width(mode) + 12;
         if self.only_units.is_empty() {
             let name = self.faction.unit(&u.id).map_or(String::new(), |x| x.name.to_uppercase());
-            let title = format!("{}  >  {name}", self.faction.faction.name.to_uppercase());
-            text(fb, 76, 6, &clip(&title, (MID_X + 120 - 76) / ADVANCE), palette::WHITE);
+            // (The team's name is what gives way when there isn't room for both.)
+            let unit = format!("  >  {name}");
+            let room = (MID_X + 120 - x) / ADVANCE;
+            let team = clip(&self.faction.faction.name.to_uppercase(), (room - unit.chars().count() as i32).max(4));
+            text(fb, x, 6, &clip(&(team + &unit), room), palette::WHITE);
         }
         for (id, r, label) in self.unit_tabs() {
             self.small_button(fb, r, &label, if id == u.id { palette::WHITE } else { palette::TEXT_DIM });
         }
+        let mut right = W - 60;
+        if let Some((r, label)) = self.unit_enemy() {
+            self.small_button(fb, r, &label, palette::TEXT_DIM);
+            right = r.0;
+        }
         let saved = if self.dirty { "NOT SAVED" } else { "SAVED" };
-        let sx = W - 60 - 8 - text_width(saved);
+        let sx = right - 8 - text_width(saved);
         text(fb, sx, 6, saved, palette::TEXT_DIM);
         if let Some((m, _)) = &self.message {
-            let x = MID_X + 128;
+            let x = self.unit_tabs().iter().map(|t| t.1.0 + t.1.2 + 8).fold(MID_X + 128, i32::max);
             text(fb, x, 6, &clip(m, (sx - 8 - x) / ADVANCE), palette::BAR_BUILD);
         }
     }
@@ -1135,7 +1180,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("autorts-unit-screen-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("replays")).unwrap();
-        let mut e = Editor::open_last(&d.join("replays"));
+        let mut e = Editor::open_last(&d.join("replays"), Mode::Sockets);
         e.open(&Source::Example(1));
         e
     }
@@ -1169,6 +1214,7 @@ mod tests {
         let mut e = Editor::campaign(Box::new(c));
         // The level's new unit, and a tab for each unit that plays in it.
         assert_eq!(e.unit_open(), Some("fighter_2"));
+        assert_eq!((e.mode(), yard_of(&e).play.mode), (Mode::Campaign, Mode::Campaign));
         let tabs: Vec<String> = e.unit_tabs().into_iter().map(|t| t.2).collect();
         assert_eq!(tabs, ["WORKER", "FIGHTER", "SECOND FIGHTER"]);
         let tab = e.unit_tabs()[1].1;

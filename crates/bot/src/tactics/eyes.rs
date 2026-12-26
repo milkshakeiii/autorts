@@ -750,7 +750,7 @@ impl Tactics {
             return;
         }
         self.lookout.ways_at = Some(tick);
-        let Some(n) = g.world.layers.iter().position(|l| l.mask == WALK && l.clear == 0) else { return };
+        let n = g.world.walk;
         let (w, h) = (g.world.layers[n].w, g.world.layers[n].h);
         let plain = Way::over(g, n, intel.enemy_home, vec![0; (w * h) as usize], intel.home);
         let mut halls = self.halls(g);
@@ -831,7 +831,7 @@ impl Tactics {
     /// in; and else as near as may be. `None` with nowhere to see it from.
     fn stand_by(&self, g: &Game, intel: &Intel, kind: usize, watch: Pos, off: i64) -> Option<Pos> {
         let layer = &g.world.layers[g.world.kinds[kind].layer];
-        let walk = g.world.layers.iter().find(|l| l.mask == WALK && l.clear == 0)?;
+        let walk = &g.world.layers[g.world.walk];
         let flies = g.combat_kinds[kind].flies;
         let home = layer.open_near_of(intel.home, &[], Some(intel.home))?;
         let ground = layer.ground(home.0, home.1);
@@ -1075,7 +1075,7 @@ mod tests {
     #[test]
     fn who_looks_and_where_is_the_same_from_both_ends() {
         for map in EVEN {
-            let (mut g, mut bots, twin) = begun(map, [0, 0]);
+            let (mut g, mut bots, twin) = begun(map, [Terran, Terran]);
             let homes = [bots[0].intel.home, bots[1].intel.home];
             armies(&mut g, homes[0], homes[1], twin);
             // (More of them than anybody needs, so that a watcher or two is little.)
@@ -1121,7 +1121,7 @@ mod tests {
     #[test]
     fn a_scout_passes_a_worker() {
         for foe in ["scv", "marine"] {
-            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
             let homes = [bots[0].intel.home, bots[1].intel.home];
             let from = off(homes[0], homes[1], 30, 0);
             let id = {
@@ -1143,7 +1143,7 @@ mod tests {
     #[test]
     fn a_scout_keeps_clear_of_where_another_died() {
         for map in EVEN {
-            let (g, mut bots, _) = begun(map, [0, 0]);
+            let (g, mut bots, _) = begun(map, [Terran, Terran]);
             let b = &mut bots[0];
             b.intel.known.clear();
             let t = b.tactics.as_mut().unwrap();
@@ -1172,7 +1172,7 @@ mod tests {
     #[test]
     fn a_scout_goes_round_a_tower() {
         for map in EVEN {
-            let (mut g, mut bots, _) = begun(map, [0, 0]);
+            let (mut g, mut bots, _) = begun(map, [Terran, Terran]);
             let b = &mut bots[0];
             b.intel.known.clear();
             let k = kind(&g, "vulture");
@@ -1217,7 +1217,7 @@ mod tests {
     /// isn't the army's or the scouts' to send.
     #[test]
     fn what_detects_stays_with_the_army() {
-        let (mut g, mut bots, _) = begun("causeways", [0, 0]);
+        let (mut g, mut bots, _) = begun("causeways", [Terran, Terran]);
         let homes = [bots[0].intel.home, bots[1].intel.home];
         let eye = (0..g.units.len()).find(|&k| g.combat_kinds[k].detects() && g.units[k].gather.is_empty() && !g.combat_kinds[k].flies && g.world.kinds[k].speed > 0).or_else(|| (0..g.units.len()).find(|&k| g.combat_kinds[k].detects() && g.units[k].gather.is_empty() && g.world.kinds[k].speed > 0)).unwrap();
         let marine = kind(&g, "marine");
@@ -1252,7 +1252,7 @@ mod tests {
     #[test]
     fn what_a_watcher_sees_coming_is_told() {
         for advises in [true, false] {
-            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
             let homes = [bots[0].intel.home, bots[1].intel.home];
             let marine = kind(&g, "marine");
             let post = off(homes[0], homes[1], 34, 0);
@@ -1283,7 +1283,7 @@ mod tests {
     /// a good deal the stronger.
     #[test]
     fn whats_told_of_doesnt_leap_about() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let homes = [bots[0].intel.home, bots[1].intel.home];
         let marine = kind(&g, "marine");
         let at = [12, -12].map(|across| off(homes[0], homes[1], 36, across));
@@ -1320,7 +1320,7 @@ mod tests {
     /// about, and goes back and stands there once they're gone.
     #[test]
     fn a_watcher_goes_back_to_its_post() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let homes = [bots[0].intel.home, bots[1].intel.home];
         let marine = kind(&g, "marine");
         let post = off(homes[0], homes[1], 30, 0);
@@ -1362,7 +1362,7 @@ mod tests {
     fn a_watcher_isnt_sent_to_and_fro() {
         let mut tried = 0;
         for map in EVEN {
-            let (mut g, mut bots, twin) = begun(map, [0, 0]);
+            let (mut g, mut bots, twin) = begun(map, [Terran, Terran]);
             let homes = [bots[0].intel.home, bots[1].intel.home];
             armies(&mut g, homes[0], homes[1], twin);
             // (Bases of its own make more ways to watch.)
@@ -1403,7 +1403,7 @@ mod tests {
     /// A fighter that detects is one of the army's again once it's all there is left of it.
     #[test]
     fn the_last_fighter_left_is_the_army() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let homes = [bots[0].intel.home, bots[1].intel.home];
         let eye = (0..g.units.len()).find(|&k| g.combat_kinds[k].detects() && g.units[k].gather.is_empty() && g.world.kinds[k].speed > 0).unwrap();
         let marine = kind(&g, "marine");
@@ -1432,7 +1432,7 @@ mod tests {
     #[test]
     fn no_worker_scouts_while_the_base_falls() {
         let goes = |foes: i64, workers: usize| {
-            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
             let homes = [bots[0].intel.home, bots[1].intel.home];
             (0..2 * SEC).for_each(|_| g.step());
             let ours: Vec<u32> = g.world.units.iter().filter(|u| u.owner == 1 && g.jobs.contains_key(&u.id)).map(|u| u.id).collect();
@@ -1457,7 +1457,7 @@ mod tests {
     /// longer, so another goes.
     #[test]
     fn one_thats_boxed_in_is_no_scout() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let homes = [bots[0].intel.home, bots[1].intel.home];
         let k = kind(&g, "vulture");
         let id = g.spawn_unit(1, k, off(homes[0], homes[1], 6, 0));
@@ -1477,7 +1477,7 @@ mod tests {
     /// to spend: it isn't called home when it's hurt.
     #[test]
     fn the_player_can_take_over_a_scout() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let homes = [bots[0].intel.home, bots[1].intel.home];
         let k = kind(&g, "vulture");
         let id = g.spawn_unit(1, k, off(homes[0], homes[1], 20, 0));
@@ -1497,7 +1497,7 @@ mod tests {
     /// whoever wants as many (`parity` in the build layer).
     #[test]
     fn a_hall_going_up_is_known_at_once() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let homes = [bots[0].intel.home, bots[1].intel.home];
         g.world.tick = 120 * SEC;
         let hall = g.buildings.iter().find(|b| b.owner == 2).unwrap().kind;

@@ -1,7 +1,7 @@
 //! `tools league`: bots and teams played against each other, many matches at
 //! once, without graphics.
 //!
-//! A team is `terran`, `zerg`, or a faction file (one made on the army-building
+//! A team is `terran` or `zerg` (the test factions), or a faction file (one made on the army-building
 //! screen, or one of `data/teams/`). Two ways to run it:
 //!
 //! - **One bot** (`--bots v5`): the teams are what's compared. Every pair of
@@ -45,29 +45,29 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use autorts_bot::matches::{MapChoice, Setup, step};
+use autorts_bot::matches::{self, MapChoice, Setup, step};
 use autorts_bot::planner::worth;
+use autorts_sim::test_factions::TestFaction;
 use autorts_sim::world::TICKS_PER_SECOND;
 
-/// A team: its name, and its faction file (`None` for the two test factions, Terran and Zerg).
+/// A team in a league, by name.
 #[derive(Clone)]
 pub struct Team {
     pub name: String,
     /// What it was asked for as: `terran`, `zerg` or the file's path.
     pub spec: String,
-    pub builtin: usize,
-    pub text: Option<String>,
+    pub team: matches::Team,
 }
 
 pub fn load_team(spec: &str) -> Result<Team, String> {
     match spec {
-        "terran" => Ok(Team { name: "terran".into(), spec: spec.into(), builtin: 0, text: None }),
-        "zerg" => Ok(Team { name: "zerg".into(), spec: spec.into(), builtin: 1, text: None }),
+        // The test factions, by name.
+        name if let Some(f) = TestFaction::from_name(name) => Ok(Team { name: name.into(), spec: spec.into(), team: matches::Team::Test(f) }),
         path => {
             let text = std::fs::read_to_string(path).map_err(|e| format!("can't read {path}: {e}"))?;
             autorts_sim::data::Faction::parse(&text).map_err(|e| format!("{path}: {e}"))?;
             let name = Path::new(path).file_stem().map_or(path.to_string(), |s| s.to_string_lossy().into_owned());
-            Ok(Team { name, spec: spec.into(), builtin: 0, text: Some(text) })
+            Ok(Team { name, spec: spec.into(), team: matches::Team::Own(text) })
         }
     }
 }
@@ -124,11 +124,10 @@ pub fn setup_for(teams: &[Team], bots: &[String], m: (usize, usize, usize, usize
     // Player 1 is whoever has start 1.
     let (t1, t2, b1, b2) = if start == 1 { (ta, tb, ba, bb) } else { (tb, ta, bb, ba) };
     Setup {
-        factions: [teams[t1].builtin, teams[t2].builtin],
+        teams: [teams[t1].team.clone(), teams[t2].team.clone()],
         bots: [bots[b1].clone(), bots[b2].clone()],
         seed,
         max_minutes: minutes,
-        custom: [teams[t1].text.clone(), teams[t2].text.clone()],
         map: map.clone(),
     }
 }
@@ -180,7 +179,7 @@ pub fn play(setup: &Setup) -> Result<(Option<u8>, f64, [SideStats; 2]), String> 
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: tools league [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--games N] [--minutes N] [--seed N] [--map MAP] [--mirrors] [--same] [--quiet]\n       tools league --replay TEAM_A TEAM_B BOT_A BOT_B START SEED [MINUTES] [--map MAP] [--swapped] [--log] [--save FILE]\n  a team is terran, zerg or a faction file; --dir takes every .toml in a folder (default data/teams)\n  a map is a built-in map's name or a map file (its resources file beside it, ending .toml); default the demo map\n  --games is matches for each pairing (default 4); one bot compares the teams, two compare the bots\n  --same, with two bots: only matches where both play the same team"
+        "usage: tools league [--teams A,B,... | --dir DIR] [--bots BOT[,BOT]] [--games N] [--minutes N] [--seed N] [--map MAP] [--mirrors] [--same] [--quiet]\n       tools league --replay TEAM_A TEAM_B BOT_A BOT_B START SEED [MINUTES] [--map MAP] [--swapped] [--log] [--save FILE]\n  a team is terran or zerg (the test factions) or a faction file; --dir takes every .toml in a folder (default data/teams)\n  a map is a built-in map's name or a map file (its resources file beside it, ending .toml); default the demo map\n  --games is matches for each pairing (default 4); one bot compares the teams, two compare the bots\n  --same, with two bots: only matches where both play the same team"
     );
     ExitCode::FAILURE
 }

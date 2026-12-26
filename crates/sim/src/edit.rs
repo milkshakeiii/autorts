@@ -1,3 +1,7 @@
+//! The rules of **free design**, one of the game's four modes (the client's `mode.rs` lists
+//! them), with `points` for what a team costs. The other two that design on the same screen,
+//! the socket mode and the campaign, use what's here within their sockets.
+//!
 //! Changing a faction on the army-building screen: the minimal kit a new faction
 //! starts with, adding and removing units, buildings and research, and the wires
 //! between them.
@@ -852,7 +856,8 @@ pub fn node_id(n: &Node) -> &str {
 mod tests {
     use super::*;
     use crate::check::{Kind, check_faction};
-    use crate::data::{RULES_TOML, Rules, TERRAN_TOML};
+    use crate::data::{RULES_TOML, Rules};
+    use crate::test_factions::TERRAN_TOML;
 
     fn problems(f: &Faction) -> Vec<String> {
         check_faction(f, &Rules::parse(RULES_TOML).unwrap()).into_iter().filter(|p| p.kind != Kind::CostRule).map(|p| p.to_string()).collect()

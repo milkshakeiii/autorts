@@ -479,7 +479,7 @@ mod tests {
     /// good one between them makes up for those before it. It steps back a little, not home.
     #[test]
     fn an_attack_isnt_turned_round_by_one_bad_answer() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let (ids, at) = attacking(&mut g, &mut bots[0], 10);
         each_looks(&mut g, &mut bots);
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
@@ -505,7 +505,7 @@ mod tests {
     fn a_fight_thats_won_isnt_left() {
         let last_one = Prediction { mine: 5800, mine_lost: 30, theirs: 50, theirs_lost: 1 };
         for (p, stays) in [(last_one, true), (WON, true), (AWFUL, false)] {
-            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
             let (ids, at) = attacking(&mut g, &mut bots[0], 10);
             each_looks(&mut g, &mut bots);
             let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
@@ -520,7 +520,7 @@ mod tests {
     /// whether it has closed up or not; and nobody boxed in or far behind is waited for.
     #[test]
     fn closing_up_comes_to_an_end() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let marine = kind(&g, "marine");
         let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
         let at = off(home, enemy, 45, 0);
@@ -553,7 +553,7 @@ mod tests {
     #[test]
     fn at_the_supply_limit_with_a_bank_it_attacks() {
         for advises in [true, false] {
-            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
             let (ids, _) = attacking(&mut g, &mut bots[0], 40);
             let marine = kind(&g, "marine");
             let rax = g.world.map.width() as i32 / 4;
@@ -587,9 +587,9 @@ mod tests {
     /// with what an upgraded one still stands for.
     #[test]
     fn a_building_with_three_places_makes_three_at_once() {
-        let (mut g, mut bots, _) = begun("two-fronts", [1, 1]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Zerg, Zerg]);
         g.players[0].matter_milli = 100_000_000;
-        let pool = g.building_kind_index(1, "spawning_pool").unwrap();
+        let pool = g.building_kind_index(g.player(1).faction, "spawning_pool").unwrap();
         let (x, y) = off(bots[0].intel.home, bots[0].intel.enemy_home, 8, 0).tile();
         g.add_building(pool, 1, x, y, true);
         let t = bots[0].tactics.as_mut().unwrap();
@@ -607,7 +607,7 @@ mod tests {
     #[test]
     fn a_strong_army_isnt_kept_home_by_what_might_be() {
         for advises in [true, false] {
-            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
             let marine = kind(&g, "marine");
             let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
             let (ids, at) = attacking(&mut g, &mut bots[0], 28);
@@ -639,7 +639,7 @@ mod tests {
     #[test]
     fn a_fight_near_even_is_left_at_the_second_bad_answer() {
         let near = Prediction { mine: 1000, mine_lost: 1000, theirs: 1000, theirs_lost: 700 };
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let (ids, at) = attacking(&mut g, &mut bots[0], 10);
         each_looks(&mut g, &mut bots);
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
@@ -659,7 +659,7 @@ mod tests {
     /// them it'd go well: till most of them are there, and no longer than it takes.
     #[test]
     fn an_attack_in_doubt_waits_for_the_rest() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let marine = kind(&g, "marine");
         let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
         let (ids, at) = attacking(&mut g, &mut bots[0], 10);
@@ -709,7 +709,7 @@ mod tests {
     #[test]
     fn a_handful_dont_attack_by_themselves() {
         let goes = |n: usize, what: Option<usize>, trains: bool, since: u64| {
-            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
             g.world.tick = 1000 * SEC;
             let at = off(bots[0].intel.home, bots[0].intel.enemy_home, 20, 0);
             let k = what.unwrap_or_else(|| kind(&g, "marine"));
@@ -724,7 +724,7 @@ mod tests {
         assert!(!goes(FEWEST - 1, None, true, 20) && goes(FEWEST, None, true, 20));
         assert!(goes(2, None, false, 20));
         assert!(goes(2, None, true, 70), "nobody's been made for a minute: there's no more to wait for");
-        let (g, ..) = begun("two-fronts", [0, 0]);
+        let (g, ..) = begun("two-fronts", [Terran, Terran]);
         let dear = (0..g.units.len()).filter(|&k| !g.combat_kinds[k].attacks.is_empty() && g.units[k].gather.is_empty()).max_by_key(|&k| worth(&g, k)).unwrap();
         let n = (FEWEST_WORTH as usize).div_ceil(worth(&g, dear) as usize);
         assert!(n < FEWEST && goes(n, Some(dear), true, 20), "{n} of the dearest");
@@ -735,7 +735,7 @@ mod tests {
     #[test]
     fn nobody_is_sent_where_there_is_no_way_in() {
         for map in EVEN {
-            let (mut g, bots, twin) = begun(map, [0, 0]);
+            let (mut g, bots, twin) = begun(map, [Terran, Terran]);
             let (marine, small) = (kind(&g, "marine"), g.building_kinds.iter().position(|b| (b.w, b.h) == (2, 2)).unwrap());
             let homes = [bots[0].intel.home, bots[1].intel.home];
             let layer = g.world.kinds[marine].layer;

@@ -772,7 +772,7 @@ mod tests {
     fn each_side_sends_the_others_raid_turned_round() {
         for map in EVEN {
             for name in ["vulture", "wraith"] {
-                let (mut g, mut bots, twin) = begun(map, [0, 0]);
+                let (mut g, mut bots, twin) = begun(map, [Terran, Terran]);
                 let k = kind(&g, name);
                 let homes = [bots[0].intel.home, bots[1].intel.home];
                 // The riders stand in a row across the way there, two and two as near as each
@@ -868,7 +868,7 @@ mod tests {
     #[test]
     fn only_those_who_would_get_away_go() {
         let begin = |ours: &str, theirs: &str, n: i32| {
-            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
             let (a, b) = (kind(&g, ours), kind(&g, theirs));
             let homes = [bots[0].intel.home, bots[1].intel.home];
             let mine = some(&mut g, 1, a, Pos::new(homes[0].x, homes[0].y + 5 * TILE), n);
@@ -924,7 +924,7 @@ mod tests {
     #[test]
     fn a_raid_sets_out_from_one_place() {
         for ahead in [1, 5] {
-            let (mut g, bots, _) = begun("two-fronts", [0, 0]);
+            let (mut g, bots, _) = begun("two-fronts", [Terran, Terran]);
             let [mut b, _] = bots;
             let homes = [b.intel.home, b.intel.enemy_home];
             let rider = kind(&g, "vulture");
@@ -949,7 +949,7 @@ mod tests {
             // The way they'd go with nothing on it, and then with a tower in the middle of that.
             let mut tower_at: Option<Pos> = None;
             for with in [false, true] {
-                let (mut g, bots, _) = begun("two-fronts", [0, 0]);
+                let (mut g, bots, _) = begun("two-fronts", [Terran, Terran]);
                 let [mut b, _] = bots;
                 let k = kind(&g, name);
                 let flies = g.combat_kinds[k].flies;
@@ -997,7 +997,7 @@ mod tests {
     /// base, and goes home from there once that's empty.
     #[test]
     fn a_raid_leaves_when_defenders_come_and_goes_on_to_the_next_base() {
-        let (mut g, bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, bots, _) = begun("two-fronts", [Terran, Terran]);
         let [mut b, _] = bots;
         let homes = [b.intel.home, b.intel.enemy_home];
         let (rider, foe) = (kind(&g, "vulture"), kind(&g, "marine"));
@@ -1043,7 +1043,7 @@ mod tests {
     /// told nothing else, go on to the workers.
     #[test]
     fn raiders_dont_stay_for_a_building() {
-        let (mut g, bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, bots, _) = begun("two-fronts", [Terran, Terran]);
         let [mut b, _] = bots;
         let homes = [b.intel.home, b.intel.enemy_home];
         let rider = kind(&g, "vulture");
@@ -1082,7 +1082,7 @@ mod tests {
     #[test]
     fn a_raid_keeps_off_the_armys_target() {
         for armys in [0, 1] {
-            let (mut g, bots, _) = begun("two-fronts", [0, 0]);
+            let (mut g, bots, _) = begun("two-fronts", [Terran, Terran]);
             let [mut b, _] = bots;
             let homes = [b.intel.home, b.intel.enemy_home];
             let rider = kind(&g, "vulture");
@@ -1105,7 +1105,7 @@ mod tests {
     /// over, and that base left alone for a while.
     #[test]
     fn a_raid_gives_up_a_way_thats_shut() {
-        let (mut g, bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, bots, _) = begun("two-fronts", [Terran, Terran]);
         let [mut b, _] = bots;
         let homes = [b.intel.home, b.intel.enemy_home];
         let rider = kind(&g, "vulture");
@@ -1140,7 +1140,7 @@ mod tests {
     /// they're there.
     #[test]
     fn a_raid_goes_back_to_an_army_thats_gone_on() {
-        let (mut g, bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, bots, _) = begun("two-fronts", [Terran, Terran]);
         let [mut b, _] = bots;
         let homes = [b.intel.home, b.intel.enemy_home];
         let rider = kind(&g, "vulture");
@@ -1181,7 +1181,7 @@ mod tests {
     /// them that's badly hurt goes home, while the other goes on.
     #[test]
     fn a_raid_doesnt_stop_for_what_it_can_pass() {
-        let (mut g, bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, bots, _) = begun("two-fronts", [Terran, Terran]);
         let [mut b, _] = bots;
         let homes = [b.intel.home, b.intel.enemy_home];
         let (rider, slow) = (kind(&g, "vulture"), kind(&g, "marine"));
@@ -1219,7 +1219,7 @@ mod tests {
     /// it waits at the front door like anybody new.
     #[test]
     fn a_hurt_scout_goes_home_before_it_fights_again() {
-        let (mut g, bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, bots, _) = begun("two-fronts", [Terran, Terran]);
         let [mut b, _] = bots;
         let homes = [b.intel.home, b.intel.enemy_home];
         let k = kind(&g, "vulture");

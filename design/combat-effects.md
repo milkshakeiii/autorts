@@ -8,8 +8,8 @@ to show the whole circle. In a match it follows the detector's actual sight rang
 
 ## E1 · Inventory
 
-The baseline is the match renderer at `ab8e82f`. The lists cover [Terran](../data/terran.toml),
-[Zerg](../data/zerg.toml) and the 17 [designed teams](../data/teams). The editor can rename
+The baseline is the match renderer at `ab8e82f`. The lists cover [Terran](../data/test_factions/terran.toml),
+[Zerg](../data/test_factions/zerg.toml) and the 17 [designed teams](../data/teams). The editor can rename
 an ability or put it on another sprite. Rendering follows the rule, even if the name changes.
 
 ### Abilities

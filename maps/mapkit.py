@@ -27,7 +27,7 @@ import os
 LOW, HIGH, CLIFF, RAMP, WATER, MATTER, ENERGY, START1, START2, BASE = '.', "'", '#', '/', '~', 'M', 'E', '1', '2', 'B'
 WALK = {LOW, HIGH, RAMP, START1, START2, BASE}
 RESOURCES_TOML = "# Resource amounts (placeholders, as the demo map's; see maps/README.md).\nmatter_per_patch = 1500\nenergy_per_node = 1500\n"
-# A Marine's pace (2.98 tiles a second in data/terran.toml), for turning a walk into seconds.
+# A Marine's pace (2.98 tiles a second in data/test_factions/terran.toml), for turning a walk into seconds.
 TILES_PER_SECOND = 3.0
 
 
@@ -599,7 +599,7 @@ class Measured:
     def long_walks(self, within=24):
         """Energy nodes that are near a start or a base spot as the crow flies and a long
         walk from it: (the node, the spot, tiles straight, tiles on foot). A bot that
-        measures straight (as bot v4 does, out to 24 tiles) builds on these and its
+        measures straight (as the bot does, out to 24 tiles) builds on these and its
         workers then walk the long way round."""
         out = []
         spots = [(self.starts[1][0], self.starts[1][1])] + sorted((min(x for x, _ in g), min(y for _, y in g)) for g in self.base_spots)

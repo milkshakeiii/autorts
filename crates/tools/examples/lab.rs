@@ -11,7 +11,8 @@
 //! attacks, buffs, blinks and mana burning against what the points rules say they're worth.
 
 use autorts_bot::fight::{Side, SimUnit, predict};
-use autorts_sim::data::{Ability, AttackType, Area, AreaShape, Faction, FactionInfo, Movement, TERRAN_TOML, Targets, Unit, ZERG_TOML};
+use autorts_sim::data::{Ability, AttackType, Area, AreaShape, Faction, FactionInfo, Movement, Targets, Unit};
+use autorts_sim::test_factions::{TERRAN_TOML, ZERG_TOML};
 use autorts_sim::game::Game;
 use autorts_sim::terrain::{Pos, SUB, TILE};
 

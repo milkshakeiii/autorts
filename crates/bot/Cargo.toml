@@ -1,6 +1,6 @@
 [package]
 name = "autorts-bot"
-description = "The bot: the tactical layer that runs units, build orders, and the reference bots."
+description = "The one bot (tactics, planning and building), and the matches and replays it plays in."
 version.workspace = true
 edition.workspace = true
 

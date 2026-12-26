@@ -1,4 +1,4 @@
-//! The campaign: one screen after another (Henry, 2026-12-19: "Just keep it as a
+//! **The campaign** (`Mode::Campaign`): one screen after another (Henry, 2026-12-19: "Just keep it as a
 //! progression from one screen to the next. The player shouldn't even need to
 //! figure out they have to press build team before pressing play, it should just
 //! go to the right screen").

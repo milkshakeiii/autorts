@@ -1,7 +1,7 @@
-//! A scripted opening: a simple build-order player for either faction. It keeps
+//! A scripted opening: a simple build-order player for either test faction. It keeps
 //! workers coming, keeps supply ahead, puts up a short list of buildings at set
-//! worker counts, expands, and staffs energy buildings. It's the stage 3 check of
-//! the economy, and a first draft of reference bot 0's build-order layer.
+//! worker counts, expands, and staffs energy buildings. For testing only: it was stage 3's check
+//! of the economy, and isn't one of the bots (`autorts_bot`).
 
 use crate::data::{Cost, Resource};
 use crate::game::{Game, Job, dist_to_rect};

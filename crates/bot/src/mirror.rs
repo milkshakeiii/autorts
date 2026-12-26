@@ -472,9 +472,8 @@ pub fn beside_its_image(setup: &Setup, seconds: u32) -> Result<Option<Difference
 pub fn with_players_exchanged(setup: &Setup, seconds: u32) -> Result<Option<Difference>, String> {
     let (mut a, mut bots_a) = setup.start()?;
     let other = Setup {
-        factions: [setup.factions[1], setup.factions[0]],
         bots: [setup.bots[1].clone(), setup.bots[0].clone()],
-        custom: [setup.custom[1].clone(), setup.custom[0].clone()],
+        teams: [setup.teams[1].clone(), setup.teams[0].clone()],
         map: setup.map.swapped()?,
         ..setup.clone()
     };

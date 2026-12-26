@@ -12,7 +12,7 @@
 //! replay 1
 //! build abc1234
 //! started 1765000000
-//! setup factions=zerg,terran bots=v5,tactics5 seed=8128 minutes=0
+//! setup teams=zerg,terran bots=v5,tactics5 seed=8128 minutes=0
 //! human 2
 //! 1203 2 build barracks 30 40
 //! 1450 2 train 17 marine
@@ -25,9 +25,9 @@
 //! still leaves its replay. The last line is there only if the match ended
 //! properly: won, lost, or left.
 //!
-//! After the setup line come a player's own faction, if the setup says
-//! `custom` (`faction 1 ...`, its file a line at a time), and the match's own
-//! map, if it says `map=custom` (`map ...`, its file a row at a time, then
+//! After the setup line come a player's own team, if the setup says `own`
+//! (`team 1 ...`, its file a line at a time), and the match's own map, if it
+//! says `map=own` (`map ...`, its file a row at a time, then
 //! `mapres ...`, its resources file).
 
 use std::fs::File;
@@ -38,7 +38,7 @@ use autorts_sim::data::Resource;
 use autorts_sim::game::{Game, Refusal, Task};
 
 use crate::Bot;
-use crate::matches::{MapChoice, Outcome, Setup, outcome, step};
+use crate::matches::{MapChoice, Outcome, Setup, Team, outcome, step};
 
 /// An order a person gave.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -257,12 +257,11 @@ impl Replay {
         s += &format!("build {}\n", if self.build.is_empty() { "unknown" } else { &self.build });
         s += &format!("started {}\n", self.started);
         s += &format!("setup {}\n", self.setup.to_line());
-        // A player's own faction: its file, a line at a time.
-        for (i, c) in self.setup.custom.iter().enumerate() {
-            for line in c.iter().flat_map(|t| t.lines()) {
-                if !line.trim().is_empty() {
-                    s += &format!("faction {} {}\n", i + 1, line.trim());
-                }
+        // A player's own team: its file, a line at a time.
+        for (i, team) in self.setup.teams.iter().enumerate() {
+            let Team::Own(text) = team else { continue };
+            for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                s += &format!("team {} {line}\n", i + 1);
             }
         }
         // The match's own map: its file a row at a time, then its resources file.
@@ -319,19 +318,19 @@ impl Replay {
         let setup_line = lines.iter().find_map(|l| l.strip_prefix("setup ")).ok_or("no setup line")?;
         let mut setup = Setup::from_line(setup_line)?;
         for line in &lines {
-            let Some(rest) = line.strip_prefix("faction ") else { continue };
+            let Some(rest) = line.strip_prefix("team ") else { continue };
             let (player, text) = rest.split_once(' ').unwrap_or((rest, ""));
             let i = match player {
                 "1" => 0,
                 "2" => 1,
                 _ => return Err(format!("{line}: no player {player}")),
             };
-            let c = setup.custom[i].get_or_insert_with(String::new);
-            c.push_str(text);
-            c.push('\n');
+            let Team::Own(own) = &mut setup.teams[i] else { return Err(format!("{line}: the setup says player {player} has a test faction")) };
+            own.push_str(text);
+            own.push('\n');
         }
-        if setup.custom.iter().any(|c| c.as_deref() == Some("")) {
-            return Err("a player's own faction is missing from the replay".into());
+        if setup.teams.iter().any(|t| *t == Team::Own(String::new())) {
+            return Err("a player's own team is missing from the replay".into());
         }
         if let MapChoice::Own { text, resources } = &mut setup.map {
             for line in &lines {
@@ -359,7 +358,7 @@ impl Replay {
                 }
                 "build" => r.build = rest.trim().to_string(),
                 "started" => r.started = rest.trim().parse().unwrap_or(0),
-                "setup" | "faction" | "map" | "mapres" => {}
+                "setup" | "team" | "map" | "mapres" => {}
                 "human" => r.humans.push(rest.trim().parse().map_err(|_| format!("line {}: bad player", n + 1))?),
                 "end" => {
                     let w: Vec<&str> = rest.split_whitespace().collect();

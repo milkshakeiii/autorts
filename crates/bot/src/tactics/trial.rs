@@ -1,17 +1,23 @@
 //! For the tests of the tactical layer's parts: a match just begun, and two sides to set beside each other.
 
 use super::*;
+pub(super) use autorts_sim::test_factions::TestFaction::{self, Terran, Zerg};
 use crate::Bot;
-use crate::matches::{MapChoice, Setup};
+use crate::matches::Setup;
+use autorts_sim::game::MAPS;
 
 /// The maps that are exactly their own image: one mirrored, one turned half way round.
 pub(super) const EVEN: [&str; 2] = ["two-fronts", "causeways"];
 
-/// A match just begun, and what turns a place into its twin on the other side.
-pub(super) fn begun(map: &str, factions: [usize; 2]) -> (Game, [Bot; 2], impl Fn(Pos) -> Pos + Copy) {
-    let mut s = Setup::new(factions, ["v5", "v5"], 1, 5);
-    s.map = MapChoice::Named(map.to_string());
-    let (g, bots) = s.start().unwrap();
+/// A match just begun, and what turns a place into its twin on the other side. Both test
+/// factions are in it, whichever two are played (in a match only those are): a test sets down
+/// what it needs of either, a Sunken Colony for a Vulture to go round, say.
+pub(super) fn begun(map: &str, factions: [TestFaction; 2]) -> (Game, [Bot; 2], impl Fn(Pos) -> Pos + Copy) {
+    let s = Setup::test(factions, ["v5", "v5"], 1, 5);
+    let (_, text, resources) = MAPS.iter().find(|m| m.0 == map).unwrap();
+    let players = factions.map(|f| TestFaction::ALL.iter().position(|a| *a == f).unwrap());
+    let g = Game::on_map_with(text, resources, autorts_sim::test_factions::both(), &players).unwrap();
+    let bots = s.bots_for(&g).unwrap();
     let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
     let mirrored = bots[0].intel.home.y == bots[1].intel.home.y;
     (g, bots, move |p: Pos| Pos::new(w - p.x, if mirrored { p.y } else { h - p.y }))

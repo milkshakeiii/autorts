@@ -9,7 +9,7 @@
 //! Draft 5 adds what the economy and the clock ask for, which points alone
 //! didn't hold (section 9 of the rules): a gatherer's own minimums
 //! (`gatherer_floors`), a research's minimum cost (the research loop in
-//! `report`), and how much a free-form team may start with (the start flags).
+//! `report`), and how much a free design may start with (the start flags).
 //! And three things in the formula itself, each from a team made to break it:
 //! uneven defenses counted for more than their average (`toughness`), a unit's
 //! research priced together (`report`), and range counted as far as an attack
@@ -211,7 +211,7 @@ pub struct Levers {
     /// Socket mode: the share of its raw points each copy in play at the
     /// start counts in its socket (Henry, 2026-12-09).
     pub start_share: f64,
-    /// The most a free-form team may have in play at the start (draft 5):
+    /// The most a free design may have in play at the start (draft 5):
     /// gatherers whose speeds, each / the minimal kit's worker's, add up to
     /// `start_gatherers`; and of everything else, `start_rest` resources'
     /// worth, each thing counted at its minimum cost.
@@ -891,11 +891,11 @@ pub enum Flag {
     Abilities { have: u32, allowed: u32, depth: u32 },
     /// In play at the start, with more combat points than that allows.
     FightsAtStart { combat: f64, most: f64 },
-    /// A gatherer in play at the start, on a free-form team whose gatherers
+    /// A gatherer in play at the start, on a free design whose gatherers
     /// start out gathering faster than is allowed (draft 5): their speeds,
     /// each / the minimal kit's worker's, added up.
     StartGathers { speed: f64, most: f64 },
-    /// In play at the start, on a free-form team that starts with more
+    /// In play at the start, on a free design that starts with more
     /// besides its gatherers than is allowed (draft 5): each thing at its
     /// minimum cost.
     StartTooBig { worth: f64, most: f64 },
@@ -1208,7 +1208,7 @@ pub fn report(l: &Levers, f: &Faction, rules: &Rules) -> Report {
             levels: 1,
         });
     }
-    // What's in play at the start. A free-form team may start with no more
+    // What's in play at the start. A free design may start with no more
     // than the levers allow (draft 5): its gatherers by how fast they gather,
     // everything else by its minimum cost. What's over breaks the rule. (A
     // template fixes how many of each start in play, so its teams aren't
@@ -1481,7 +1481,8 @@ pub fn snap_costs(l: &Levers, f: &mut Faction, rules: &Rules) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{RULES_TOML, TERRAN_TOML, ZERG_TOML};
+    use crate::data::RULES_TOML;
+    use crate::test_factions::{TERRAN_TOML, ZERG_TOML};
 
     fn priced(text: &str) -> Report {
         report(&Levers::standard(), &Faction::parse(text).unwrap(), &Rules::parse(RULES_TOML).unwrap())
@@ -1857,10 +1858,10 @@ mod tests {
         assert!(alone > 0.0);
     }
 
-    /// Draft 5: a free-form team starts with no more than the minimal kit
+    /// Draft 5: a free design starts with no more than the minimal kit
     /// does. (One more worker at the start won 23 matches of 24.)
     #[test]
-    fn a_free_form_team_starts_with_no_more_than_the_kit() {
+    fn a_free_design_starts_with_no_more_than_the_kit() {
         let l = Levers::standard();
         let rules = Rules::parse(RULES_TOML).unwrap();
         let start_flags = |f: &Faction| -> Vec<String> { report(&l, f, &rules).items.iter().flat_map(|i| i.flags.clone()).filter(|x| matches!(x, Flag::StartGathers { .. } | Flag::StartTooBig { .. })).map(|x| x.to_string()).collect() };

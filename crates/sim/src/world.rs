@@ -174,6 +174,10 @@ const PUSH_ORDER_SEED: u64 = 0x7075_7368;
 pub struct World {
     pub map: Map,
     pub layers: Vec<Layer>,
+    /// The layer the smallest walker goes by, which the bots measure the map with (the ways from
+    /// base to base, the ways in, where to stand). It's always there, whether or not any kind
+    /// in the match walks by it.
+    pub walk: usize,
     pub kinds: Vec<UnitKind>,
     /// Kept in id order.
     pub units: Vec<Unit>,
@@ -206,6 +210,10 @@ impl World {
                 }
             };
         }
+        let walk = layers.iter().position(|l| l.mask == WALK && l.clear == 0).unwrap_or_else(|| {
+            layers.push(Layer::new(&map, WALK, 0));
+            layers.len() - 1
+        });
         let map_tiles = map.width() * map.height();
         // Cells wide enough that two units touching are never more than a cell apart.
         let biggest = kinds.iter().map(|k| k.radius).max().unwrap_or(0);
@@ -215,6 +223,7 @@ impl World {
         World {
             map,
             layers,
+            walk,
             kinds,
             units: Vec::new(),
             tick: 0,

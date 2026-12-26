@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use autorts_bot::fight::{self, Watched};
-use autorts_bot::matches::{MapChoice, Setup};
+use autorts_bot::matches::{MapChoice, Setup, Team};
 use autorts_sim::cards::{self, Deck};
 use autorts_sim::game::MAPS;
 
@@ -128,13 +128,13 @@ fn main() {
         let setups = cards::setups().len();
         let s = (seed << 20) + n as u64 * 2;
         let decks = [Deck::drafted_on(n % setups, s), Deck::drafted_on((n + n / setups) % setups, s + 1)];
-        setup.custom = [0, 1].map(|i| Some(cards::faction(&decks[i]).expect("a deck's faction").to_toml()));
+        setup.teams = [0, 1].map(|i| Team::Own(cards::faction(&decks[i]).expect("a deck's faction").to_toml()));
         setup.map = MapChoice::Named(MAPS[n % MAPS.len()].0.to_string());
         setup.seed = seed + n as u64;
     }
     for (i, t) in teams.iter().enumerate() {
         if let Some(path) = t {
-            setup.custom[i] = Some(std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}")));
+            setup.teams[i] = Team::Own(std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}")));
         }
     }
     if let Some(map) = &map {

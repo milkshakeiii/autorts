@@ -1,7 +1,7 @@
 //! `tools drafts`: two bots played against each other with drafted decks (design/cards.md),
 //! and how each of them plays: not only who wins.
 //!
-//! Each pair is two decks drafted by chance, on two of the socket setups, on one of the maps.
+//! Each pair is two decks drafted by chance, on two of the setups, on one of the maps.
 //! It's played twice, the bots exchanging decks and starts, so neither a stronger deck nor a
 //! better start tells for either. A bot's score is the share of matches it won; the error
 //! beside it is worked out over the pairs.
@@ -40,13 +40,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use autorts_bot::intel::Intel;
-use autorts_bot::matches::{MapChoice, Setup, step};
+use autorts_bot::matches::{MapChoice, Setup, Team, step};
 use autorts_bot::planner::worth;
 use autorts_bot::tactics::{Ends, Mode, Tactics};
 use autorts_sim::cards::{self, Deck, Pick, Rarity};
 use autorts_sim::combat::{AbilityRules, CastTarget, Order, Target};
 use autorts_sim::combat_events::CombatEvent;
-use autorts_sim::data::{Ability, Cost, Faction};
+use autorts_sim::data::{Ability, Cost};
 use autorts_sim::game::{Game, MAPS};
 use autorts_sim::terrain::{Pos, TILE};
 use autorts_sim::world::TICKS_PER_SECOND;
@@ -841,10 +841,10 @@ impl Strong {
 
     /// Makes it strong for one of the two sides, and says which of its cards it's about.
     fn make(&self, setup: &mut Setup, player: usize, deck: &Deck, pair: usize, spells: bool) -> Vec<usize> {
-        let mut f = Faction::parse(setup.custom[player].as_ref().expect("a deck's faction")).expect("a deck's faction");
+        let mut f = setup.teams[player].load().expect("a deck's faction");
         if !["damage", "health", "cost", "spell", "none"].contains(&self.what.as_str()) {
             let ids = boost(&mut f, &self.what, pair);
-            setup.custom[player] = Some(f.to_toml());
+            setup.teams[player] = Team::Own(f.to_toml());
             return (0..deck.cards.len()).filter(|&i| ids.contains(&deck.cards[i].id())).collect();
         }
         let Some(pick) = self.pick(deck, pair, spells) else { return Vec::new() };
@@ -863,16 +863,15 @@ impl Strong {
             }
             _ => {}
         }
-        setup.custom[player] = Some(f.to_toml());
+        setup.teams[player] = Team::Own(f.to_toml());
         vec![pick]
     }
 }
 
 /// A match between two decks.
 pub(crate) fn setup_of(decks: &[Deck; 2], bots: [&str; 2], map: &str, seed: u64, minutes: u32) -> Setup {
-    let mut setup = Setup::new([0, 0], bots, seed, minutes);
+    let mut setup = Setup::own([0, 1].map(|i| cards::faction(&decks[i]).expect("a deck's faction").to_toml()), bots, seed, minutes);
     setup.map = MapChoice::Named(map.to_string());
-    setup.custom = [0, 1].map(|i| Some(cards::faction(&decks[i]).expect("a deck's faction").to_toml()));
     setup
 }
 

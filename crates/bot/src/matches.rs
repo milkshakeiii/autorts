@@ -4,26 +4,53 @@
 //! Playing the same setup again gives the same match, so a setup is also a
 //! replay.
 
-use autorts_sim::data::{Faction, TERRAN_TOML, ZERG_TOML};
+use autorts_sim::data::Faction;
+use autorts_sim::test_factions::TestFaction;
 use autorts_sim::game::{Game, MAPS};
 use autorts_sim::rng::Rng;
 use autorts_sim::world::TICKS_PER_SECOND;
 
 use crate::Bot;
 
+/// Who a player plays as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Team {
+    /// **For testing only**: Terran or Zerg (`autorts_sim::test_factions`).
+    Test(TestFaction),
+    /// A team of somebody's own, as a faction file: a drafted deck's, one made on the
+    /// army-building screen, or one of `data/teams`.
+    Own(String),
+}
+
+impl Team {
+    /// What a setup line calls it. A team of its own is only `own` there: a replay saves its
+    /// file on lines of its own.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Team::Test(f) => f.name(),
+            Team::Own(_) => "own",
+        }
+    }
+
+    pub fn load(&self) -> Result<Faction, String> {
+        match self {
+            Team::Test(f) => Ok(f.load()),
+            Team::Own(text) if text.is_empty() => Err("the team's file is missing".into()),
+            Team::Own(text) => Faction::parse(text).map_err(|e| e.to_string()),
+        }
+    }
+}
+
 /// Everything that decides a match.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Setup {
-    /// Each player's faction: 0 Terran, 1 Zerg. Player 1 starts top left.
-    pub factions: [usize; 2],
+    /// Each player's team. Player 1 starts top left.
+    pub teams: [Team; 2],
     pub bots: [String; 2],
     pub seed: u64,
     /// A match still going after this many game minutes is stopped and counted
     /// as stalled.
     pub max_minutes: u32,
-    /// A player's own faction, as a faction file, in place of `factions`: one
-    /// made on the army-building screen.
-    pub custom: [Option<String>; 2],
     /// The map it's played on.
     pub map: MapChoice,
 }
@@ -34,8 +61,8 @@ pub enum MapChoice {
     /// One built into the program (`autorts_sim::game::MAPS`), by its name.
     Named(String),
     /// A map of the match's own: a map file's text, and its resources file's.
-    /// A setup line says only `map=custom`; a replay saves the two on lines of
-    /// their own, as it does a player's own faction.
+    /// A setup line says only `map=own`; a replay saves the two on lines of
+    /// their own, as it does a player's own team.
     Own { text: String, resources: String },
 }
 
@@ -66,7 +93,7 @@ impl MapChoice {
     pub fn name(&self) -> &str {
         match self {
             MapChoice::Named(name) => name,
-            MapChoice::Own { .. } => "custom",
+            MapChoice::Own { .. } => "own",
         }
     }
 }
@@ -89,14 +116,11 @@ impl Outcome {
     }
 }
 
-const FACTIONS: [&str; 2] = ["terran", "zerg"];
-
 impl Setup {
     /// One line of text, to save a match as a replay.
-    /// Their own factions aren't in it: a replay saves them on lines of their own.
+    /// A team of its own isn't in it, only that it is one: a replay saves its file besides.
     pub fn to_line(&self) -> String {
-        let name = |i: usize| if self.custom[i].is_some() { "custom" } else { FACTIONS[self.factions[i]] };
-        let mut line = format!("factions={},{} bots={},{} seed={} minutes={}", name(0), name(1), self.bots[0], self.bots[1], self.seed, self.max_minutes);
+        let mut line = format!("teams={},{} bots={},{} seed={} minutes={}", self.teams[0].name(), self.teams[1].name(), self.bots[0], self.bots[1], self.seed, self.max_minutes);
         // (The first built-in map goes unsaid, as it did when it was the only one.)
         if self.map != MapChoice::default() {
             line += &format!(" map={}", self.map.name());
@@ -104,23 +128,36 @@ impl Setup {
         line
     }
 
-    /// A match between the built-in factions (0 Terran, 1 Zerg).
-    pub fn new(factions: [usize; 2], bots: [&str; 2], seed: u64, max_minutes: u32) -> Setup {
-        Setup { factions, bots: bots.map(str::to_string), seed, max_minutes, custom: [None, None], map: MapChoice::default() }
+    pub fn new(teams: [Team; 2], bots: [&str; 2], seed: u64, max_minutes: u32) -> Setup {
+        Setup { teams, bots: bots.map(str::to_string), seed, max_minutes, map: MapChoice::default() }
+    }
+
+    /// For testing: a match between the test factions.
+    pub fn test(factions: [TestFaction; 2], bots: [&str; 2], seed: u64, max_minutes: u32) -> Setup {
+        Setup::new(factions.map(Team::Test), bots, seed, max_minutes)
+    }
+
+    /// A match between two teams of their own, by their files.
+    pub fn own(teams: [String; 2], bots: [&str; 2], seed: u64, max_minutes: u32) -> Setup {
+        Setup::new(teams.map(Team::Own), bots, seed, max_minutes)
     }
 
     pub fn from_line(line: &str) -> Result<Setup, String> {
-        let mut s = Setup::new([0, 1], ["v5", "v5"], 0, 40);
-        let mut custom = [false, false];
+        let mut s = Setup::test([TestFaction::Terran, TestFaction::Zerg], ["v5", "v5"], 0, 40);
         for part in line.split_whitespace() {
             let (key, value) = part.split_once('=').ok_or_else(|| format!("{part}: expected key=value"))?;
             let pair = || value.split_once(',').ok_or_else(|| format!("{key} needs two values with a comma"));
             match key {
-                "factions" => {
+                // (What setup lines said when the older bots were there to play them.)
+                "factions" => return Err("this is a match from before 2026-12-26: it plays only in the game of its time".into()),
+                "teams" => {
                     let (a, b) = pair()?;
-                    let f = |n: &str| if n == "custom" { Ok(0) } else { FACTIONS.iter().position(|x| *x == n).ok_or_else(|| format!("no faction called {n}")) };
-                    s.factions = [f(a)?, f(b)?];
-                    custom = [a == "custom", b == "custom"];
+                    // A team of its own is filled in by the replay's team lines.
+                    let team = |n: &str| match n {
+                        "own" => Ok(Team::Own(String::new())),
+                        _ => TestFaction::from_name(n).map(Team::Test).ok_or_else(|| format!("no team called {n}: there are terran and zerg, the test factions")),
+                    };
+                    s.teams = [team(a)?, team(b)?];
                 }
                 "bots" => {
                     let (a, b) = pair()?;
@@ -129,33 +166,25 @@ impl Setup {
                 "seed" => s.seed = value.parse().map_err(|_| format!("seed {value} isn't a number"))?,
                 "minutes" => s.max_minutes = value.parse().map_err(|_| format!("minutes {value} isn't a number"))?,
                 // A map of the match's own is filled in by the replay's map lines.
-                "map" if value == "custom" => s.map = MapChoice::Own { text: String::new(), resources: String::new() },
+                "map" if value == "own" => s.map = MapChoice::Own { text: String::new(), resources: String::new() },
                 "map" if MAPS.iter().any(|m| m.0 == value) => s.map = MapChoice::Named(value.to_string()),
                 "map" => return Err(format!("no map called {value}")),
                 other => return Err(format!("unknown key {other}")),
             }
         }
-        // Filled in by the replay's faction lines.
-        for (i, c) in custom.into_iter().enumerate() {
-            if c {
-                s.custom[i] = Some(String::new());
-            }
-        }
         Ok(s)
     }
 
-    /// The factions in the game, and each player's index into them.
+    /// The factions in the game, and each player's index into them. Only what's played is
+    /// there: the test factions aren't in a match between two teams of their own.
     pub fn factions(&self) -> Result<(Vec<Faction>, [usize; 2]), String> {
-        let mut list = vec![Faction::parse(TERRAN_TOML).expect("terran"), Faction::parse(ZERG_TOML).expect("zerg")];
-        let mut players = self.factions;
-        for (i, c) in self.custom.iter().enumerate() {
-            if let Some(text) = c {
-                let f = Faction::parse(text).map_err(|e| format!("player {}'s faction: {e}", i + 1))?;
-                players[i] = list.len();
-                list.push(f);
-            }
+        let load = |i: usize| self.teams[i].load().map_err(|e| format!("player {}'s team: {e}", i + 1));
+        // (Two players of the same test faction share it. Two teams of their own don't, though
+        // they may be the same: each has its own colours and pictures.)
+        if matches!(self.teams[0], Team::Test(_)) && self.teams[0] == self.teams[1] {
+            return Ok((vec![load(0)?], [0, 0]));
         }
-        Ok((list, players))
+        Ok((vec![load(0)?, load(1)?], [0, 1]))
     }
 
     /// The game the match is played in, before anything has moved.
@@ -174,8 +203,14 @@ impl Setup {
     /// The match, set up and ready to step: the game and its two bots.
     pub fn start(&self) -> Result<(Game, [Bot; 2]), String> {
         let g = self.game()?;
-        let mut a = Bot::new(&self.bots[0], &g, 1, self.seed)?;
-        let mut b = Bot::new(&self.bots[1], &g, 2, self.seed)?;
+        let bots = self.bots_for(&g)?;
+        Ok((g, bots))
+    }
+
+    /// The two bots, for the game they're to play.
+    pub fn bots_for(&self, g: &Game) -> Result<[Bot; 2], String> {
+        let mut a = Bot::new(&self.bots[0], g, 1, self.seed)?;
+        let mut b = Bot::new(&self.bots[1], g, 2, self.seed)?;
         // (Which of the two thinks first is drawn from the seed: in half of
         // all matches each has the other player's ticks. With player 2's
         // bot always first, a team of fliers against itself on Two fronts won
@@ -187,7 +222,7 @@ impl Setup {
             a.think_on(2);
             b.think_on(1);
         }
-        Ok((g, [a, b]))
+        Ok([a, b])
     }
 
     /// Plays the match to its end, or to the time limit.

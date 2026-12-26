@@ -2,6 +2,9 @@
 //! research, and chooses what workers gather; the bot's tactical layer runs the
 //! units. The other side is played by the bot (`BOT`).
 //!
+//! Every mode's match is one of these (`mode`): a campaign level, a draft's battle, a designed
+//! team's match, or a test match.
+//!
 //! Every order the player gives is recorded, with its tick, so the match can be
 //! replayed exactly (see `autorts_bot::replay`). The match ends when one side
 //! wins, or when the player leaves (the Leave button, clicked twice, or Esc with
@@ -25,14 +28,16 @@
 
 use std::path::Path;
 
-use autorts_bot::matches::Setup;
+use autorts_bot::matches::{Setup, Team};
 use autorts_bot::replay::{Command, Recorder, Refused};
 use autorts_sim::combat::{AbilityInfo, AbilityRules, CastTarget, Target};
 use autorts_sim::data::{Cost, Resource};
 use autorts_sim::game::{Game, Job, Refusal};
 use autorts_sim::terrain::{Pos, SUB};
+use autorts_sim::test_factions::TestFaction;
 
 use crate::font::{ADVANCE, text, text_width};
+use crate::mode::Mode;
 use crate::palette::{self, Index};
 use crate::present::Framebuffer;
 use crate::unit_art::MatchArt;
@@ -197,7 +202,7 @@ pub struct Summary {
     pub enemy_bot: String,
     /// The player's start: 1 top left, 2 bottom right.
     pub start: u8,
-    /// The map, by its name in a setup line: one of the game's, or `custom`
+    /// The map, by its name in a setup line: one of the game's, or `own`
     /// for a map of the match's own.
     pub map: String,
     pub result: Result_,
@@ -230,9 +235,10 @@ pub const HUMAN_BOT: &str = "tactics5";
 pub const BOT: &str = "v5";
 
 /// A map to try: every match started in this run of the program is played on
-/// it (`autorts --map FILE` with `--play`, `--watch` or the start screen),
-/// whatever map the start screen says. For a map that isn't one of the game's
-/// own (`autorts_sim::game::MAPS`), which the start screen offers.
+/// it (`autorts --map FILE` with `--test-match`, `--watch` or `--replay SETUP`),
+/// whatever its mode and whatever map the test match's screen says. (The campaign's
+/// levels keep their own.) For a map that isn't one of the game's
+/// own (`autorts_sim::game::MAPS`), which that screen offers.
 static TRY_MAP: std::sync::OnceLock<autorts_bot::matches::MapChoice> = std::sync::OnceLock::new();
 
 /// Sets the map to try, once, before any match is started.
@@ -303,10 +309,10 @@ pub struct Play {
     /// A unit screen's test yard (`Play::yard`), not a match: it never ends, nothing in it is
     /// announced, both sides show, and its screen shows its messages.
     yard: bool,
-    /// A battle with a drafted deck (`draft`): a button that trains a unit shows its card
-    /// small (its picture in its colours, and its price), and one that places a building
-    /// the cards are trained at shows their rarity's gems.
-    pub cards: bool,
+    /// The mode it's part of. In a draft's battle, a button that trains a unit shows its card
+    /// small (its picture in its colours, and its price), and one that places a building the
+    /// cards are trained at shows their rarity's gems.
+    pub mode: Mode,
     /// What a yard does before each tick of its game (its enemies' minds).
     pub hook: Option<Hook>,
     /// Traditional RTS control of the player's units, by hand (Henry, 2026-12-18: the campaign
@@ -531,22 +537,27 @@ impl Play {
     /// A match from its setup, with the player playing `me`, whose bot should be
     /// the tactical layer alone (`HUMAN_BOT`). With a path, the replay is written
     /// there as the match goes.
-    pub fn from_setup(setup: Setup, me: u8, replay: Option<&Path>) -> Result<Play, String> {
+    pub fn from_setup(mode: Mode, setup: Setup, me: u8, replay: Option<&Path>) -> Result<Play, String> {
         let (game, bots) = setup.start()?;
         let recorder = Recorder::new(setup, vec![me], crate::BUILD, replay);
-        Ok(Play::with_game(game, bots.into(), recorder, me))
+        Ok(Play::with_game(mode, game, bots.into(), recorder, me))
     }
 
-    /// A unit screen's test yard: a game set up by hand, with its bots, played as `me`. It
-    /// isn't recorded anywhere.
-    pub fn yard(game: Game, bots: Vec<autorts_bot::Bot>, me: u8) -> Play {
-        let recorder = Recorder::new(Setup::new([0, 1], ["idle", "idle"], 0, 0), vec![me], crate::BUILD, None);
-        let mut p = Play::with_game(game, bots, recorder, me);
+    /// What records a game that isn't a match from a setup, which is nothing: such a game isn't
+    /// saved anywhere. (Its setup says two teams of their own, with nothing in them.)
+    fn unrecorded(me: u8) -> Recorder {
+        Recorder::new(Setup::own([String::new(), String::new()], ["idle", "idle"], 0, 0), vec![me], crate::BUILD, None)
+    }
+
+    /// A unit screen's test yard: a game set up by hand, with its bots, played as `me`, while
+    /// designing in one of the modes. It isn't recorded anywhere.
+    pub fn yard(mode: Mode, game: Game, bots: Vec<autorts_bot::Bot>, me: u8) -> Play {
+        let mut p = Play::with_game(mode, game, bots, Play::unrecorded(me), me);
         p.yard = true;
         p
     }
 
-    fn with_game(game: Game, bots: Vec<autorts_bot::Bot>, recorder: Recorder, me: u8) -> Play {
+    fn with_game(mode: Mode, game: Game, bots: Vec<autorts_bot::Bot>, recorder: Recorder, me: u8) -> Play {
         let art = MatchArt::new(&game);
         Play {
             game,
@@ -575,7 +586,7 @@ impl Play {
             last_click: None,
             look_at: None,
             yard: false,
-            cards: false,
+            mode,
             hook: None,
             manual: false,
             aiming: None,
@@ -588,8 +599,7 @@ impl Play {
     /// choose from (lanes), they start selected.
     pub fn level(run: autorts_sim::campaign::Run, bots: Vec<autorts_bot::Bot>) -> Play {
         let me = autorts_sim::campaign::ME;
-        let recorder = Recorder::new(Setup::new([0, 1], ["idle", "idle"], 0, 0), vec![me], crate::BUILD, None);
-        let mut p = Play::with_game(run.game, bots, recorder, me);
+        let mut p = Play::with_game(Mode::Campaign, run.game, bots, Play::unrecorded(me), me);
         p.manual = run.script.level.manual();
         if run.script.level.genre == autorts_sim::campaign::Genre::Lanes {
             p.selection = Selection::Buildings(p.game.buildings.iter().filter(|b| b.owner == me).map(|b| b.id).collect());
@@ -615,23 +625,24 @@ impl Play {
         setup
     }
 
-    /// The setup for a match: the player's faction and start, the enemy's faction
-    /// and who plays it, and a seed. It's on the demo map, unless the program was started
-    /// with a map to try (`try_map`).
-    pub fn setup(faction: usize, me: u8, enemy_faction: usize, enemy_bot: &str, seed: u64) -> Setup {
-        let mut factions = [faction, enemy_faction];
-        let mut bots = [HUMAN_BOT.to_string(), enemy_bot.to_string()];
+    /// The setup for a match: the player's team and start, the enemy's team and who plays it,
+    /// and a seed. It's on the demo map, unless the program was started with a map to try
+    /// (`try_map`).
+    pub fn setup(mine: Team, me: u8, theirs: Team, enemy_bot: &str, seed: u64) -> Setup {
+        let mut teams = [mine, theirs];
+        let mut bots = [HUMAN_BOT, enemy_bot];
         if me == 2 {
-            factions.swap(0, 1);
+            teams.swap(0, 1);
             bots.swap(0, 1);
         }
-        Setup { factions, bots, seed, max_minutes: 0, custom: [None, None], map: TRY_MAP.get().cloned().unwrap_or_default() }
+        Setup { map: TRY_MAP.get().cloned().unwrap_or_default(), ..Setup::new(teams, bots, seed, 0) }
     }
 
-    /// The same match every time, for tests: the player is player 1 with `faction`
-    /// (0 Terran, 1 Zerg), against the bot with the other.
-    pub fn with_seed(faction: usize, seed: u64) -> Play {
-        Play::from_setup(Play::setup(faction, 1, 1 - faction, BOT, seed), 1, None).expect("the bots exist")
+    /// The same test match every time, for tests: the player is player 1 with this test
+    /// faction, against the bot with the other.
+    pub fn with_seed(faction: TestFaction, seed: u64) -> Play {
+        let setup = Play::setup(Team::Test(faction), 1, Team::Test(faction.other()), BOT, seed);
+        Play::from_setup(Mode::TestMatch, setup, 1, None).expect("the bots exist")
     }
 
     /// The match so far, for the notes.
@@ -1826,7 +1837,8 @@ impl Play {
                 Result_::Left => "YOU LEFT",
             };
             crate::font::text_scaled(fb, x + (w - 3 * text_width(big)) / 2, y + 10, big, palette::WHITE, 3);
-            let go = if self.script.is_some() { "ENTER: BACK" } else { "CLICK HERE OR PRESS ENTER TO LEAVE NOTES" };
+            // (Only a test match has notes after it.)
+            let go = if self.mode == Mode::TestMatch { "ENTER: NOTES" } else { "ENTER: BACK" };
             text(fb, x + (w - text_width(go)) / 2, y + h - 16, go, palette::BAR_BUILD);
         }
         if let Some((m, _)) = self.message.as_ref().filter(|_| !self.yard) {
@@ -2197,7 +2209,7 @@ impl Play {
             fb.rect_outline(x, y, w, h, if b.blocked.is_some() { palette::PANEL } else { palette::TEXT_DIM });
             let c = if b.blocked.is_some() { palette::TEXT_DIM } else { palette::WHITE };
             // (A worker's two buttons, for matter and for energy, keep their words.)
-            let as_card = self.cards
+            let as_card = self.mode == Mode::Draft
                 && match &b.action {
                     Action::Train(uk, None) => self.draw_card_small(fb, (x, y, w, h), *uk, b.blocked.is_some()),
                     Action::Research(id) => self.draw_research_small(fb, (x, y, w, h), id, b.blocked.is_some()),
@@ -2215,7 +2227,7 @@ impl Play {
                     text(fb, x + 3, y + 4 + 11 * n as i32, l, c);
                 }
             }
-            if let (true, Action::Place(k)) = (self.cards, &b.action) {
+            if let (Mode::Draft, Action::Place(k)) = (self.mode, &b.action) {
                 // The rarity it opens, as its gems.
                 let mine = &self.game.factions[self.game.player(self.me).faction];
                 if let Some(r) = autorts_sim::cards::opens(mine, &self.game.building_kinds[*k].id) {
@@ -2235,7 +2247,7 @@ impl Play {
     /// What the card on the button under the pointer does, over the foot of the map.
     fn draw_says(&self, fb: &mut Framebuffer) {
         use crate::describe;
-        let Some(p) = self.pointer.filter(|_| self.cards) else { return };
+        let Some(p) = self.pointer.filter(|_| self.mode == Mode::Draft) else { return };
         let Some(action) = self.card().iter().enumerate().find(|(i, _)| inside(button_rect(*i), p)).map(|(_, b)| b.action.clone()) else { return };
         let g = &self.game;
         let mine = &g.factions[g.player(self.me).faction];
@@ -2324,7 +2336,7 @@ mod tests {
     }
 
     impl Player {
-        fn new(faction: usize) -> Player {
+        fn new(faction: TestFaction) -> Player {
             let play = Play::with_seed(faction, 7);
             let cam = play.start_camera();
             Player { play, cam }
@@ -2410,7 +2422,7 @@ mod tests {
 
     #[test]
     fn a_whole_opening_by_mouse_alone_paused_and_unpaused() {
-        let mut p = Player::new(0);
+        let mut p = Player::new(TestFaction::Terran);
         // Pause, and do the first orders while paused.
         p.click_bar(Action::Pause);
         assert!(p.play.paused);
@@ -2544,31 +2556,85 @@ mod tests {
         assert_eq!((out.ticks, out.hash), (end.tick, end.hash), "the replay plays out the same");
     }
 
-    /// Henry's playtest, end to end: the start screen, a match from either start,
-    /// leaving it, notes, and the start screen again. The replay and the notes are
-    /// in the folder.
+    /// The start screen has the game's four modes, and apart from them the test match. Each
+    /// button goes into its own mode, whose way back is the start screen again.
     #[test]
-    fn start_screen_match_notes_and_back() {
+    fn every_mode_has_its_own_button_and_comes_back() {
         use crate::scene::Scene;
-        use crate::screens::{Choices, MenuAction, NotesAction};
+        use crate::screens::{Menu, MenuAction};
+        let dir = std::env::temp_dir().join(format!("autorts-test-modes-{}", std::process::id())).join("replays");
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+        std::fs::create_dir_all(&dir).unwrap();
+        let buttons = Menu::new(&dir).buttons();
+        let modes: Vec<Mode> = buttons.iter().filter_map(|b| if let MenuAction::Go(m) = b.0 { Some(m) } else { None }).collect();
+        assert_eq!(modes, [Mode::Campaign, Mode::Draft, Mode::Sockets, Mode::FreeDesign, Mode::TestMatch]);
+        // The test match isn't among the game's own.
+        assert!(!Mode::GAME.contains(&Mode::TestMatch));
+        for (a, r, label, _) in &buttons {
+            let MenuAction::Go(m) = a else { continue };
+            assert_eq!(label, m.title());
+            let mut scene = Scene::menu(dir.clone());
+            assert_eq!(scene.mode(), None);
+            assert!(scene.screen_click((r.0 + r.2 / 2, r.1 + r.3 / 2)));
+            assert!(scene.step(), "{label}");
+            assert_eq!(scene.mode(), Some(*m), "{label}");
+            match &mut scene {
+                Scene::Campaign(c) => c.back = true,
+                Scene::Draft(d) => d.back = true,
+                Scene::Editor(e) => e.back = true,
+                Scene::TestSetup(t) => t.back = true,
+                _ => panic!("{label} doesn't start on its first screen"),
+            }
+            assert!(scene.step(), "{label}");
+            assert!(matches!(scene, Scene::Menu(_)), "{label} doesn't come back");
+        }
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    /// Terran and Zerg are for testing, and are loaded only where one of them plays: a drafted
+    /// deck's battle has the two decks and nothing else.
+    #[test]
+    fn a_battle_has_no_test_faction_in_it() {
+        use autorts_sim::cards::{self, Deck};
+        let decks = [1, 2].map(|s| cards::faction(&Deck::drafted(s)).unwrap());
+        let setup = Play::setup(Team::Own(decks[0].to_toml()), 1, Team::Own(decks[1].to_toml()), BOT, 1);
+        let play = Play::from_setup(Mode::Draft, setup, 1, None).unwrap();
+        let names: Vec<&str> = play.game.factions.iter().map(|f| f.faction.name.as_str()).collect();
+        assert_eq!(names, decks.iter().map(|f| f.faction.name.as_str()).collect::<Vec<_>>());
+        let test = Play::with_seed(TestFaction::Terran, 1);
+        assert_eq!(test.game.factions.iter().map(|f| f.faction.name.as_str()).collect::<Vec<_>>(), ["Terran", "Zerg"]);
+    }
+
+    /// Henry's first playtests, end to end: the test match's screen, a match from either start,
+    /// leaving it, notes, and that screen again. The replay and the notes are in the folder.
+    #[test]
+    fn a_test_match_its_notes_and_back() {
+        use crate::scene::Scene;
+        use crate::screens::{MenuAction, NotesAction, TestAction, TestChoices, TestSetup};
 
         let dir = std::env::temp_dir().join(format!("autorts-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut scene = Scene::menu(dir.clone());
         let click = |scene: &mut Scene, r: (i32, i32, i32, i32)| assert!(scene.screen_click((r.0 + r.2 / 2, r.1 + r.3 / 2)));
-        // Zerg, on the map called fords.
         let Scene::Menu(m) = &scene else { panic!() };
-        let find = |m: &crate::screens::Menu, a: MenuAction| m.buttons().into_iter().find(|b| b.0 == a).unwrap().1;
-        let (zerg, start) = (find(m, MenuAction::Faction(Some(1))), find(m, MenuAction::Start));
-        let fords = find(m, MenuAction::Map(Some("fords")));
+        let test = m.buttons().into_iter().find(|b| b.0 == MenuAction::Go(Mode::TestMatch)).unwrap().1;
+        click(&mut scene, test);
+        assert!(scene.step(), "on to its screen");
+        // Zerg, on the map called fords.
+        let Scene::TestSetup(m) = &scene else { panic!() };
+        let find = |m: &TestSetup, a: TestAction| m.buttons().into_iter().find(|b| b.0 == a).unwrap().1;
+        let (zerg, start) = (find(m, TestAction::Faction(Some(TestFaction::Zerg))), find(m, TestAction::Start));
+        let fords = find(m, TestAction::Map(Some("fords")));
+        let plain = find(m, TestAction::Terrain(crate::map_art::Look::Plain));
+        click(&mut scene, plain);
         click(&mut scene, zerg);
         click(&mut scene, fords);
         click(&mut scene, start);
         assert!(scene.step(), "on to the match");
-        let Scene::Play(play, _) = &mut scene else { panic!("not playing") };
+        let Scene::TestMatch(play, _) = &mut scene else { panic!("not playing") };
         let me = play.me;
-        assert_eq!(play.game.player(me).faction, 1);
+        assert_eq!(play.recorder.replay.setup.teams[me as usize - 1], Team::Test(TestFaction::Zerg));
         assert_eq!(play.recorder.replay.setup.bots[2 - me as usize], BOT);
         assert_eq!(play.recorder.replay.setup.bots[me as usize - 1], HUMAN_BOT);
         assert_eq!(play.recorder.replay.setup.map.name(), "fords");
@@ -2580,7 +2646,7 @@ mod tests {
         for _ in 0..24 * 30 {
             scene.step();
         }
-        let Scene::Play(play, _) = &mut scene else { panic!() };
+        let Scene::TestMatch(play, _) = &mut scene else { panic!() };
         let two: Vec<u32> = play.game.jobs.keys().copied().filter(|id| play.game.world.unit(*id).is_some_and(|u| u.owner == me)).take(2).collect();
         play.selection = Selection::Units(two);
         play.act(&Action::Job(Resource::Energy));
@@ -2603,9 +2669,10 @@ mod tests {
         assert!(scene.key(Key::Enter));
         scene.type_text("Yes!");
         click(&mut scene, again);
-        assert!(scene.step(), "back to the start screen");
-        let Scene::Menu(m) = &scene else { panic!("not the start screen") };
-        assert_eq!(m.choices, Choices { faction: Some(1), enemy_faction: None, map: Some("fords") }, "the choices are kept");
+        assert!(scene.step(), "back to the test match's screen");
+        let Scene::TestSetup(m) = &scene else { panic!("not the test match's screen") };
+        assert_eq!(m.choices, TestChoices { faction: Some(TestFaction::Zerg), enemy_faction: None, map: Some("fords"), look: crate::map_art::Look::Plain }, "the choices are kept");
+        assert_eq!(crate::map_art::look(), crate::map_art::Look::Own, "and no other mode is drawn by them");
 
         // The files.
         let notes = std::fs::read_to_string(dir.join("match-001.notes.txt")).unwrap();
@@ -2622,14 +2689,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A match from the start screen as it opens is against the bot, with the player's own units
+    /// A test match as its screen opens is against the bot, with the player's own units
     /// run as ever, and the bot plays: two minutes in, it has trained workers and built something.
     #[test]
-    fn a_match_from_the_start_screen_is_against_the_bot() {
-        let (setup, me) = crate::screens::Choices::default().setup(7);
+    fn a_test_match_is_against_the_bot() {
+        let (setup, me) = crate::screens::TestChoices::default().setup(7);
         assert_eq!(setup.bots[2 - me as usize], BOT);
         assert_eq!(setup.bots[me as usize - 1], HUMAN_BOT);
-        let mut play = Play::from_setup(setup, me, None).expect("the bots exist");
+        let mut play = Play::from_setup(Mode::TestMatch, setup, me, None).expect("the bots exist");
         let them = 3 - me;
         let count = |p: &Play| (p.game.world.units.iter().filter(|u| u.owner == them).count(), p.game.buildings.iter().filter(|b| b.owner == them).count());
         let (units, buildings) = count(&play);
@@ -2640,20 +2707,20 @@ mod tests {
         assert!(units_now > units && buildings_now > buildings, "{units} to {units_now} units, {buildings} to {buildings_now} buildings");
     }
 
-    /// The start screen offers every map of the game's by name, and any of them
+    /// The test match's screen offers every map of the game's by name, and any of them
     /// at random, which is how it opens (Henry, 2026-12-12, of the six drawn
     /// that day: "I think we should keep them all until we discover strong
     /// evidence against one"). The row fits on the screen, and no button lies
     /// on another. A map chosen is the map the match is on, and the match's
     /// summary and its notes say which.
     #[test]
-    fn the_start_screen_offers_every_map() {
+    fn the_test_match_offers_every_map() {
         use crate::present::FB_W;
-        use crate::screens::{Choices, Menu, MenuAction, Notes};
+        use crate::screens::{Notes, TestAction, TestChoices, TestSetup};
         use autorts_bot::matches::MapChoice;
         use autorts_sim::game::MAPS;
-        let mut menu = Menu::new(std::path::Path::new("."), Choices::default());
-        let maps: Vec<_> = menu.buttons().into_iter().filter_map(|(a, r, label, chosen)| if let MenuAction::Map(m) = a { Some((m, r, label, chosen)) } else { None }).collect();
+        let mut menu = TestSetup::new(std::path::Path::new("."), TestChoices::default());
+        let maps: Vec<_> = menu.buttons().into_iter().filter_map(|(a, r, label, chosen)| if let TestAction::Map(m) = a { Some((m, r, label, chosen)) } else { None }).collect();
         assert_eq!(maps.iter().map(|m| m.0).collect::<Vec<_>>(), std::iter::once(None).chain(MAPS.iter().map(|m| Some(m.0))).collect::<Vec<_>>());
         assert_eq!(maps.iter().filter(|m| m.3).map(|m| m.0).collect::<Vec<_>>(), [None], "left to chance as it opens");
         assert_eq!(maps.iter().map(|m| m.2.as_str()).collect::<Vec<_>>(), ["RANDOM", "DEMO", "BACK DOOR", "TWO FRONTS", "MESA", "FORDS", "CANYON", "CAUSEWAYS"]);
@@ -2671,26 +2738,27 @@ mod tests {
         // Left to chance, every map comes up. Chosen, it's the one.
         let mut seen = std::collections::BTreeSet::new();
         for seed in 0..200 {
-            seen.insert(Choices::default().setup(seed).0.map.name().to_string());
+            seen.insert(TestChoices::default().setup(seed).0.map.name().to_string());
         }
         assert_eq!(seen.len(), MAPS.len(), "{seen:?}");
-        menu.act(&MenuAction::Map(Some("mesa")));
-        assert_eq!(menu.buttons().into_iter().filter(|b| b.3 && matches!(b.0, MenuAction::Map(_))).map(|b| b.2).collect::<Vec<_>>(), ["MESA"]);
+        menu.act(&TestAction::Map(Some("mesa")));
+        assert_eq!(menu.buttons().into_iter().filter(|b| b.3 && matches!(b.0, TestAction::Map(_))).map(|b| b.2).collect::<Vec<_>>(), ["MESA"]);
         for seed in 0..10 {
             assert_eq!(menu.choices.setup(seed).0.map, MapChoice::Named("mesa".into()));
         }
         // The terrain row chooses how the maps are drawn: each in its own tileset as it opens.
         use crate::map_art::{Look, Theme, look};
-        let terrain = |menu: &Menu| menu.buttons().into_iter().filter_map(|(a, _, label, chosen)| if let MenuAction::Terrain(l) = a { Some((l, label, chosen)) } else { None }).collect::<Vec<_>>();
+        let terrain = |menu: &TestSetup| menu.buttons().into_iter().filter_map(|(a, _, label, chosen)| if let TestAction::Terrain(l) = a { Some((l, label, chosen)) } else { None }).collect::<Vec<_>>();
         assert_eq!(terrain(&menu).iter().map(|t| t.1.as_str()).collect::<Vec<_>>(), ["EACH MAP'S OWN", "MOON", "PREHISTORIC", "CAVE", "ARENA", "PLAIN TILES"]);
         assert_eq!(terrain(&menu).iter().filter(|t| t.2).map(|t| t.0).collect::<Vec<_>>(), [Look::Own]);
-        menu.act(&MenuAction::Terrain(Look::All(Theme::Moon)));
-        assert_eq!(look(), Look::All(Theme::Moon));
+        menu.act(&TestAction::Terrain(Look::All(Theme::Moon)));
+        assert_eq!(menu.choices.look, Look::All(Theme::Moon));
+        assert_eq!(look(), Look::Own, "every other mode's maps are drawn as they were");
         assert_eq!(terrain(&menu).iter().filter(|t| t.2).map(|t| t.1.as_str()).collect::<Vec<_>>(), ["MOON"]);
-        menu.act(&MenuAction::Terrain(Look::Own));
+        menu.act(&TestAction::Terrain(Look::Own));
         // And the match says where it was played.
         let (setup, me) = menu.choices.setup(3);
-        let play = Play::from_setup(setup, me, None).expect("the bots exist");
+        let play = Play::from_setup(Mode::TestMatch, setup, me, None).expect("the bots exist");
         assert!(play.summary().line().ends_with(" ON MESA"), "{}", play.summary().line());
         let notes = Notes::new(play.summary(), std::path::Path::new("."));
         assert!(notes.file_text().contains("\nMap: mesa\n"), "{}", notes.file_text());
@@ -2700,30 +2768,30 @@ mod tests {
     /// as random; a faction chosen isn't.
     #[test]
     fn starts_are_left_to_chance() {
-        use crate::screens::Choices;
-        let fixed = Choices { faction: Some(0), enemy_faction: Some(1), map: Some("demo") };
+        use crate::screens::TestChoices;
+        let fixed = TestChoices { faction: Some(TestFaction::Terran), enemy_faction: Some(TestFaction::Zerg), map: Some("demo"), ..TestChoices::default() };
         let mut starts = [0; 2];
         for seed in 0..40 {
             let (setup, me) = fixed.setup(seed);
             starts[me as usize - 1] += 1;
-            assert_eq!(setup.factions[me as usize - 1], 0);
-            assert_eq!(setup.factions[2 - me as usize], 1);
+            assert_eq!(setup.teams[me as usize - 1], Team::Test(TestFaction::Terran));
+            assert_eq!(setup.teams[2 - me as usize], Team::Test(TestFaction::Zerg));
             assert_eq!(setup.bots[me as usize - 1], HUMAN_BOT);
             assert_eq!(setup.bots[2 - me as usize], BOT);
         }
         assert!(starts[0] >= 10 && starts[1] >= 10, "{starts:?}");
-        let random = Choices { faction: None, enemy_faction: None, map: Some("demo") };
+        let random = TestChoices { faction: None, enemy_faction: None, map: Some("demo"), ..TestChoices::default() };
         let mut kinds = std::collections::BTreeSet::new();
         for seed in 0..40 {
             let (setup, _) = random.setup(seed);
-            kinds.insert(setup.factions);
+            kinds.insert(setup.teams.map(|t| t.name()));
         }
         assert_eq!(kinds.len(), 4, "every pairing comes up");
     }
 
     #[test]
     fn buttons_say_why_they_cant_be_used() {
-        let p = Player::new(0);
+        let p = Player::new(TestFaction::Terran);
         let card = p.play.card();
         let fac = card.iter().find(|b| b.action == Action::Place(p.kind("factory"))).unwrap();
         assert_eq!(fac.blocked.as_deref(), Some("NEEDS BARRACKS"));
@@ -2738,7 +2806,7 @@ mod tests {
 
     #[test]
     fn a_zerg_player_gets_drones_for_matter_or_energy() {
-        let mut p = Player::new(1);
+        let mut p = Player::new(TestFaction::Zerg);
         let (_, at) = p.building_at("hatchery");
         p.click_world(at.0, at.1);
         let drone = p.play.game.world.kind_index("drone").unwrap();
@@ -2753,7 +2821,7 @@ mod tests {
     /// base, and can't be sent twice.
     #[test]
     fn any_unit_can_be_made_a_scout_by_its_button() {
-        for faction in [0, 1] {
+        for faction in TestFaction::ALL {
             let mut p = Player::new(faction);
             p.wait(2);
             let enemy_home = {
@@ -2794,7 +2862,7 @@ mod tests {
     /// on any of it, and stays there.
     #[test]
     fn enemy_units_seen_are_written_up_for_the_player() {
-        let mut p = Player::new(1);
+        let mut p = Player::new(TestFaction::Zerg);
         p.wait(2);
         assert!(p.play.enemy_sheets().is_empty());
         let (id, at) = p.play.game.world.units.iter().find(|u| u.owner == 1 && !u.hidden && p.play.game.jobs.contains_key(&u.id)).map(|u| (u.id, u.pos)).unwrap();
@@ -2833,7 +2901,7 @@ mod tests {
 
     #[test]
     fn a_unit_is_written_up_from_its_numbers() {
-        let g = Game::on_demo_map(&[0, 1]);
+        let g = Game::test_match(&[TestFaction::Terran, TestFaction::Zerg]);
         let k = |id: &str| g.world.kind_index(id).unwrap();
         assert_eq!(
             unit_sheet(&g, k("wraith")),
@@ -2863,7 +2931,7 @@ mod tests {
     /// takes one out again, and a box round buildings (and no units) selects them.
     #[test]
     fn orders_for_several_buildings_go_to_the_least_busy() {
-        let mut p = Player::new(0);
+        let mut p = Player::new(TestFaction::Terran);
         p.wait(1);
         let cc = p.kind("command_center");
         let (x, y) = open_spot(&p.play.game, cc);
@@ -2921,7 +2989,7 @@ mod tests {
     /// panel, where a click on a kind keeps only those and a Shift-click drops them.
     #[test]
     fn the_panel_shows_what_a_selection_is_made_of() {
-        let mut p = Player::new(0);
+        let mut p = Player::new(TestFaction::Terran);
         p.wait(1);
         let (marine, scv) = (p.play.game.world.kind_index("marine").unwrap(), p.play.game.world.kind_index("scv").unwrap());
         let (sx, sy) = p.play.game.start_tile(1).unwrap();
@@ -2953,7 +3021,7 @@ mod tests {
     /// contains enemy units (same as most RTSs)".
     #[test]
     fn one_unit_shows_its_numbers_and_a_box_of_only_enemies_selects_them() {
-        let mut p = Player::new(0);
+        let mut p = Player::new(TestFaction::Terran);
         p.wait(1);
         let k = |p: &Player, id: &str| p.play.game.world.kind_index(id).unwrap();
         let (marine, zergling) = (k(&p, "marine"), k(&p, "zergling"));
@@ -3010,9 +3078,8 @@ mod tests {
         use autorts_sim::edit::{add_upgrade, minimal_kit};
         let mut f = minimal_kit();
         let keep = add_upgrade(&mut f, "base").unwrap();
-        let mut setup = Play::setup(0, 1, 1, "idle", 7);
-        setup.custom[0] = Some(f.to_toml());
-        let play = Play::from_setup(setup, 1, None).unwrap();
+        let setup = Play::setup(Team::Own(f.to_toml()), 1, Team::Test(TestFaction::Zerg), "idle", 7);
+        let play = Play::from_setup(Mode::FreeDesign, setup, 1, None).unwrap();
         let cam = play.start_camera();
         let mut p = Player { play, cam };
         let fi = p.play.game.player(1).faction;
@@ -3041,7 +3108,7 @@ mod tests {
     /// No button uses W, A, S or D, which move the camera.
     #[test]
     fn control_groups() {
-        let mut p = Player::new(1);
+        let mut p = Player::new(TestFaction::Zerg);
         p.wait(1);
         let drones: Vec<u32> = p.play.game.world.units.iter().filter(|u| u.owner == 1 && p.play.game.jobs.contains_key(&u.id)).map(|u| u.id).collect();
         let hatch = p.play.game.buildings.iter().find(|b| b.owner == 1).unwrap().id;
@@ -3085,7 +3152,7 @@ mod tests {
     #[test]
     fn automated_buildings_make_what_the_bot_would() {
         // Zerg: the Hatchery alone.
-        let mut p = Player::new(1);
+        let mut p = Player::new(TestFaction::Zerg);
         p.wait(1);
         let hatch = p.play.game.buildings.iter().find(|b| b.owner == 1).unwrap().id;
         let (drone, overlord) = (p.play.game.world.kind_index("drone").unwrap(), p.play.game.world.kind_index("overlord").unwrap());
@@ -3122,7 +3189,7 @@ mod tests {
 
         // Terran: two Barracks and plenty of money. The Barracks make the bot's mix
         // of infantry, not just Marines.
-        let mut p = Player::new(0);
+        let mut p = Player::new(TestFaction::Terran);
         p.wait(1);
         let (rax, depot) = (p.kind("barracks"), p.kind("supply_depot"));
         let mut ids = Vec::new();
@@ -3356,10 +3423,9 @@ mod tests {
             }
             let mine = cards::faction(&d.deck()).unwrap();
             let theirs = cards::faction(&Deck::drafted(seed * 7)).unwrap();
-            let mut setup = Play::on_map(Play::setup(0, 1, 0, BOT, seed), autorts_sim::game::MAPS[seed as usize % autorts_sim::game::MAPS.len()].0);
+            let mut setup = Play::on_map(Play::setup(Team::Own(mine.to_toml()), 1, Team::Own(theirs.to_toml()), BOT, seed), autorts_sim::game::MAPS[seed as usize % autorts_sim::game::MAPS.len()].0);
             setup.bots[0] = BOT.to_string();
-            setup.custom = [Some(mine.to_toml()), Some(theirs.to_toml())];
-            let mut play = Play::from_setup(setup, 1, None).unwrap();
+            let mut play = Play::from_setup(Mode::Draft, setup, 1, None).unwrap();
             let mut open: BTreeMap<(u32, u64), (Pos, bool, bool)> = BTreeMap::new();
             for _ in 0..24 * 60 * 15 {
                 play.step();
@@ -3640,7 +3706,7 @@ mod tests {
         }
         let deck = d.deck();
         let play = d.battle_against(5, 1, "idle").expect("the battle starts");
-        assert!(play.cards);
+        assert_eq!(play.mode, Mode::Draft);
         let cam = play.start_camera();
         let mut p = Player { play, cam };
         let kind = |p: &Player, id: &str| p.play.game.world.kind_index(id).unwrap();
@@ -3782,7 +3848,7 @@ mod tests {
     #[test]
     fn the_details_are_clear_of_every_maps_minimap() {
         for (name, ..) in autorts_sim::game::MAPS {
-            let play = Play::from_setup(Play::on_map(Play::setup(0, 1, 0, BOT, 1), name), 1, None).unwrap();
+            let play = Play::from_setup(Mode::TestMatch, Play::on_map(Play::setup(Team::Test(TestFaction::Terran), 1, Team::Test(TestFaction::Terran), BOT, 1), name), 1, None).unwrap();
             let end = MINIMAP_X + minimap_size(&play.game.world.map).0;
             assert!(play.info_x() > end + 1, "{name}");
             assert!(play.info_x() + 2 * MAKEUP_W <= CARD_X - 8, "{name}");
@@ -3806,7 +3872,7 @@ mod tests {
                 ].iter().map(|t| toml::from_str(t).unwrap()).collect();
             }
         });
-        let mut play = Play::yard(g, Vec::new(), 1);
+        let mut play = Play::yard(Mode::FreeDesign, g, Vec::new(), 1);
         let id = place(&mut play.game, 1, "marine", 1, (12, 12))[0];
         play.manual = true;
         play.selection = Selection::Units(vec![id]);

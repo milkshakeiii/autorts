@@ -1062,7 +1062,8 @@ pub fn show_number(x: f64, spec: Spec) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use autorts_sim::data::{Faction, TERRAN_TOML, Unit};
+    use autorts_sim::data::{Faction, Unit};
+    use autorts_sim::test_factions::TERRAN_TOML;
 
     fn cx() -> Context<'static> {
         Context { research_ids: &[], building_ids: &[], unit_ids: &[], upgraded_from: None, sockets: false }
@@ -1087,7 +1088,7 @@ mod tests {
 
     #[test]
     fn every_building_and_unit_reads_back_with_its_defaults_filled_in() {
-        for text in [TERRAN_TOML, autorts_sim::data::ZERG_TOML] {
+        for text in [TERRAN_TOML, autorts_sim::test_factions::ZERG_TOML] {
             let f = Faction::parse(text).unwrap();
             for u in &f.units {
                 let v = without_sentinels(with_defaults(Value::try_from(u).unwrap(), ItemKind::Unit));
@@ -1112,7 +1113,7 @@ mod tests {
     /// not a number, and an attack made melee reaches as far as melee does.
     #[test]
     fn a_melee_attacks_range_cant_be_changed() {
-        let f = Faction::parse(autorts_sim::data::ZERG_TOML).unwrap();
+        let f = Faction::parse(autorts_sim::test_factions::ZERG_TOML).unwrap();
         let v = with_defaults(Value::try_from(f.unit("zergling").unwrap()).unwrap(), ItemKind::Unit);
         let rs = rows(&v, ItemKind::Unit, &cx());
         assert!(rs.iter().any(|r| r.label == "RANGE: 0.5 (MELEE)" && r.field == Field::Note));

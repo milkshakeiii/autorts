@@ -637,7 +637,7 @@ mod tests {
     #[test]
     fn an_enemy_that_only_makes_fighters_is_believed_to_have_them() {
         for (own, second) in [(false, false), (true, false), (false, true)] {
-            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
             each_looks(&mut g, &mut bots);
             let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
             let theirs = g.buildings.iter().find(|b| b.owner == 2).unwrap();
@@ -677,7 +677,7 @@ mod tests {
     /// than it's just made; and once it's sent none for a while, whatever it could have again.
     #[test]
     fn an_enemy_whose_fighters_keep_dying_has_no_army_hidden() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         each_looks(&mut g, &mut bots);
         let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
         let barracks = g.building_kind_index(g.player(2).faction, "barracks").unwrap();
@@ -710,7 +710,7 @@ mod tests {
     /// while, and then as before; one that's seen to have what it was thought to isn't.
     #[test]
     fn an_enemy_found_to_have_more_is_reckoned_higher_for_a_while() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         each_looks(&mut g, &mut bots);
         bots[0].tactics.as_mut().unwrap().looked_at = Some(u64::MAX / 2);
         let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
@@ -761,7 +761,7 @@ mod tests {
     #[test]
     fn towers_are_for_an_enemy_thats_all_in() {
         for all_in in [false, true] {
-            let (mut g, mut bots) = crate::matches::Setup::new([0, 0], ["v5", "idle"], 1, 5).start().unwrap();
+            let (mut g, mut bots) = crate::matches::Setup::test([TestFaction::Terran, TestFaction::Terran], ["v5", "idle"], 1, 5).start().unwrap();
             let t = bots[0].tactics.as_mut().unwrap();
             (t.towers_wanted, t.all_in) = (true, all_in);
             bots[0].act(&mut g);
@@ -772,7 +772,7 @@ mod tests {
     /// An enemy that's all in isn't taken to have grown as this side has.
     #[test]
     fn an_enemy_that_only_makes_fighters_has_its_own_workers_to_pay_for_them() {
-        let (_, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (_, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
         (t.enemy_made, t.enemy_income, t.enemy_spent) = (3000, 900, 300);
         (t.enemy_income_like_mine, t.enemy_spent_like_mine) = (3500, 1000);
@@ -792,7 +792,7 @@ mod tests {
         assert!(Tactics::overrun(&fight(120, 0, 400, 100)), "two that can't be hit, over a base that's gone");
         assert!(!Tactics::overrun(&fight(300, 200, 300, 250)) && !Tactics::overrun(&fight(100, 100, 100, 100)));
 
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         each_looks(&mut g, &mut bots);
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &mut bots[0].intel);
         // (One wraith over ten firebats, who can't shoot up.)
@@ -824,7 +824,7 @@ mod tests {
         for map in EVEN {
             // (How many of them, how far along the way from the army, and whether they're gone for.)
             for (n, tiles, gone_for) in [(3, 15, true), (30, 15, false), (3, 32, false)] {
-                let (mut g, mut bots, twin) = begun(map, [0, 0]);
+                let (mut g, mut bots, twin) = begun(map, [Terran, Terran]);
                 let marine = kind(&g, "marine");
                 let post = bots[0].tactics.as_ref().unwrap().paths.0.len() / 4;
                 let at = bots[0].tactics.as_ref().unwrap().on_path(post);
@@ -876,7 +876,7 @@ mod tests {
     #[test]
     fn only_the_army_itself_is_shelled() {
         let hurt = |tiles: i64, poisoned: bool| {
-            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
             let marine = kind(&g, "marine");
             let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
             let at = off(home, enemy, 30, 0);
@@ -904,7 +904,7 @@ mod tests {
     /// happened to be near the middle, an army half as strong again stood in its base.)
     #[test]
     fn everybody_counts_when_its_asked_who_is_stronger() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let marine = kind(&g, "marine");
         let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
         let ids: Vec<u32> = (0..12).map(|i| g.spawn_unit(1, marine, off(home, enemy, if i < 6 { 10 } else { 36 }, i % 6))).collect();

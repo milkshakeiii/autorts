@@ -1,14 +1,16 @@
 //! Auto-RTS.
 //!
-//! `autorts` opens the start screen of the playtest (stage 8): choose a faction
-//! and an opponent, play, then leave notes; each match's replay and notes go in a
-//! `replays` folder beside the program. Options:
+//! `autorts` opens the start screen, where the player chooses a mode (`autorts_client::mode`
+//! lists them); each match's replay but a campaign level's goes in a `replays` folder beside
+//! the program. Options:
 //! - `FILE` or `--replay FILE`: watch a replay (a file can be dropped on the
 //!   program for this). It also takes a bot match's setup line, such as a stalled
 //!   match that `tools match` saved.
 //! - `--movement`: show stage 2's movement demo instead.
-//! - `--play terran` or `--play zerg`: go straight into a match.
-//! - `--watch`: watch the bot play itself, Terran against Zerg, instead. `--seed N`
+//! - `--test-match terran` or `--test-match zerg`: go straight into a test match as that test
+//!   faction; `--test-match choose`: the screen that sets one up.
+//! - `--watch`: watch the bot play itself with the two test factions, Terran against
+//!   Zerg, instead. `--seed N`
 //!   picks which match.
 //! - `--economy`: stage 3's economy demo (two scripted openings) instead.
 //! - `--fight N`: show stage 4's fight N (1 to 6) instead.
@@ -28,9 +30,12 @@
 //!   before had just been won (each `--click X,Y` is a click on it, and `--ticks N` lets
 //!   its map run); with `--team`, the place to design before the level: the new unit's own
 //!   screen, or from level 5 the team's (`--select ID` and each `--click X,Y` as for
-//!   `--factions`).
-//! - `--factions WHICH`: the army-building screen, on a faction (`last`, `new`, `terran`,
-//!   `zerg`, `base-N`, `example-N` or a file); `--select ID` selects one of its rectangles,
+//!   `--sockets`).
+//! - `--sockets WHICH`: the socket mode, on a template to fill in (`base-N`), one filled in as
+//!   its example (`example-N`), the team last saved in the mode (`last`) or a file.
+//! - `--free-design WHICH`: free design, on a new team (`new`), a copy of a test faction
+//!   (`terran`, `zerg`), the team last saved in the mode (`last`) or a file.
+//! - With either, for screenshots: `--select ID` selects one of its rectangles,
 //!   `--open-unit` opens the selected unit's own screen, and each `--click X,Y` clicks there
 //!   (logical pixels) after that, and `--hover X,Y` leaves the pointer there, and `--wheel N`
 //!   turns the mouse wheel N lines there (negative: down), for screenshots.
@@ -51,7 +56,7 @@
 //! - `--walks`: show the sprite demo's walks scene: each unit walking every facing,
 //!   at each of the paces it compares, a band of the map per unit.
 //! - `--map MAP`: show a map by itself, with no units: one of the game's own by name
-//!   (`mesa`; the start screen lists them), or a map file. With `--play`, `--watch` or
+//!   (`mesa`; `sim::game::MAPS` lists them), or a map file. With `--test-match`, `--watch` or
 //!   `--replay SETUP`: play or watch that match on it. A map file's resources file is
 //!   beside it, the same name ending `.toml`: that's how to try a map out before it's
 //!   one of the game's own.
@@ -74,10 +79,12 @@ use std::process::ExitCode;
 use autorts_bot::replay::Replay;
 use autorts_client::app::App;
 use autorts_client::files::{log_crashes, replays_dir};
+use autorts_client::mode::Mode;
 use autorts_client::scene::Scene;
 use autorts_client::screenshot::save_frame;
 use autorts_client::view::Camera;
 use autorts_sim::map::Map;
+use autorts_sim::test_factions::TestFaction;
 use autorts_sim::world::World;
 
 fn pair(s: &str, sep: char) -> Option<(i64, i64)> {
@@ -102,7 +109,7 @@ fn main() -> ExitCode {
     let mut economy = false;
     let mut replay: Option<String> = None;
     let mut seed = 1u64;
-    let mut faction: Option<usize> = None;
+    let mut test_match: Option<String> = None;
     let mut walks = false;
     let mut showcase = false;
     let mut beetle = false;
@@ -110,7 +117,8 @@ fn main() -> ExitCode {
     let mut two = false;
     let mut frames: Option<PathBuf> = None;
     let mut every: u64 = 12;
-    let mut factions: Option<String> = None;
+    // The mode to design a team in, and the team to open.
+    let mut design: Option<(Mode, String)> = None;
     let mut select: Option<String> = None;
     let mut open_unit = false;
     let mut clicks: Vec<(i32, i32)> = Vec::new();
@@ -132,7 +140,8 @@ fn main() -> ExitCode {
                 Some(l) => autorts_client::map_art::set_look(l),
                 None => return fail("--terrain needs own, moon, prehistoric, cave, arena or plain"),
             },
-            "--factions" => factions = Some(value()),
+            "--sockets" => design = Some((Mode::Sockets, value())),
+            "--free-design" => design = Some((Mode::FreeDesign, value())),
             "--campaign" => campaign = true,
             "--level" => level = Some(value()),
             "--campaign-at" => campaign_at = Some(value()),
@@ -173,11 +182,7 @@ fn main() -> ExitCode {
                 Ok(n) => seed = n,
                 Err(_) => return fail("--seed needs a whole number"),
             },
-            "--play" => match value().to_lowercase().as_str() {
-                "terran" => faction = Some(0),
-                "zerg" => faction = Some(1),
-                _ => return fail("--play needs terran or zerg"),
-            },
+            "--test-match" => test_match = Some(value().to_lowercase()),
             "--walks" => walks = true,
             "--sandbox" => sandbox = true,
             "--showcase" => showcase = true,
@@ -200,7 +205,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --draft | --draft-at anatomy|setup|worker|pick|pick:N|buildings|deck [--seed N] [--click X,Y]... [--hover X,Y] | --cards palettes|CREATURE:PALETTE:RARITY,... | --campaign | --level ID [--click X,Y]... | --campaign-at ID [--team [--select ID]] [--click X,Y]... | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|cave|arena|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --campaign | --draft | --sockets last|base-N|example-N|FILE | --free-design last|new|terran|zerg|FILE | --test-match terran|zerg|choose | --draft-at anatomy|setup|worker|pick|pick:N|buildings|deck [--seed N] [--click X,Y]... [--hover X,Y] | --cards palettes|CREATURE:PALETTE:RARITY,... | --level ID [--click X,Y]... | --campaign-at ID [--team [--select ID]] [--click X,Y]... | (--sockets WHICH | --free-design WHICH) [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|cave|arena|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -210,7 +215,7 @@ fn main() -> ExitCode {
     }
     // A map to try: with a match to play or watch, the match is on it. Alone, the
     // map is shown by itself.
-    let plays = watch || replay.is_some() || faction.is_some();
+    let plays = watch || replay.is_some() || test_match.is_some();
     let try_map = match map_path.as_ref().filter(|_| plays).map(|p| autorts_bot::matches::MapChoice::from_arg(&p.to_string_lossy())) {
         None => None,
         Some(Ok(map)) => {
@@ -231,18 +236,26 @@ fn main() -> ExitCode {
                 Err(e) => return fail(&format!("bad map: {e}")),
             }
         }
-        None if factions.is_some() => {
+        None if design.is_some() => {
             use autorts_client::blueprint::{Editor, Source};
-            let mut e = Editor::open_last(&replays_dir());
-            match factions.as_deref().unwrap_or("last") {
-                "last" => {}
-                "new" => e.open(&Source::New),
-                "terran" => e.open(&Source::Builtin(0)),
-                "zerg" => e.open(&Source::Builtin(1)),
-                // A socket base or example, by its number: base-0, example-1, ...
-                t if t.starts_with("base-") => e.open(&Source::Base(t[5..].parse().unwrap_or(0))),
-                t if t.starts_with("example-") => e.open(&Source::Example(t[8..].parse().unwrap_or(0))),
-                file => e.open(&Source::File(file.into())),
+            let (mode, which) = design.clone().unwrap();
+            let mut e = Editor::open_last(&replays_dir(), mode);
+            match (mode, which.as_str()) {
+                (_, "last") => {}
+                // A template, empty or filled in as its example, by its number: base-0, example-1, ...
+                (Mode::Sockets, t) if t.starts_with("base-") => e.open(&Source::Base(t[5..].parse().unwrap_or(0))),
+                (Mode::Sockets, t) if t.starts_with("example-") => e.open(&Source::Example(t[8..].parse().unwrap_or(0))),
+                (Mode::FreeDesign, "new") => e.open(&Source::New),
+                (Mode::FreeDesign, t) if TestFaction::from_name(t).is_some() => e.open(&Source::CopyOf(TestFaction::from_name(t).unwrap())),
+                (_, file) => {
+                    e.open(&Source::File(file.into()));
+                    if e.file.as_deref() != Some(std::path::Path::new(file)) {
+                        return fail(&format!("{file} isn't a team that can be opened"));
+                    }
+                }
+            }
+            if e.mode() != mode {
+                return fail(&format!("{which} is a team of another mode: {}", e.mode().title().to_lowercase()));
             }
             if let Some(id) = &select {
                 e.select(id);
@@ -372,7 +385,7 @@ fn main() -> ExitCode {
                     let title = std::path::Path::new(r).file_stem().filter(|_| std::path::Path::new(r).exists()).map_or(String::new(), |s| s.to_string_lossy().to_string());
                     (Replay::load(r), title)
                 }
-                None => (Ok(Replay::of_setup(Setup::new([0, 1], [autorts_client::play::BOT; 2], seed, 60))), format!("THE BOT AGAINST ITSELF, SEED {seed}")),
+                None => (Ok(Replay::of_setup(Setup::test([TestFaction::Terran, TestFaction::Zerg], [autorts_client::play::BOT; 2], seed, 60))), format!("THE BOT AGAINST ITSELF, SEED {seed}")),
             };
             // (A replay that names no map of its own is watched on the map to try.)
             let loaded = loaded.map(|mut r| {
@@ -386,9 +399,13 @@ fn main() -> ExitCode {
                 Err(e) => return fail(&e),
             }
         }
-        None => match faction {
-            Some(f) => Scene::play(f, replays_dir()),
+        None => match test_match.as_deref() {
             None => Scene::menu(replays_dir()),
+            Some("choose") => Scene::enter(Mode::TestMatch, &replays_dir()),
+            Some(name) => match TestFaction::from_name(name) {
+                Some(f) => Scene::test_match(f, replays_dir()),
+                None => return fail("--test-match needs terran, zerg or choose"),
+            },
         },
     };
     let mut cam = scene.start_camera();

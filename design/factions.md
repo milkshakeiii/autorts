@@ -1,4 +1,6 @@
-# The first two factions
+# The first two factions, now the test factions
+
+> **For testing only.** Terran and Zerg were the first two teams there were, and they're kept to test the game and its bot with. Henry, 2026-12-24: "that's just for testing, it isn't a final game feature. But the bot should be able to play it well because generality is our goal". They're loaded only where one of them plays: in a test match, in the tests and demos, and against a team from Sockets or Free design, for now ([`test_factions.rs`](../crates/sim/src/test_factions.rs)), and the start screen has them under TEST MATCH.
 
 The first two teams are modeled on Brood War's **Terran** and **Zerg**: their full rosters, minus what we didn't model (Henry, 2026-12-04). They copy the classics' roles, tech trees and economy rules, under their own names and art.
 
@@ -40,7 +42,7 @@ Each item has Claude's proposed adaptation. None of these is decided until Henry
 
 ## Conventions for the drafts (Claude's)
 
-The drafts are [`terran.md`](terran.md) and [`zerg.md`](zerg.md). Since stage 1, the faction data files [`../data/terran.toml`](../data/terran.toml) and [`../data/zerg.toml`](../data/zerg.toml) are the source of truth, checked by `cargo check-data`.
+The drafts are [`terran.md`](terran.md) and [`zerg.md`](zerg.md). Since stage 1, the faction data files [`../data/test_factions/terran.toml`](../data/test_factions/terran.toml) and [`../data/test_factions/zerg.toml`](../data/test_factions/zerg.toml) are the source of truth, checked by `cargo check-data`.
 
 - **Source:** Brood War's numbers as Claude remembers them. They're approximate and meant for tuning, not exact.
 - **Time:** in real seconds at Brood War's Fastest speed (23.81 frames a second). A Brood War "game second" is 0.63 s.

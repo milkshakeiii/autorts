@@ -1,8 +1,14 @@
-//! What the window runs and shows: the start screen, a match, the notes after
-//! it, a replay, or one of the demos.
+//! What the window runs and shows: the start screen, one of the modes, a replay, or one of the
+//! demos.
 //!
-//! The playtest goes start screen → match → notes → start screen, until the
-//! player quits. Each match's replay and notes are saved as it goes.
+//! Each mode (`mode::Mode`) goes round by itself and comes back to the start screen:
+//!
+//! - **Campaign**: `Campaign` → (`Editor`, to design in) → `Level` → `Campaign`.
+//! - **Card draft**: `Draft` → `Battle` → `Draft`.
+//! - **Sockets** and **Free design**: `Editor` → `Try` → `Editor`.
+//! - **Test match**, for testing only: `TestSetup` → `TestMatch` → `Notes` → `TestSetup`.
+//!
+//! A match's replay is saved as it goes, in every mode but the campaign.
 
 use std::path::PathBuf;
 
@@ -11,17 +17,19 @@ use autorts_sim::game::Game;
 use autorts_sim::opening::{Opening, demo_openings};
 use autorts_sim::rng::Rng;
 use autorts_sim::scenario::{DemoGroup, demo_wander, movement_demo};
+use autorts_sim::test_factions::TestFaction;
 use autorts_sim::world::World;
 
 use crate::blueprint::Editor;
 use crate::campaign_screen::{Campaign, Stage};
 use crate::draft::{Draft, DraftAction};
 use crate::font::{text, text_width};
-use crate::map_art::MapArt;
+use crate::map_art::{self, MapArt};
+use crate::mode::Mode;
 use crate::palette::{self, Palette};
 use crate::play::{Key, Play, SPEEDS};
 use crate::present::Framebuffer;
-use crate::screens::{Choices, Menu, Next, Notes};
+use crate::screens::{Menu, Next, Notes, TestAction, TestChoices, TestSetup};
 use crate::shadows::Shadows;
 use crate::sprite_demo::SpriteDemo;
 use crate::unit_art::MatchArt;
@@ -44,7 +52,7 @@ pub struct Painted {
 }
 
 pub enum Scene {
-    /// Stage 2's demo: groups of both factions wandering the map. With no groups,
+    /// Stage 2's demo: groups of both test factions wandering the map. With no groups,
     /// just a map, drawn as its art if it has any.
     Movement { world: Box<World>, groups: Vec<DemoGroup>, rng: Rng, art: Option<Painted> },
     /// Stage 3's demo: the two scripted openings building their economies.
@@ -53,40 +61,48 @@ pub enum Scene {
     Fight { game: Box<Game>, number: usize, art: Box<MatchArt> },
     /// The sprite test's units on a small map, to see their animations in play.
     Sprites(Box<SpriteDemo>),
-    /// The start screen.
-    Menu(Box<Menu>),
-    /// A match the player plays (see `play`).
-    Play(Box<Play>, Flow),
-    /// The notes after a match.
-    Notes(Box<Notes>, Flow),
     /// A replay, to watch: of a match the player played, or one between bots.
     Watch(Box<Watch>),
-    /// The army-building screen.
-    Editor(Box<Editor>),
-    /// A match with a faction from the army-building screen, which comes back
-    /// when it's over.
-    Try(Box<Play>, Box<Editor>),
-    /// The campaign's screen: its levels, and the way to its team.
-    Campaign(Box<Campaign>),
-    /// A level of the campaign, which comes back when it's over.
-    Level(Box<Play>, Box<Campaign>),
     /// The card table: cards to look at.
     Cards(Box<crate::cards_screen::CardTable>),
-    /// The draft: a deck picked card by card.
+    /// The start screen, which goes on to one of the modes.
+    Menu(Box<Menu>),
+
+    /// **Campaign**: its screen, level by level.
+    Campaign(Box<Campaign>),
+    /// **Campaign**: a level, which comes back when it's over.
+    Level(Box<Play>, Box<Campaign>),
+
+    /// **Card draft**: a deck picked card by card.
     Draft(Box<Draft>),
-    /// The battle a draft ends in, which comes back when it's over.
+    /// **Card draft**: the battle it ends in, which comes back when it's over.
     Battle(Box<Play>, Box<Draft>),
+
+    /// **Sockets**, **Free design**, and the **Campaign**'s place to design before a level: the
+    /// army-building screen. Which of them it is, it says (`Editor::mode`).
+    Editor(Box<Editor>),
+    /// **Sockets** and **Free design**: a match with the team designed, which comes back when
+    /// it's over.
+    Try(Box<Play>, Box<Editor>),
+
+    /// **Test match**, for testing only: what to play as, against what, and where.
+    TestSetup(Box<TestSetup>),
+    /// **Test match**: the match (see `play`).
+    TestMatch(Box<Play>, Flow),
+    /// **Test match**: the notes after it.
+    Notes(Box<Notes>, Flow),
+
     /// The player has asked to quit.
     Quit,
 }
 
-/// What carries from one screen of the playtest to the next.
+/// What carries from one screen of the test match to the next.
 #[derive(Clone, Debug)]
 pub struct Flow {
     /// Where replays and notes go.
     pub dir: PathBuf,
-    /// The choices on the start screen, kept for the next match.
-    pub choices: Choices,
+    /// The choices made, kept for the next match.
+    pub choices: TestChoices,
 }
 
 /// A replay being watched, with both sides in view unless fog is on.
@@ -177,37 +193,60 @@ impl Scene {
 
     /// The start screen, saving matches in `dir`.
     pub fn menu(dir: PathBuf) -> Scene {
-        Scene::Menu(Box::new(Menu::new(&dir, Choices::default())))
+        Scene::Menu(Box::new(Menu::new(&dir)))
     }
 
-    /// Straight into a match as Terran (0) or Zerg (1), against the bot
-    /// with the other faction, from a start left to chance.
-    pub fn play(faction: usize, dir: PathBuf) -> Scene {
-        let choices = Choices { faction: Some(faction), enemy_faction: Some(1 - faction), map: Some(autorts_sim::game::MAPS[0].0) };
+    /// The first screen of a mode, saving in `dir` and beside it.
+    pub fn enter(mode: Mode, dir: &std::path::Path) -> Scene {
+        match mode {
+            Mode::Campaign => Scene::Campaign(Box::new(Campaign::open(dir))),
+            Mode::Draft => Scene::Draft(Box::new(Draft::open(dir))),
+            // On the team last saved in that mode.
+            Mode::Sockets | Mode::FreeDesign => Scene::Editor(Box::new(Editor::open_last(dir, mode))),
+            Mode::TestMatch => Scene::TestSetup(Box::new(TestSetup::new(dir, TestChoices::default()))),
+        }
+    }
+
+    /// The mode it's part of. (The start screen, a replay being watched and the demos are part
+    /// of none.)
+    pub fn mode(&self) -> Option<Mode> {
+        match self {
+            Scene::Campaign(_) | Scene::Level(..) => Some(Mode::Campaign),
+            Scene::Draft(_) | Scene::Battle(..) => Some(Mode::Draft),
+            Scene::Editor(e) | Scene::Try(_, e) => Some(e.mode()),
+            Scene::TestSetup(_) | Scene::TestMatch(..) | Scene::Notes(..) => Some(Mode::TestMatch),
+            Scene::Movement { .. } | Scene::Economy { .. } | Scene::Fight { .. } | Scene::Sprites(_) | Scene::Watch(_) | Scene::Cards(_) | Scene::Menu(_) | Scene::Quit => None,
+        }
+    }
+
+    /// Straight into a test match as one of the test factions, against the bot with the other,
+    /// from a start left to chance.
+    pub fn test_match(faction: TestFaction, dir: PathBuf) -> Scene {
+        let choices = TestChoices { faction: Some(faction), enemy_faction: Some(faction.other()), map: Some(autorts_sim::game::MAPS[0].0), ..TestChoices::default() };
         let (setup, me) = choices.setup(crate::screens::clock_seed());
-        Scene::start_match(setup, me, Flow { dir, choices })
+        Scene::start_test_match(setup, me, Flow { dir, choices })
     }
 
-    /// A match, with its replay saved in the flow's folder as it goes.
-    fn start_match(setup: autorts_bot::matches::Setup, me: u8, flow: Flow) -> Scene {
+    /// A test match, with its replay saved in the flow's folder as it goes.
+    fn start_test_match(setup: autorts_bot::matches::Setup, me: u8, flow: Flow) -> Scene {
         let path = flow.dir.join(format!("{}.replay", autorts_bot::replay::next_name(&flow.dir)));
-        match Play::from_setup(setup, me, Some(&path)) {
-            Ok(p) => Scene::Play(Box::new(p), flow),
-            Err(_) => Scene::Menu(Box::new(Menu::new(&flow.dir, flow.choices))),
+        // (A match takes its map's art as it's made. The look chosen is this match's alone.)
+        let look = map_art::look();
+        map_art::set_look(flow.choices.look);
+        let play = Play::from_setup(Mode::TestMatch, setup, me, Some(&path));
+        map_art::set_look(look);
+        match play {
+            Ok(p) => Scene::TestMatch(Box::new(p), flow),
+            Err(_) => Scene::TestSetup(Box::new(TestSetup::new(&flow.dir, flow.choices))),
         }
     }
 
     /// The match being played, if this is one.
     pub fn play_mut(&mut self) -> Option<&mut Play> {
         match self {
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => Some(p),
+            Scene::TestMatch(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => Some(p),
             _ => None,
         }
-    }
-
-    /// The army-building screen, opened on the last faction saved.
-    pub fn editor(replays: PathBuf) -> Scene {
-        Scene::Editor(Box::new(Editor::open_last(&replays)))
     }
 
     /// The army-building screen, if it's showing.
@@ -231,9 +270,10 @@ impl Scene {
     /// The pointer moved, in logical pixels.
     pub fn hover(&mut self, p: Option<(i32, i32)>) {
         match self {
-            Scene::Play(play, _) | Scene::Try(play, _) | Scene::Level(play, _) | Scene::Battle(play, _) => play.hover(p),
+            Scene::TestMatch(play, _) | Scene::Try(play, _) | Scene::Level(play, _) | Scene::Battle(play, _) => play.hover(p),
             Scene::Editor(e) => e.hover(p),
             Scene::Menu(m) => m.hover(p),
+            Scene::TestSetup(t) => t.hover(p),
             Scene::Campaign(c) => c.hover(p),
             Scene::Draft(d) => d.hover(p),
             Scene::Notes(n, _) => n.hover(p),
@@ -246,6 +286,7 @@ impl Scene {
     pub fn screen_click(&mut self, p: (i32, i32)) -> bool {
         match self {
             Scene::Menu(m) => m.left_down(p),
+            Scene::TestSetup(t) => t.left_down(p),
             Scene::Campaign(c) => c.left_down(p),
             Scene::Draft(d) => d.left_down(p),
             Scene::Notes(n, _) => n.left_down(p),
@@ -256,18 +297,22 @@ impl Scene {
 
     /// Whether this is a screen around a match, with no map.
     pub fn is_screen(&self) -> bool {
-        matches!(self, Scene::Menu(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Draft(_) | Scene::Notes(..) | Scene::Quit)
+        matches!(self, Scene::Menu(_) | Scene::TestSetup(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Draft(_) | Scene::Notes(..) | Scene::Quit)
     }
 
     /// A key, for the scenes that take keys. Returns whether it was used.
     pub fn key(&mut self, k: Key) -> bool {
         match self {
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.key(k),
+            Scene::TestMatch(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.key(k),
             Scene::Editor(e) => e.key(k),
             Scene::Watch(w) => w.key(k),
-            Scene::Menu(m) => match k {
+            Scene::TestSetup(t) => match k {
                 Key::Enter => {
-                    m.enter();
+                    t.act(&TestAction::Start);
+                    true
+                }
+                Key::Cancel => {
+                    t.act(&TestAction::Back);
                     true
                 }
                 _ => false,
@@ -356,7 +401,7 @@ impl Scene {
     /// Shift and Ctrl, as they are now.
     pub fn set_modifiers(&mut self, shift: bool, ctrl: bool) {
         match self {
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.set_modifiers(shift, ctrl),
+            Scene::TestMatch(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.set_modifiers(shift, ctrl),
             Scene::Editor(e) => e.set_modifiers(shift, ctrl),
             _ => {}
         }
@@ -390,7 +435,7 @@ impl Scene {
     /// notes being written are saved.
     pub fn close(&mut self) {
         match self {
-            Scene::Play(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.close(),
+            Scene::TestMatch(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.close(),
             Scene::Try(p, e) => {
                 p.close();
                 e.save();
@@ -456,18 +501,18 @@ impl Scene {
             Scene::Movement { world, .. } => Some(world),
             Scene::Economy { game, .. } | Scene::Fight { game, .. } => Some(&game.world),
             Scene::Watch(w) => Some(&w.run.game.world),
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => Some(&p.game.world),
+            Scene::TestMatch(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => Some(&p.game.world),
             Scene::Sprites(d) => Some(&d.world),
-            Scene::Menu(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Draft(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
+            Scene::Menu(_) | Scene::TestSetup(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Draft(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
         }
     }
 
     pub fn game(&self) -> Option<&Game> {
         match self {
-            Scene::Movement { .. } | Scene::Sprites(_) | Scene::Menu(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Draft(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
+            Scene::Movement { .. } | Scene::Sprites(_) | Scene::Menu(_) | Scene::TestSetup(_) | Scene::Campaign(_) | Scene::Cards(_) | Scene::Draft(_) | Scene::Notes(..) | Scene::Editor(_) | Scene::Quit => None,
             Scene::Economy { game, .. } | Scene::Fight { game, .. } => Some(game),
             Scene::Watch(w) => Some(&w.run.game),
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => Some(&p.game),
+            Scene::TestMatch(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => Some(&p.game),
         }
     }
 
@@ -476,7 +521,7 @@ impl Scene {
         match self {
             Scene::Sprites(d) => d.palette(),
             Scene::Editor(e) => e.palette(),
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.art.palette(),
+            Scene::TestMatch(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.art.palette(),
             Scene::Watch(w) => w.art.palette(),
             Scene::Economy { art, .. } | Scene::Fight { art, .. } => art.palette(),
             // A map by itself, on its art: the art's colours, and its patches'.
@@ -496,7 +541,7 @@ impl Scene {
     pub fn start_camera(&self) -> Camera {
         match self {
             Scene::Sprites(d) => d.start_camera(),
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.start_camera(),
+            Scene::TestMatch(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.start_camera(),
             Scene::Fight { game, .. } => {
                 let mut c = Camera { x: 0, y: 0 };
                 let (x, y) = autorts_sim::fights::fight_center();
@@ -514,9 +559,10 @@ impl Scene {
     pub fn draw(&self, fb: &mut Framebuffer, cam: Camera) {
         match self {
             Scene::Sprites(d) => d.draw(fb, cam),
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.draw(fb, cam),
+            Scene::TestMatch(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.draw(fb, cam),
             Scene::Editor(e) => e.draw(fb),
             Scene::Menu(m) => m.draw(fb),
+            Scene::TestSetup(t) => t.draw(fb),
             Scene::Campaign(c) => c.draw(fb),
             Scene::Cards(t) => t.draw(fb),
             Scene::Draft(d) => d.draw(fb),
@@ -576,22 +622,22 @@ impl Scene {
                 art.update(game);
             }
             Scene::Sprites(d) => d.step(),
-            Scene::Play(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.step(),
+            Scene::TestMatch(p, _) | Scene::Try(p, _) | Scene::Level(p, _) | Scene::Battle(p, _) => p.step(),
             Scene::Notes(n, _) => n.step(),
             // (Its unit screen's yard, if that's open.)
             Scene::Editor(e) => e.step(),
             // (The marker on its map.)
             Scene::Campaign(c) => c.step(),
-            Scene::Menu(_) | Scene::Cards(_) | Scene::Draft(_) | Scene::Quit => {}
+            Scene::Menu(_) | Scene::TestSetup(_) | Scene::Cards(_) | Scene::Draft(_) | Scene::Quit => {}
         }
         // Moving on.
         let next = match self {
             Scene::Menu(m) if m.quit => Some(Scene::Quit),
-            Scene::Menu(m) if m.factions => Some(Scene::editor(m.dir.clone())),
-            Scene::Menu(m) if m.campaign => Some(Scene::Campaign(Box::new(Campaign::open(&m.dir)))),
-            Scene::Campaign(c) if c.back => Some(Scene::Menu(Box::new(Menu::new(&c.dir, Choices::default())))),
-            Scene::Menu(m) if m.cards => Some(Scene::Draft(Box::new(Draft::open(&m.dir)))),
-            Scene::Draft(d) if d.back => Some(Scene::Menu(Box::new(Menu::new(&d.dir, Choices::default())))),
+            Scene::Menu(m) => m.go.map(|mode| Scene::enter(mode, &m.dir)),
+            // Each mode's way back.
+            Scene::Campaign(c) if c.back => Some(Scene::menu(c.dir.clone())),
+            Scene::Draft(d) if d.back => Some(Scene::menu(d.dir.clone())),
+            Scene::TestSetup(t) if t.back => Some(Scene::menu(t.dir.clone())),
             // BATTLE under a drafted deck: a match with it, which comes back to the deck.
             Scene::Draft(d) if d.go => match d.battle() {
                 Ok(p) => {
@@ -654,13 +700,13 @@ impl Scene {
                 let mut c = e.campaign.take().unwrap();
                 c.team = e.faction.clone();
                 c.save();
-                Some(Scene::Menu(Box::new(Menu::new(&c.dir, Choices::default()))))
+                Some(Scene::menu(c.dir.clone()))
             }
-            Scene::Editor(e) if e.back => Some(Scene::Menu(Box::new(Menu::new(&e.replays, Choices::default())))),
+            Scene::Editor(e) if e.back => Some(Scene::menu(e.replays.clone())),
             Scene::Editor(e) if e.start.is_some() => {
                 let (setup, me) = e.start.take().unwrap();
                 let path = e.replays.join(format!("{}.replay", autorts_bot::replay::next_name(&e.replays)));
-                match Play::from_setup(setup, me, Some(&path)) {
+                match Play::from_setup(e.mode(), setup, me, Some(&path)) {
                     Ok(p) => {
                         let Scene::Editor(e) = std::mem::replace(self, Scene::Quit) else { unreachable!() };
                         Some(Scene::Try(Box::new(p), e))
@@ -681,13 +727,13 @@ impl Scene {
                 });
                 Some(Scene::Editor(e))
             }
-            Scene::Menu(m) if m.start.is_some() => {
-                let (setup, me) = m.start.take().unwrap();
-                Some(Scene::start_match(setup, me, Flow { dir: m.dir.clone(), choices: m.choices.clone() }))
+            Scene::TestSetup(t) if t.start.is_some() => {
+                let (setup, me) = t.start.take().unwrap();
+                Some(Scene::start_test_match(setup, me, Flow { dir: t.dir.clone(), choices: t.choices.clone() }))
             }
-            Scene::Play(p, flow) if p.done => Some(Scene::Notes(Box::new(Notes::new(p.summary(), &flow.dir)), flow.clone())),
+            Scene::TestMatch(p, flow) if p.done => Some(Scene::Notes(Box::new(Notes::new(p.summary(), &flow.dir)), flow.clone())),
             Scene::Notes(n, flow) => match n.next {
-                Some(Next::Again) => Some(Scene::Menu(Box::new(Menu::new(&flow.dir, flow.choices.clone())))),
+                Some(Next::Again) => Some(Scene::TestSetup(Box::new(TestSetup::new(&flow.dir, flow.choices.clone())))),
                 Some(Next::Quit) => Some(Scene::Quit),
                 None => None,
             },

@@ -1,5 +1,6 @@
 use crate::duel::{Switches, duel};
-use crate::matches::Setup;
+use crate::matches::{Setup, Team};
+use autorts_sim::test_factions::TestFaction::{self, Terran, Zerg};
 
 fn setup(line: &str) -> Setup {
     Setup::from_line(line).unwrap()
@@ -7,10 +8,10 @@ fn setup(line: &str) -> Setup {
 
 #[test]
 fn a_setup_survives_being_written_as_a_line() {
-    let s = Setup::new([1, 0], ["idle", "v5"], 77, 12);
-    assert_eq!(s.to_line(), "factions=zerg,terran bots=idle,v5 seed=77 minutes=12");
+    let s = Setup::test([Zerg, Terran], ["idle", "v5"], 77, 12);
+    assert_eq!(s.to_line(), "teams=zerg,terran bots=idle,v5 seed=77 minutes=12");
     assert_eq!(Setup::from_line(&s.to_line()), Ok(s));
-    assert!(Setup::from_line("factions=terran").is_err());
+    assert!(Setup::from_line("teams=terran").is_err());
     assert!(Setup::from_line("bots=v5,nobody").unwrap().start().is_err());
 }
 
@@ -18,19 +19,19 @@ fn a_setup_survives_being_written_as_a_line() {
 /// replay. A different seed gives a different match.
 #[test]
 fn a_setup_replays_exactly() {
-    let s = setup("factions=zerg,terran bots=v5,rush seed=5 minutes=4");
+    let s = setup("teams=zerg,terran bots=v5,rush seed=5 minutes=4");
     let first = s.play().unwrap();
     assert_eq!(first, s.play().unwrap());
-    let other = setup("factions=zerg,terran bots=v5,rush seed=6 minutes=4").play().unwrap();
+    let other = setup("teams=zerg,terran bots=v5,rush seed=6 minutes=4").play().unwrap();
     assert_ne!(first.hash, other.hash);
 }
 
-/// The bot beats a side that does nothing as either faction, from either start. (`tools league`
+/// The bot beats a side that does nothing as either test faction, from either start. (`tools league`
 /// plays them by the hundred; this is one of each, to catch a bot that's been broken outright.)
 #[test]
 fn the_bot_wins_from_either_start() {
     for (factions, bots, wins) in [("terran,zerg", "v5,idle", 1), ("terran,zerg", "idle,v5", 2), ("zerg,terran", "v5,idle", 1), ("zerg,terran", "idle,v5", 2)] {
-        let o = setup(&format!("factions={factions} bots={bots} seed=1 minutes=15")).play().unwrap();
+        let o = setup(&format!("teams={factions} bots={bots} seed=1 minutes=15")).play().unwrap();
         assert_eq!(o.winner, Some(wins), "{factions} {bots}: {o:?}");
     }
 }
@@ -111,9 +112,9 @@ fn a_veiled_unit_hides_at_home() {
     let card = Card::new("raptor", "veiled", Rarity::Uncommon);
     let at = deck.cards.iter().position(|c| c.rarity() == Rarity::Uncommon).unwrap();
     deck.cards[at] = Pick::Unit(card.clone());
-    let mut setup = crate::matches::Setup::new([0, 0], ["v5", "v5"], 1, 5);
+    let mut setup = crate::matches::Setup::test([Terran, Terran], ["v5", "v5"], 1, 5);
     let team = faction(&deck).unwrap().to_toml();
-    setup.custom = [Some(team.clone()), Some(team)];
+    setup.teams = [Team::Own(team.clone()), Team::Own(team)];
     let (mut g, mut bots) = setup.start().unwrap();
     let home = g.building_center(g.buildings.iter().find(|b| b.owner == 1).unwrap()).tile();
     let id = place(&mut g, 1, &card.id(), 1, (home.0 + 5, home.1 + 5))[0];
@@ -136,9 +137,9 @@ fn a_big_enough_army_is_worth_saving_for() {
     // How many units had been made when it was started, in the first five minutes, with no
     // money to begin with and supply to spare.
     let run = |army: u32| {
-        let mut setup = crate::matches::Setup::new([0, 0], ["v5", "idle"], 1, 5);
+        let mut setup = crate::matches::Setup::test([Terran, Terran], ["v5", "idle"], 1, 5);
         let team = faction(&deck).unwrap().to_toml();
-        setup.custom = [Some(team.clone()), Some(team)];
+        setup.teams = [Team::Own(team.clone()), Team::Own(team)];
         let (mut g, mut bots) = setup.start().unwrap();
         let home = g.building_center(g.buildings.iter().find(|b| b.owner == 1).unwrap()).tile();
         let fi = g.player(1).faction;
@@ -177,7 +178,7 @@ fn a_big_enough_army_is_worth_saving_for() {
 /// finds the enemy's base, and no second one follows it.
 #[test]
 fn a_players_side_scouts_as_a_bots_does() {
-    let (mut g, mut bots) = setup("factions=terran,zerg bots=tactics5,idle seed=3").start().unwrap();
+    let (mut g, mut bots) = setup("teams=terran,zerg bots=tactics5,idle seed=3").start().unwrap();
     let workers = g.world.units.iter().filter(|u| u.owner == 1 && g.jobs.contains_key(&u.id)).count();
     let (mut most, mut first, mut found) = (0, None, None);
     for t in 0..150 * 24u64 {
@@ -211,7 +212,7 @@ fn a_scouting_worker_given_a_job_goes_back_to_work() {
     use autorts_sim::game::Task;
     use autorts_sim::data::Resource;
 
-    let (mut g, mut bots) = setup("factions=terran,zerg bots=tactics5,idle seed=3").start().unwrap();
+    let (mut g, mut bots) = setup("teams=terran,zerg bots=tactics5,idle seed=3").start().unwrap();
     let mut scout = None;
     for _ in 0..70 * 24 {
         crate::matches::step(&mut g, &mut bots);
@@ -260,7 +261,7 @@ fn a_scouting_worker_given_a_job_goes_back_to_work() {
 fn a_scout_made_by_hand_looks_and_stays_out() {
     use autorts_sim::terrain::TILE;
 
-    let (mut g, mut bots) = setup("factions=terran,zerg bots=tactics5,idle seed=3").start().unwrap();
+    let (mut g, mut bots) = setup("teams=terran,zerg bots=tactics5,idle seed=3").start().unwrap();
     for _ in 0..48 {
         crate::matches::step(&mut g, &mut bots);
     }
@@ -296,7 +297,7 @@ fn what_to_make_is_worked_out_from_the_data() {
     use crate::planner::{opening, plan};
     use autorts_sim::game::Game;
 
-    let g = Game::on_demo_map(&[0, 1]);
+    let g = Game::test_match(&[Terran, Zerg]);
     let b = |f: usize, id: &str| g.building_kind_index(f, id).unwrap();
 
     let terran = plan(&g, 0);
@@ -331,7 +332,7 @@ fn the_army_is_chosen_to_suit_the_enemy() {
     use autorts_sim::game::Game;
     use std::collections::BTreeSet;
 
-    let g = Game::on_demo_map(&[0, 1]);
+    let g = Game::test_match(&[Terran, Zerg]);
     // With every building up, so only the fights decide.
     let all: BTreeSet<usize> = (0..g.building_kinds.len()).collect();
     let shoots_up = |theirs: &str| {
@@ -355,11 +356,12 @@ fn the_army_is_chosen_to_suit_the_enemy() {
 }
 
 /// The bot doesn't go by names. The same match with every unit and building of
-/// both factions renamed plays out move for move the same.
+/// both test factions renamed plays out move for move the same.
 #[test]
 fn renaming_everything_changes_nothing() {
     use crate::Bot;
-    use autorts_sim::data::{Faction, TERRAN_TOML, ZERG_TOML};
+    use autorts_sim::data::Faction;
+    use autorts_sim::test_factions::{TERRAN_TOML, ZERG_TOML};
     use autorts_sim::game::Game;
 
     fn renamed(toml: &str) -> Faction {
@@ -379,7 +381,7 @@ fn renaming_everything_changes_nothing() {
         }
         (crate::matches::outcome(&g, None).hash, bots[0].army_plan())
     };
-    let plain = play(Game::on_demo_map(&[0, 1]));
+    let plain = play(Game::test_match(&[Terran, Zerg]));
     let other = Game::on_demo_map_with(vec![renamed(TERRAN_TOML), renamed(ZERG_TOML)], &[0, 1]);
     assert!(other.world.kind_index("marine").is_none() && other.world.kind_index("thing_eniram").is_some());
     assert_eq!(play(other), plain);
@@ -392,9 +394,9 @@ fn replays_read_back_what_they_wrote() {
     use crate::replay::{Command, End, Entry, Replay};
     use autorts_sim::data::Resource;
 
-    let setup = setup("factions=zerg,terran bots=tactics5,v5 seed=9 minutes=0");
+    let setup = setup("teams=zerg,terran bots=tactics5,v5 seed=9 minutes=0");
     let g = setup.start().unwrap().0;
-    let pool = g.building_kind_index(1, "spawning_pool").unwrap();
+    let pool = g.building_kind_index(g.player(1).faction, "spawning_pool").unwrap();
     let orders = vec![
         Entry { tick: 5, player: 1, command: Command::Build { kind: pool, x: 12, y: -3 } },
         Entry { tick: 5, player: 1, command: Command::Train { building: 4, unit: kind(&g, "drone"), job: Some(Resource::Energy) } },
@@ -410,7 +412,7 @@ fn replays_read_back_what_they_wrote() {
     assert!(text.ends_with("end 500 left hash 000000000000feed\n"), "{text}");
     assert_eq!(Replay::parse(&text), Ok(r));
     // A bot match's setup line alone.
-    let bots = Replay::parse("factions=terran,zerg bots=v5,idle seed=3 minutes=40\n").unwrap();
+    let bots = Replay::parse("teams=terran,zerg bots=v5,idle seed=3 minutes=40\n").unwrap();
     assert_eq!((bots.setup.seed, bots.humans.len(), bots.entries.len()), (3, 0, 0));
     // Mistakes say where they are.
     let bad = text.replace("build spawning_pool", "build nothing_at_all");
@@ -453,7 +455,7 @@ fn a_fight_tried_first_says_how_it_would_go() {
     use crate::fight::predict;
     use autorts_sim::game::Game;
 
-    let g = Game::on_demo_map(&[0, 1]);
+    let g = Game::test_match(&[Terran, Zerg]);
     let p = predict(&g, 1, &side(&g, &[("marine", 12), ("firebat", 3), ("medic", 2)], (20, 20), &[]), &side(&g, &[("zergling", 32)], (34, 20), &[]), 25, true);
     assert!(p.wins() && p.decisive(), "{p:?}");
     let p = predict(&g, 1, &side(&g, &[("marine", 12), ("firebat", 3), ("medic", 2)], (20, 20), &[]), &side(&g, &[("zergling", 34)], (34, 20), &[]), 25, true);
@@ -478,7 +480,7 @@ fn an_even_fight_tried_goes_neither_players_way() {
     use autorts_sim::rng::Rng;
     use autorts_sim::terrain::{Pos, TILE};
 
-    let g = Game::on_demo_map(&[0, 1]);
+    let g = Game::test_match(&[Terran, Zerg]);
     let tank = kind(&g, "siege_tank");
     // Six tanks in a block, and the same block mirrored for the other side.
     let block = |at: (i32, i32), mirrored: bool| {
@@ -529,7 +531,8 @@ fn an_even_fight_tried_goes_neither_players_way() {
 fn each_players_bot_is_told_the_same_of_a_fight() {
     use crate::fight::{Side, SimBuilding, SimUnit, escape, predict};
     use crate::tactics::Tactics;
-    use autorts_sim::data::{Faction, TERRAN_TOML, ZERG_TOML};
+    use autorts_sim::data::Faction;
+    use autorts_sim::test_factions::{TERRAN_TOML, ZERG_TOML};
     use autorts_sim::game::{Game, MAPS};
     use autorts_sim::rng::Rng;
     use autorts_sim::terrain::{Pos, TILE};
@@ -636,7 +639,8 @@ fn each_players_bot_is_told_the_same_of_a_fight() {
 fn each_players_bot_measures_the_same_path() {
     use crate::intel::Intel;
     use crate::tactics::walk_between;
-    use autorts_sim::data::{Faction, TERRAN_TOML, ZERG_TOML};
+    use autorts_sim::data::Faction;
+    use autorts_sim::test_factions::{TERRAN_TOML, ZERG_TOML};
     use autorts_sim::game::{Game, MAPS};
     for (map, text, resources) in MAPS {
         let g = Game::on_map_with(text, resources, vec![Faction::parse(TERRAN_TOML).unwrap(), Faction::parse(ZERG_TOML).unwrap()], &[0, 1]).unwrap();
@@ -659,7 +663,8 @@ fn each_players_bot_measures_the_same_path() {
 fn each_players_bot_counts_the_same_bases_as_its_own() {
     use crate::build::{spot_walk, walks_from};
     use crate::intel::Intel;
-    use autorts_sim::data::{Faction, TERRAN_TOML, ZERG_TOML};
+    use autorts_sim::data::Faction;
+    use autorts_sim::test_factions::{TERRAN_TOML, ZERG_TOML};
     use autorts_sim::game::{Game, MAPS};
     use autorts_sim::terrain::FAR;
     for (map, text, resources) in MAPS {
@@ -693,11 +698,11 @@ fn helper_threads_change_nothing_but_the_waiting() {
     use crate::fight::{Trial, ask, predict, use_helpers, waits};
     use autorts_sim::game::Game;
 
-    let g = Game::on_demo_map(&[0, 1]);
+    let g = Game::test_match(&[Terran, Zerg]);
     let (mine, theirs) = (side(&g, &[("marine", 12), ("firebat", 3), ("medic", 2)], (20, 20), &[]), side(&g, &[("zergling", 34)], (34, 20), &[]));
     let on_the_spot = predict(&g, 1, &mine, &theirs, 25, true);
     assert_eq!(ask("", Trial::new(&g, 1, &mine, &theirs, 25, true, false)).take(), on_the_spot);
-    let lines = ["factions=terran,zerg bots=v5,v5 seed=41 minutes=6", "factions=terran,zerg bots=v5,v5 seed=42 minutes=8"];
+    let lines = ["teams=terran,zerg bots=v5,v5 seed=41 minutes=6", "teams=terran,zerg bots=v5,v5 seed=42 minutes=8"];
     let alone = lines.map(|line| setup(line).play().unwrap());
 
     use_helpers(2);
@@ -717,7 +722,7 @@ fn big_armies_fight_the_same_with_any_number_of_helpers() {
     use autorts_sim::terrain::{Pos, TILE};
 
     let play = || {
-        let (mut g, mut bots) = setup("factions=terran,zerg bots=v5,v5 seed=41 minutes=6").start().unwrap();
+        let (mut g, mut bots) = setup("teams=terran,zerg bots=v5,v5 seed=41 minutes=6").start().unwrap();
         let homes = [1u8, 2].map(|p| g.building_center(g.buildings.iter().find(|b| b.owner == p).unwrap()));
         for (p, kinds) in [(1u8, [("marine", 90), ("siege_tank", 12), ("medic", 28)]), (2, [("zergling", 80), ("hydralisk", 40), ("ultralisk", 10)])] {
             let (home, other) = (homes[p as usize - 1], homes[2 - p as usize]);
@@ -759,7 +764,7 @@ fn a_big_fight_is_tried_with_a_fair_share_of_each_side() {
     use autorts_sim::rng::Rng;
     use autorts_sim::terrain::{Pos, TILE};
 
-    let g = Game::on_demo_map(&[0, 1]);
+    let g = Game::test_match(&[Terran, Zerg]);
     let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
     let image = |s: &Side| Side { units: s.units.iter().map(|u| SimUnit { pos: Pos::new(w - u.pos.x, h - u.pos.y), ..*u }).collect(), buildings: Vec::new() };
     let count = |s: &Side, k: usize| s.units.iter().filter(|u| u.kind == k).count() as i64;
@@ -813,7 +818,7 @@ fn a_lone_tower_is_still_there_in_a_fight_tried_smaller() {
     use crate::fight::{Trial, predict};
     use autorts_sim::game::Game;
 
-    let g = Game::on_demo_map(&[0, 1]);
+    let g = Game::test_match(&[Terran, Zerg]);
     for (units, towers) in [(&[][..], &[("sunken_colony", 1)][..]), (&[("zergling", 1)][..], &[][..]), (&[("zergling", 1), ("hydralisk", 1)][..], &[("spore_colony", 1)][..])] {
         let (many, few) = (side(&g, &[("marine", 200)], (20, 12), &[]), side(&g, units, (34, 20), towers));
         let trial = Trial::new(&g, 1, &many, &few, 25, true, false).expect("a fight to try");
@@ -832,7 +837,7 @@ fn running_away_is_tried_first_too() {
     use crate::fight::escape;
     use autorts_sim::game::Game;
 
-    let g = Game::on_demo_map(&[0, 1]);
+    let g = Game::test_match(&[Terran, Zerg]);
     let marines = side(&g, &[("marine", 15)], (26, 20), &[]);
     let chased = escape(&g, 1, &marines, &side(&g, &[("zergling", 30)], (33, 20), &[]), 12);
     let shot_at = escape(&g, 1, &marines, &side(&g, &[], (33, 20), &[("sunken_colony", 3)]), 12);
@@ -848,7 +853,7 @@ fn running_away_is_tried_first_too() {
 fn a_scout_finds_the_enemy_and_gives_warning() {
     use autorts_sim::terrain::TILE;
 
-    let (mut g, mut bots) = setup("factions=terran,zerg bots=tactics5,rush seed=3").start().unwrap();
+    let (mut g, mut bots) = setup("teams=terran,zerg bots=tactics5,rush seed=3").start().unwrap();
     for _ in 0..40 * 24 {
         crate::matches::step(&mut g, &mut bots);
     }
@@ -888,8 +893,8 @@ fn a_faction_of_ones_own_plays_and_replays() {
     connect(&mut f, &Node::Building("base".into()), &Node::Building(barracks.clone())).unwrap();
     connect(&mut f, &Node::Unit("worker".into()), &Node::Building(barracks.clone())).unwrap();
     connect(&mut f, &Node::Building(barracks.clone()), &Node::Unit(soldier.clone())).unwrap();
-    let mut s = Setup::new([0, 1], ["v5", "idle"], 3, 8);
-    s.custom[0] = Some(f.to_toml());
+    let mut s = Setup::test([Terran, Zerg], ["v5", "idle"], 3, 8);
+    s.teams[0] = Team::Own(f.to_toml());
     let (mut g, mut bots) = s.start().unwrap();
     // (It has nothing to fear from the other side, and makes its first soldiers at seven minutes.)
     let limit = 8 * 60 * 24;
@@ -905,7 +910,8 @@ fn a_faction_of_ones_own_plays_and_replays() {
     // The replay keeps the faction.
     let r = crate::replay::Replay::of_setup(s.clone());
     let back = crate::replay::Replay::parse(&r.to_text()).unwrap();
-    assert_eq!(back.setup.custom[0].as_deref().map(autorts_sim::data::Faction::parse).map(|f| f.unwrap().to_toml()), Some(f.to_toml()));
+    assert!(matches!(back.setup.teams[0], Team::Own(_)));
+    assert_eq!(back.setup.teams[0].load().unwrap().to_toml(), f.to_toml());
     assert_eq!(back.setup.to_line(), s.to_line());
 }
 
@@ -949,15 +955,15 @@ fn a_match_can_be_played_on_another_map() {
     use autorts_sim::game::MAPS;
     // The demo map goes unsaid in a setup line, as it did when it was the only
     // one, and a line that names no map means it.
-    let demo = Setup::new([0, 1], ["v5", "idle"], 3, 6);
-    assert_eq!(demo.to_line(), "factions=terran,zerg bots=v5,idle seed=3 minutes=6");
+    let demo = Setup::test([Terran, Zerg], ["v5", "idle"], 3, 6);
+    assert_eq!(demo.to_line(), "teams=terran,zerg bots=v5,idle seed=3 minutes=6");
     assert_eq!(Setup::from_line(&format!("{} map=demo", demo.to_line())).unwrap(), demo);
     assert!(Setup::from_line("map=nowhere").is_err());
     let on_demo = demo.play().unwrap();
     // Given as a map of the match's own, the demo map makes the same match.
     let mut own = demo.clone();
     own.map = MapChoice::Own { text: MAPS[0].1.to_string(), resources: MAPS[0].2.to_string() };
-    assert_eq!(own.to_line(), format!("{} map=custom", demo.to_line()));
+    assert_eq!(own.to_line(), format!("{} map=own", demo.to_line()));
     assert_eq!(own.play().unwrap(), on_demo);
     // Another map makes another match, and both sides find its matter.
     let mut small = demo.clone();
@@ -1013,7 +1019,7 @@ fn every_map_in_the_maps_folder_can_be_played() {
     assert!(!files.is_empty(), "no maps found");
     for file in files {
         let name = file.display().to_string();
-        let mut s = Setup::new([0, 1], ["v5", "v5"], 1, 4);
+        let mut s = Setup::test([Terran, Zerg], ["v5", "v5"], 1, 4);
         s.map = MapChoice::from_file(&name).unwrap_or_else(|e| panic!("{name}: {e}"));
         let (mut g, mut bots) = s.start().unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(g.base_spots().len() >= 2, "{name}: fewer than two places to expand to");
@@ -1037,8 +1043,8 @@ fn every_built_in_map_can_be_named() {
     let mut names = std::collections::BTreeSet::new();
     for (i, (name, ..)) in MAPS.iter().enumerate() {
         assert!(names.insert(*name), "{name} is listed twice");
-        assert!(!name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') && *name != "custom", "{name}: a name goes in a setup line");
-        let mut s = Setup::new([0, 1], ["v5", "v5"], 3, 1);
+        assert!(!name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') && *name != "own", "{name}: a name goes in a setup line");
+        let mut s = Setup::test([Terran, Zerg], ["v5", "v5"], 3, 1);
         s.map = MapChoice::Named(name.to_string());
         let line = s.to_line();
         assert_eq!(line.contains(" map="), i > 0, "{line}");
@@ -1079,7 +1085,7 @@ fn a_unit_comes_out_on_the_side_its_headed_for() {
         row[w - 1 - 7] = 'M';
     }
     let text: String = rows.iter().map(|r| r.iter().collect::<String>() + "\n").collect();
-    let mut s = Setup::new([1, 1], ["idle", "idle"], 1, 5);
+    let mut s = Setup::test([Zerg, Zerg], ["idle", "idle"], 1, 5);
     s.map = MapChoice::Own { text, resources: MAPS[0].2.to_string() };
     let (mut g, mut bots) = s.start().unwrap();
     let hall = |g: &Game, p: u8| g.buildings.iter().find(|b| b.owner == p).map(|b| (b.id, g.building_center(b))).unwrap();
@@ -1136,7 +1142,7 @@ fn both_starts_gather_alike_on_every_map() {
     use autorts_sim::game::MAPS;
     let mut uneven = Vec::new();
     for (name, ..) in MAPS {
-        let mut s = Setup::new([1, 1], ["idle", "idle"], 1, 5);
+        let mut s = Setup::test([Zerg, Zerg], ["idle", "idle"], 1, 5);
         s.map = MapChoice::Named(name.to_string());
         let (mut g, mut bots) = s.start().unwrap();
         let drone = g.world.kind_index("drone").unwrap();
@@ -1172,7 +1178,7 @@ fn each_starts_units_come_out_where_the_others_do() {
     use autorts_sim::terrain::{Pos, TILE};
     let mut off = Vec::new();
     for (name, ..) in MAPS {
-        let mut s = Setup::new([1, 1], ["idle", "idle"], 1, 5);
+        let mut s = Setup::test([Zerg, Zerg], ["idle", "idle"], 1, 5);
         s.map = MapChoice::Named(name.to_string());
         let (mut g, mut bots) = s.start().unwrap();
         let (w, h) = (g.world.map.width() as i32, g.world.map.height() as i32);
@@ -1289,7 +1295,7 @@ fn a_bot_takes_the_base_nearest_on_foot() {
     // (Against a side that does nothing, so no scout of the enemy's is standing
     // by a spot when the choice is made: a bot won't build beside one.)
     for (player, bots, spot) in [(1u8, ["v5", "idle"], (30, 6)), (2, ["idle", "v5"], (72 - 30 - 4, 44 - 6 - 3))] {
-        let mut s = Setup::new([0, 1], bots, 2, 10);
+        let mut s = Setup::test([Terran, Zerg], bots, 2, 10);
         s.map = MapChoice::Own { text: cliff_map(), resources: MAPS[0].2.to_string() };
         let (mut g, mut bots) = s.start().unwrap();
         let start = g.start_tile(player).unwrap();
@@ -1314,8 +1320,8 @@ fn a_players_side_scouts_with_fighters_and_trusts_what_it_sees() {
     let soldier = new_unit(&mut f);
     connect(&mut f, &Node::Building("base".into()), &Node::Unit(soldier.clone())).unwrap();
     f.units.iter_mut().find(|u| u.id == soldier).unwrap().start_count = 8;
-    let mut s = Setup::new([0, 1], ["tactics5", "idle"], 5, 3);
-    s.custom[0] = Some(f.to_toml());
+    let mut s = Setup::test([Terran, Zerg], ["tactics5", "idle"], 5, 3);
+    s.teams[0] = Team::Own(f.to_toml());
     let (mut g, mut bots) = s.start().unwrap();
     let kind = g.world.kind_index(&soldier).unwrap();
     let mut scouted_at = None;
@@ -1414,7 +1420,7 @@ fn gained(base: &autorts_sim::game::Game, west: &[(&str, u32)], east: &[(&str, u
 /// what fights hand to hand, and from what's outranged.
 #[test]
 fn it_kites_whatever_fights_hand_to_hand() {
-    let base = autorts_sim::game::Game::on_demo_map(&[0, 1]);
+    let base = autorts_sim::game::Game::test_match(&[Terran, Zerg]);
     let off = Some(Switches { kite: false, ..Switches::default() });
     // (Ultralisks are faster than they are.)
     assert!(gained(&base, &[("hydralisk", 6)], &[("ultralisk", 2)], off, 90) > 200);
@@ -1560,7 +1566,7 @@ fn it_takes_hurt_units_that_mend_fast_out_of_the_fight() {
 #[test]
 fn an_army_waiting_at_home_stands_still() {
     use autorts_sim::terrain::{Pos, TILE};
-    let (mut g, mut bots) = Setup::new([1, 0], ["tactics5", "idle"], 5, 3).start().unwrap();
+    let (mut g, mut bots) = Setup::test([Zerg, Terran], ["tactics5", "idle"], 5, 3).start().unwrap();
     let (sx, sy) = g.start_tile(1).unwrap();
     let (ling, hydra) = (g.world.kind_index("zergling").unwrap(), g.world.kind_index("hydralisk").unwrap());
     // A known enemy army keeps this one at home.
@@ -1620,8 +1626,8 @@ fn the_bot_upgrades_a_building_to_get_what_it_needs() {
     kb.production_slots = 3;
     let knight = new_unit(&mut f);
     connect(&mut f, &Node::Building(keep.clone()), &Node::Unit(knight.clone())).unwrap();
-    let mut s = Setup::new([0, 1], ["v5", "idle"], 3, 12);
-    s.custom[0] = Some(f.to_toml());
+    let mut s = Setup::test([Terran, Zerg], ["v5", "idle"], 3, 12);
+    s.teams[0] = Team::Own(f.to_toml());
     let (mut g, mut bots) = s.start().unwrap();
     let fi = g.player(1).faction;
     let (k, base, kn) = (g.building_kind_index(fi, &keep).unwrap(), g.building_kind_index(fi, "base").unwrap(), g.unit_kind_index(fi, &knight).unwrap());
@@ -1641,8 +1647,8 @@ fn the_bot_upgrades_a_building_to_get_what_it_needs() {
     assert!(workers >= 10, "the Keep goes on making workers: {workers}");
     assert_eq!(g.winner(), Some(1));
     // A person's upgrade, in a replay.
-    let mut s = Setup::new([0, 1], ["tactics5", "idle"], 3, 0);
-    s.custom[0] = Some(f.to_toml());
+    let mut s = Setup::test([Terran, Zerg], ["tactics5", "idle"], 3, 0);
+    s.teams[0] = Team::Own(f.to_toml());
     let (g, _) = s.start().unwrap();
     let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap().id;
     let k = g.building_kind_index(g.player(1).faction, &keep).unwrap();
@@ -1674,8 +1680,8 @@ fn every_socket_template_plays_as_it_opens() {
                 templates::set_empty(&mut b, &n, false);
             }
         }
-        let mut s = Setup::new([0, 1], ["v5", "idle"], 4, 1);
-        s.custom[0] = Some(templates::playable(&b).to_toml());
+        let mut s = Setup::test([Terran, Zerg], ["v5", "idle"], 4, 1);
+        s.teams[0] = Team::Own(templates::playable(&b).to_toml());
         let (mut g, mut bots) = s.start().unwrap();
         while g.world.tick < 60 * 24 {
             crate::matches::step(&mut g, &mut bots);
@@ -1684,8 +1690,8 @@ fn every_socket_template_plays_as_it_opens() {
     }
     for i in 0..templates::EXAMPLES.len() {
         let t = templates::example(i).unwrap();
-        let mut s = Setup::new([0, 1], ["v5", "idle"], 4, 7);
-        s.custom[0] = Some(t.to_toml());
+        let mut s = Setup::test([Terran, Zerg], ["v5", "idle"], 4, 7);
+        s.teams[0] = Team::Own(t.to_toml());
         let (mut g, mut bots) = s.start().unwrap();
         let start_workers = g.world.units.iter().filter(|u| u.owner == 1).count();
         while g.world.tick < 7 * 60 * 24 && g.winner().is_none() {
@@ -1708,14 +1714,14 @@ fn scratch_economy() {
     let w: Vec<&str> = spec.split_whitespace().collect();
     let [team, bot, other, seed, seconds] = w[..] else { panic!("SCRATCH=\"team bot other seed seconds\"") };
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
-    let mut s = Setup::new([0, 0], [bot, other], seed.parse().unwrap(), 60);
+    let mut s = Setup::test([Terran, Terran], [bot, other], seed.parse().unwrap(), 60);
     // (Two teams with a comma between them: player 1's, then player 2's.)
     let teams: Vec<&str> = team.split(',').collect();
     for i in 0..2 {
         match teams[i.min(teams.len() - 1)] {
-            "terran" => s.factions[i] = 0,
-            "zerg" => s.factions[i] = 1,
-            path => s.custom[i] = Some(std::fs::read_to_string(format!("{root}{path}")).unwrap()),
+            "terran" => s.teams[i] = Team::Test(Terran),
+            "zerg" => s.teams[i] = Team::Test(Zerg),
+            path => s.teams[i] = Team::Own(std::fs::read_to_string(format!("{root}{path}")).unwrap()),
         }
     }
     let (mut g, mut bots) = s.start().unwrap();
@@ -1883,8 +1889,7 @@ fn each_players_copy_of_a_team_is_its_own() {
     use crate::replay::{Command, Entry, Replay};
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
     let team = std::fs::read_to_string(format!("{root}data/teams/bombard.toml")).unwrap();
-    let mut s = Setup::new([0, 0], ["v5", "v5"], 1, 0);
-    s.custom = [Some(team.clone()), Some(team)];
+    let s = Setup::own([team.clone(), team], ["v5", "v5"], 1, 0);
     let (mut g, _) = s.start().unwrap();
     let of = |g: &autorts_sim::game::Game, p: u8, id: &str| g.unit_kind_index(g.player(p).faction, id).unwrap();
     assert_ne!(of(&g, 1, "culverin"), of(&g, 2, "culverin"));
@@ -1939,7 +1944,7 @@ fn the_scouts_squares_are_the_same_from_both_ends_of_every_map() {
     use autorts_sim::game::MAPS;
     use autorts_sim::terrain::{Pos, TILE};
     for (name, ..) in MAPS {
-        let mut s = Setup::new([1, 1], ["idle", "idle"], 1, 5);
+        let mut s = Setup::test([Zerg, Zerg], ["idle", "idle"], 1, 5);
         s.map = MapChoice::Named(name.to_string());
         let (g, _) = s.start().unwrap();
         let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
@@ -2001,7 +2006,7 @@ fn an_order_at_a_building_ends_on_the_same_side_from_both_ends() {
     use autorts_sim::game::MAPS;
     use autorts_sim::terrain::{Pos, TILE};
     for (name, ..) in MAPS {
-        let mut s = Setup::new([1, 1], ["idle", "idle"], 1, 5);
+        let mut s = Setup::test([Zerg, Zerg], ["idle", "idle"], 1, 5);
         s.map = MapChoice::Named(name.to_string());
         let (g, _) = s.start().unwrap();
         let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
@@ -2049,7 +2054,7 @@ fn an_enemys_building_keeps_both_sides_off_the_same_spots() {
     use crate::build::Site;
     use crate::intel::Known;
     for map in ["two-fronts", "causeways"] {
-        let mut s = Setup::new([0, 0], ["v5", "v5"], 1, 5);
+        let mut s = Setup::test([Terran, Terran], ["v5", "v5"], 1, 5);
         s.map = crate::matches::MapChoice::Named(map.to_string());
         let (g, mut bots) = s.start().unwrap();
         let image = crate::mirror::Image::of(&g);
@@ -2095,7 +2100,7 @@ fn an_enemys_building_keeps_both_sides_off_the_same_spots() {
 fn a_pair_of_units_gathers_on_the_same_one_from_both_ends() {
     use crate::matches::MapChoice;
     use autorts_sim::terrain::{Pos, TILE};
-    let mut s = Setup::new([0, 0], ["v5", "v5"], 1, 5);
+    let mut s = Setup::test([Terran, Terran], ["v5", "v5"], 1, 5);
     s.map = MapChoice::Named("two-fronts".to_string());
     let (mut g, bots) = s.start().unwrap();
     let w = g.world.map.width() as i32 * TILE;
@@ -2120,12 +2125,12 @@ fn a_pair_of_units_gathers_on_the_same_one_from_both_ends() {
 
 /// A match just begun on a map, its two bots, and what turns a place into
 /// its twin on the other side.
-pub(crate) fn begun(map: &str, team: Option<&(String, usize, Option<String>)>) -> (autorts_sim::game::Game, [crate::Bot; 2], impl Fn(autorts_sim::terrain::Pos) -> autorts_sim::terrain::Pos) {
+pub(crate) fn begun(map: &str, team: Option<&(String, Team)>) -> (autorts_sim::game::Game, [crate::Bot; 2], impl Fn(autorts_sim::terrain::Pos) -> autorts_sim::terrain::Pos) {
     use autorts_sim::terrain::{Pos, TILE};
     let s = match team {
         Some(t) => itself(t, ["v5", "v5"], map, 1),
         None => {
-            let mut s = Setup::new([0, 0], ["v5", "v5"], 1, 5);
+            let mut s = Setup::test([Terran, Terran], ["v5", "v5"], 1, 5);
             s.map = crate::matches::MapChoice::Named(map.to_string());
             s
         }
@@ -2398,7 +2403,10 @@ fn the_quick_way_out_says_what_the_whole_map_says() {
     use autorts_sim::rng::Rng;
     let (mut yes, mut no, mut round_it) = (0, 0, 0);
     for (name, ..) in MAPS {
-        let (g, ..) = begun(name, None);
+        // (Both test factions: ground to walk on, and Zerg's to walk and swim.)
+        let both = Setup { map: crate::matches::MapChoice::Named(name.to_string()), ..Setup::test([Terran, Zerg], ["v5", "v5"], 1, 5) };
+        let g = both.game().unwrap();
+        assert!(g.world.layers.len() > 1, "{name}: a layer to swim on too");
         let mut rng = Rng::new(7);
         for layer in &g.world.layers {
             let open: Vec<(i32, i32)> = (0..layer.w * layer.h).map(|i| (i % layer.w, i / layer.w)).filter(|&(x, y)| layer.open(x, y)).collect();
@@ -2566,7 +2574,7 @@ fn both_sides_see_a_building_is_gone_from_as_far_off() {
 fn which_side_thinks_first_is_drawn() {
     use crate::matches::MapChoice;
     let start = |bots: [&str; 2], seed: u64| {
-        let mut s = Setup::new([0, 0], bots, seed, 5);
+        let mut s = Setup::test([Terran, Terran], bots, seed, 5);
         s.map = MapChoice::Named("two-fronts".to_string());
         s.start().unwrap()
     };
@@ -2624,8 +2632,8 @@ fn a_scout_doesnt_stand_under_a_cliff_it_cant_see_up() {
     use crate::matches::MapChoice;
     use autorts_sim::world::TICKS_PER_SECOND;
     let sec = TICKS_PER_SECOND as u64;
-    for (map, factions, seed) in [("demo", [0, 1], 4), ("mesa", [0, 0], 2), ("two-fronts", [0, 1], 5)] {
-        let mut s = Setup::new(factions, ["v5", "v5"], seed, 5);
+    for (map, factions, seed) in [("demo", [Terran, Zerg], 4), ("mesa", [Terran, Terran], 2), ("two-fronts", [Terran, Zerg], 5)] {
+        let mut s = Setup::test(factions, ["v5", "v5"], seed, 5);
         s.map = MapChoice::Named(map.into());
         let (mut g, mut bots) = s.start().unwrap();
         // Each side's scouts as last described (the tile each is on and the
@@ -2646,21 +2654,36 @@ fn a_scout_doesnt_stand_under_a_cliff_it_cant_see_up() {
 
 // ---- Both sides alike (design/even-sides.md) ----
 
-/// Every team there is to play: the two built in, and each file of
+/// Every team there is to try the bot with: the two test factions, and each file of
 /// `data/teams`, by name.
-fn every_team() -> Vec<(String, usize, Option<String>)> {
+fn every_team() -> Vec<(String, Team)> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/teams");
     let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect();
     files.sort();
-    let mut teams = vec![("terran".to_string(), 0, None), ("zerg".to_string(), 1, None)];
-    teams.extend(files.iter().map(|f| (f.file_stem().unwrap().to_string_lossy().into_owned(), 0, Some(std::fs::read_to_string(f).unwrap()))));
+    let mut teams: Vec<(String, Team)> = TestFaction::ALL.map(|f| (f.name().to_string(), Team::Test(f))).to_vec();
+    teams.extend(files.iter().map(|f| (f.file_stem().unwrap().to_string_lossy().into_owned(), Team::Own(std::fs::read_to_string(f).unwrap()))));
     teams
 }
 
+/// The bot measures the map by the way the smallest walker goes, and that's there whoever
+/// plays, not only with the test factions, whose Marines and Zerglings go by it. (They were
+/// loaded into every match till 2026-12-26, and Skyfleet, where nothing goes by it, leaned on
+/// them.)
+#[test]
+fn the_way_between_the_bases_needs_no_small_walker() {
+    let mut without = 0;
+    for (name, team) in every_team() {
+        let g = Setup::new([team.clone(), team], ["idle", "idle"], 1, 1).start().unwrap().0;
+        let [a, b] = [1, 2].map(|p| g.start_tile(p).unwrap()).map(|(x, y)| autorts_sim::terrain::Pos::tile_center(x, y));
+        assert!(crate::tactics::walk_between(&g, a, b).len() > 50, "{name}");
+        without += g.world.kinds.iter().all(|k| k.layer != g.world.walk) as u32;
+    }
+    assert!(without > 0, "and there's a team like that here to show it");
+}
+
 /// A match of a team against itself on a map.
-fn itself(team: &(String, usize, Option<String>), bots: [&str; 2], map: &str, seed: u64) -> Setup {
-    let mut s = Setup::new([team.1, team.1], bots, seed, 30);
-    s.custom = [team.2.clone(), team.2.clone()];
+fn itself(team: &(String, Team), bots: [&str; 2], map: &str, seed: u64) -> Setup {
+    let mut s = Setup::new([team.1.clone(), team.1.clone()], bots, seed, 30);
     s.map = crate::matches::MapChoice::Named(map.to_string());
     s
 }
@@ -2762,7 +2785,7 @@ fn a_side_plays_the_same_with_either_players_number() {
     // Two teams against each other, too.
     let teams = every_team();
     let mut s = itself(&teams[0], ["v5", "v5"], "two-fronts", 7);
-    s.factions[1] = teams[1].1;
+    s.teams[1] = teams[1].1.clone();
     assert_eq!(with_players_exchanged(&s, 60).unwrap(), None);
 }
 
@@ -2779,8 +2802,8 @@ fn units_are_changed_into_others() {
     let mut made = 0;
     for seed in 1..=3u64 {
         let deck = Deck::drafted_on(at, seed);
-        let mut m = Setup::new([0, 0], ["v5", "v5"], seed, 10);
-        m.custom[0] = Some(cards::faction(&deck).unwrap().to_toml());
+        let mut m = Setup::test([Terran, Terran], ["v5", "v5"], seed, 10);
+        m.teams[0] = Team::Own(cards::faction(&deck).unwrap().to_toml());
         let (mut g, mut bots) = m.start().unwrap();
         let faction = g.player(1).faction;
         let kinds: Vec<usize> = deck.cards.iter().map(|c| g.unit_kind_index(faction, &c.id()).unwrap()).collect();

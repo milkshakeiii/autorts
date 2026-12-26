@@ -1,4 +1,4 @@
-//! The draft: a deck picked card by card, then a battle.
+//! **The card draft** (`Mode::Draft`): a deck picked card by card, then a battle.
 //!
 //! Henry, 2026-12-19: "Let's start this with a test mode where it just presents with a series
 //! of choices at the same rarity (choose a rare, choose 2 uncommons, 3 commons, repeat twice,
@@ -27,9 +27,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use autorts_bot::matches::Setup;
+use autorts_bot::matches::Team;
 use autorts_sim::art::{BUILDING_PICTURES, BuildingPicture};
-use autorts_sim::cards::{self, Card, DRAFT, Deck, Group, Look, OFFERED, Rarity, SocketSetup};
+use autorts_sim::cards::{self, Card, DRAFT, Deck, Group, Look, OFFERED, Rarity, DeckSetup};
 use autorts_sim::data::{Building, Faction, Unit};
 use autorts_sim::game::MAPS;
 use autorts_sim::map::TILE_PX;
@@ -40,6 +40,7 @@ use crate::colors;
 use crate::describe;
 use crate::font::{text, text_scaled, text_width};
 use crate::map_art::{MapArt, Theme};
+use crate::mode::Mode;
 use crate::palette::{self, Index, Palette};
 use crate::play::{BOT, Play, Result_};
 use crate::present::{FB_H, FB_W, Framebuffer};
@@ -287,7 +288,7 @@ struct Layout {
 }
 
 /// The Hall: the building a match starts with that trains the worker.
-fn hall(setup: &'static SocketSetup) -> &'static Building {
+fn hall(setup: &'static DeckSetup) -> &'static Building {
     setup.base.buildings.iter().find(|b| b.start_count > 0 && !b.trains.is_empty()).expect("a setup has a hall")
 }
 
@@ -296,7 +297,7 @@ fn hall(setup: &'static SocketSetup) -> &'static Building {
 /// the buildings that open them are between. A card that turns into another is at the end of
 /// its group and the other at the start of the next, the nearest to the nearest, so the wires
 /// between them go under the row one inside the other.
-fn board_layout(setup: &'static SocketSetup) -> Layout {
+fn board_layout(setup: &'static DeckSetup) -> Layout {
     let hall = hall(setup);
     // (A building, the places it opens for what others turn into, the rest of its places, and
     // what it does.)
@@ -367,7 +368,7 @@ fn board_layout(setup: &'static SocketSetup) -> Layout {
 const TURN_FOOT: i32 = 10;
 
 /// The mark on a pick's empty place.
-fn slot_mark(setup: &SocketSetup, pick: usize) -> Option<Art> {
+fn slot_mark(setup: &DeckSetup, pick: usize) -> Option<Art> {
     if setup.is_research(pick) {
         Some(card::UP)
     } else {
@@ -438,7 +439,7 @@ fn of_setups(i: usize) -> Rect {
 }
 
 /// How many buildings have to go up before a setup's building stands, itself counted.
-fn steps(setup: &SocketSetup, b: &Building) -> i32 {
+fn steps(setup: &DeckSetup, b: &Building) -> i32 {
     if b.start_count > 0 {
         return 0;
     }
@@ -454,7 +455,7 @@ struct Tree {
     groups: Vec<(&'static Group, &'static Building, Rect, Vec<Rect>)>,
 }
 
-fn tree_layout(setup: &'static SocketSetup, (x, y, w, _): Rect) -> Tree {
+fn tree_layout(setup: &'static DeckSetup, (x, y, w, _): Rect) -> Tree {
     let gated = setup.groups.iter().any(Does::gates);
     // (Where the Hall trains the cards, its wire has the left of the tree to itself.)
     let trunk = if gated { 8 } else { 0 };
@@ -501,7 +502,7 @@ fn tree_layout(setup: &'static SocketSetup, (x, y, w, _): Rect) -> Tree {
 /// A setup to choose: its name, and its tree. Green, trains; white, turns into; grey, needed
 /// first. Where the Hall trains the cards, its wire runs down the side and through each
 /// building that opens some.
-fn draw_setup(fb: &mut Framebuffer, setup: &'static SocketSetup, r: Rect) {
+fn draw_setup(fb: &mut Framebuffer, setup: &'static DeckSetup, r: Rect) {
     let name = setup.name.to_uppercase();
     text_scaled(fb, r.0 + (r.2 - 2 * text_width(&name)) / 2, r.1 + 14, &name, palette::WHITE, 2);
     let t = tree_layout(setup, r);
@@ -670,7 +671,7 @@ impl Draft {
     }
 
     /// The setup chosen, or the first.
-    fn setup(&self) -> &'static SocketSetup {
+    fn setup(&self) -> &'static DeckSetup {
         &cards::setups()[self.setup.unwrap_or(0)]
     }
 
@@ -845,13 +846,9 @@ impl Draft {
         other.team_color = Some(colors::TEAM[their_color].0.to_string());
         let theirs = cards::faction(&other)?;
         let map = MAPS[rng.below(MAPS.len() as u64) as usize].0;
-        let mut setup: Setup = Play::on_map(Play::setup(0, me, 0, bot, seed), map);
-        setup.custom[me as usize - 1] = Some(mine.to_toml());
-        setup.custom[2 - me as usize] = Some(theirs.to_toml());
+        let setup = Play::on_map(Play::setup(Team::Own(mine.to_toml()), me, Team::Own(theirs.to_toml()), bot, seed), map);
         let path = (!self.trial).then(|| self.dir.join(format!("{}.replay", autorts_bot::replay::next_name(&self.dir))));
-        let mut play = Play::from_setup(setup, me, path.as_deref())?;
-        play.cards = true;
-        Ok(play)
+        Play::from_setup(Mode::Draft, setup, me, path.as_deref())
     }
 
     /// The battle is over: the deck again, saying how it went.
@@ -1685,7 +1682,7 @@ mod tests {
 
     /// How high the strip is with the most a card says on a setup: its trait, a rare's
     /// abilities, and what it turns into or from where some do.
-    fn most_said(setup: &SocketSetup) -> i32 {
+    fn most_said(setup: &DeckSetup) -> i32 {
         let turns = setup.groups.iter().any(|g| !g.from.is_empty());
         describe::strip_height(1 + cards::cards().tier(Rarity::Rare).abilities + turns as usize)
     }

@@ -1,13 +1,14 @@
 //! Auto-RTS command-line tools.
 //!
-//! - `tools check-data [DIR]`: checks `rules.toml` and every faction file in DIR
-//!   (default `data`). It prints each problem and exits with failure if there are any.
+//! - `tools check-data [DIR]`: checks the rules, the points rules, the two test factions and
+//!   the socket mode's templates in DIR (default `data`). It prints each problem and exits
+//!   with failure if there are any.
 //! - `tools bench-move [UNITS] [SECONDS]`: runs that many units (default 400) moving
 //!   around the demo map headless for that many game seconds (default 120), and
 //!   reports how many times faster than real time it ran.
 //! - `tools movement-frames DIR [SECONDS]`: runs the movement demo and saves an
 //!   overview of the whole map every half second, as PNGs, for making a GIF.
-//! - `tools openings [MINUTES]`: plays the scripted Terran and Zerg openings
+//! - `tools openings [MINUTES]`: plays the test factions' scripted openings
 //!   (default 9 minutes) and prints each side's economy minute by minute.
 //! - `tools cards [MATCHES] [--from SEED] [--swapped] [--log]`: plays matches between decks
 //!   drafted by chance, the bot on both sides, and says how each went. With
@@ -17,7 +18,7 @@
 //! - `tools armylab`: how good the army is that the bot chooses, in practice fights at equal
 //!   cost, against the best there is; and what it can't see: see `armylab`.
 //! - `tools points [FILE...] [--lab]`: every item's point cost and each faction's
-//!   team cost, as markdown tables (default: Terran and Zerg). With `--lab`, the
+//!   team cost, as markdown tables (default: the two test factions). With `--lab`, the
 //!   combat formula against what the pricing lab measured.
 
 mod armylab;
@@ -37,6 +38,7 @@ use autorts_sim::map::Tile;
 use autorts_sim::rng::Rng;
 use autorts_sim::scenario::{DemoGroup, demo_wander, demo_world, movement_demo, spawn_block};
 use autorts_sim::terrain::{SUB, TILE};
+use autorts_sim::test_factions::TestFaction;
 use autorts_sim::world::{TICKS_PER_SECOND, World};
 
 fn main() -> ExitCode {
@@ -104,7 +106,7 @@ const LAB: [(&str, f64); 17] = [
 ];
 
 fn points(args: &[String]) -> ExitCode {
-    use autorts_sim::data::{RULES_TOML, TERRAN_TOML, ZERG_TOML};
+    use autorts_sim::data::RULES_TOML;
     use autorts_sim::points::{Kind, Levers, Tree, report, unit_raw};
     let levers = Levers::standard();
     let rules = Rules::parse(RULES_TOML).expect("rules");
@@ -112,8 +114,7 @@ fn points(args: &[String]) -> ExitCode {
     let paths: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
     let mut factions = Vec::new();
     if paths.is_empty() {
-        factions.push(Faction::parse(TERRAN_TOML).expect("terran"));
-        factions.push(Faction::parse(ZERG_TOML).expect("zerg"));
+        factions.extend(autorts_sim::test_factions::both());
     }
     for p in paths {
         match read(Path::new(p)).and_then(|t| Faction::parse(&t).map_err(|e| format!("{p}: {e}"))) {
@@ -205,14 +206,16 @@ fn check_data(dir: PathBuf) -> ExitCode {
         }
     };
     problems.extend(check_rules(&rules).into_iter().map(|p| p.to_string()));
-    let mut files: Vec<PathBuf> = match std::fs::read_dir(&dir) {
+    // The test factions.
+    let tested = dir.join("test_factions");
+    let mut files: Vec<PathBuf> = match std::fs::read_dir(&tested) {
         Ok(rd) => rd.filter_map(|e| e.ok().map(|e| e.path())).collect(),
         Err(e) => {
-            eprintln!("can't list {}: {e}", dir.display());
+            eprintln!("can't list {}: {e}", tested.display());
             return ExitCode::FAILURE;
         }
     };
-    files.retain(|p| p.extension().is_some_and(|x| x == "toml") && p.file_name().is_some_and(|n| n != "rules.toml" && n != "points.toml"));
+    files.retain(|p| p.extension().is_some_and(|x| x == "toml"));
     if let Err(e) = read(&dir.join("points.toml")).and_then(|t| autorts_sim::points::Levers::parse(&t).map_err(|e| format!("points.toml: {e}"))) {
         problems.push(e);
     }
@@ -286,25 +289,25 @@ fn check_data(dir: PathBuf) -> ExitCode {
 }
 
 /// Makes the socket templates in `data/templates/` (see
-/// `autorts_sim::templates`): Brood War's Terran and Zerg from the factions in
-/// `data/`, the others from their outlines.
+/// `autorts_sim::templates`): Brood War's Terran and Zerg from the test factions
+/// in `data/test_factions`, the others from their outlines.
 fn templates() -> ExitCode {
     use autorts_sim::templates::{brood_war_zerg, fit, from_outline, from_real};
     let levers = autorts_sim::points::Levers::standard();
     let rules = Rules::parse(autorts_sim::data::RULES_TOML).expect("rules");
-    let terran = Faction::parse(autorts_sim::data::TERRAN_TOML).expect("terran");
-    let zerg = Faction::parse(autorts_sim::data::ZERG_TOML).expect("zerg");
+    let terran = TestFaction::Terran.load();
+    let zerg = TestFaction::Zerg.load();
     let header = |from: &str| format!("# A socket template, made by `cargo run -p autorts-tools -- templates` from {from}.\n# Don't edit it by hand: change that, and make it again.\n\n");
     let mut made: Vec<(&str, Faction, String)> = vec![
         (
             "brood_war_terran",
             from_real(&terran, "Brood War Terran", "StarCraft: Brood War (1998), the Terran: versatile infantry, vehicles from the Factory and ships from the Starport, each with an add-on; SCVs that stay to build.", "Brood War", &levers, &rules),
-            header("data/terran.toml"),
+            header("data/test_factions/terran.toml"),
         ),
         (
             "brood_war_zerg",
             from_real(&brood_war_zerg(&zerg), "Brood War Zerg", "StarCraft: Brood War (1998), the Zerg: everything hatches at the Hatchery, which upgrades into a Lair and a Hive; Drones are used up by what they build; Overlords give supply.", "Brood War", &levers, &rules),
-            header("data/zerg.toml, with Lair, Hive and Greater Spire as upgrades"),
+            header("data/test_factions/zerg.toml, with Lair, Hive and Greater Spire as upgrades"),
         ),
     ];
     for name in ["brood_war_protoss", "warcraft_3_human"] {
@@ -599,15 +602,15 @@ fn matches(args: &[String]) -> ExitCode {
             }
         };
     }
-    const NAMES: [&str; 2] = ["Terran", "Zerg"];
-    // The eight ways to pair them up: A's faction, B's faction, and A's start.
-    let configs: Vec<(usize, usize, u8)> = (0..2).flat_map(|fa| (0..2).flat_map(move |fb| (1..=2u8).map(move |start| (fa, fb, start)))).collect();
+    // The eight ways to pair the test factions up: A's, B's, and A's start.
+    let configs: Vec<(TestFaction, TestFaction, u8)> =
+        TestFaction::ALL.into_iter().flat_map(|fa| TestFaction::ALL.into_iter().flat_map(move |fb| (1..=2u8).map(move |start| (fa, fb, start)))).collect();
     let setups: Vec<(usize, Setup)> = (0..games)
         .map(|i| {
             let c = i % configs.len();
             let (fa, fb, start) = configs[c];
-            let (factions, bots) = if start == 1 { ([fa, fb], [a.clone(), b.clone()]) } else { ([fb, fa], [b.clone(), a.clone()]) };
-            (c, Setup { factions, bots, seed: seed + i as u64, max_minutes: minutes, custom: [None, None], map: Default::default() })
+            let (factions, bots) = if start == 1 { ([fa, fb], [a.as_str(), b.as_str()]) } else { ([fb, fa], [b.as_str(), a.as_str()]) };
+            (c, Setup::test(factions, bots, seed + i as u64, minutes))
         })
         .collect();
     let started = Instant::now();
@@ -662,12 +665,12 @@ fn matches(args: &[String]) -> ExitCode {
         let n = (w + l + s).max(1);
         println!(
             "  {a} as {:<6} from start {start} against {b} as {:<6}: {w:>3} won, {l:>3} lost, {s:>2} stalled, {:.1} min on average",
-            NAMES[*fa],
-            NAMES[*fb],
+            fa.name(),
+            fb.name(),
             mins / n as f64
         );
     }
-    let sum = |pick: &dyn Fn(&(usize, usize, u8)) -> bool| {
+    let sum = |pick: &dyn Fn(&(TestFaction, TestFaction, u8)) -> bool| {
         let (mut w, mut n) = (0, 0);
         for (c, cfg) in configs.iter().enumerate() {
             if pick(cfg) {
@@ -679,8 +682,8 @@ fn matches(args: &[String]) -> ExitCode {
     };
     let line = |what: &str, (w, n, pct): (u32, u32, f64)| println!("  {what}: {w} of {n} ({pct:.0}%)");
     line(&format!("{a} won, overall"), sum(&|_| true));
-    for (f, name) in NAMES.iter().enumerate() {
-        line(&format!("as {name}"), sum(&|c| c.0 == f));
+    for f in TestFaction::ALL {
+        line(&format!("as {}", f.name()), sum(&|c| c.0 == f));
     }
     for start in 1..=2u8 {
         line(&format!("from start {start}"), sum(&|c| c.2 == start));
@@ -720,17 +723,18 @@ fn cards(args: &[String]) -> ExitCode {
         if swapped {
             decks.swap(0, 1);
         }
-        let mut setup = autorts_bot::matches::Setup::new([0, 0], ["v5", "v5"], seed, 40);
+        let mut teams = [String::new(), String::new()];
         for (i, d) in decks.iter().enumerate() {
             println!("player {}: {}", i + 1, name(d));
             match cards::faction(d) {
-                Ok(f) => setup.custom[i] = Some(f.to_toml()),
+                Ok(f) => teams[i] = f.to_toml(),
                 Err(e) => {
                     eprintln!("{e}");
                     return ExitCode::FAILURE;
                 }
             }
         }
+        let setup = autorts_bot::matches::Setup::own(teams, ["v5", "v5"], seed, 40);
         if let Err(e) = one_match(&setup, log) {
             eprintln!("{e}");
             return ExitCode::FAILURE;
@@ -861,7 +865,7 @@ fn replays(files: &[String]) -> ExitCode {
 /// `tools armylab`.)
 fn plans() -> ExitCode {
     use autorts_bot::build::Count;
-    let g = autorts_sim::game::Game::on_demo_map(&[0, 1]);
+    let g = autorts_sim::game::Game::test_match(&[TestFaction::Terran, TestFaction::Zerg]);
     for (faction, f) in g.factions.iter().enumerate() {
         let p = autorts_bot::planner::plan(&g, faction);
         let unit = |k: usize| g.world.kinds[k].name.clone();

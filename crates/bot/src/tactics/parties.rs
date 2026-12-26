@@ -527,7 +527,7 @@ mod tests {
     #[test]
     fn enemies_at_two_bases_are_two_parties() {
         for map in EVEN {
-            let (mut g, mut bots, twin) = begun(map, [0, 0]);
+            let (mut g, mut bots, twin) = begun(map, [Terran, Terran]);
             let marine = kind(&g, "marine");
             let homes = [bots[0].intel.home, bots[1].intel.home];
             // A second main building for each, thirty tiles from the first.
@@ -577,7 +577,7 @@ mod tests {
     /// (Besieged, an army turned round between two parties more than twice a minute.)
     #[test]
     fn a_party_out_of_sight_for_a_moment_is_still_answered() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let marine = kind(&g, "marine");
         let home = bots[0].intel.home;
         for i in 0..6 {
@@ -610,7 +610,7 @@ mod tests {
     /// aren't sent, and are in the army still.
     #[test]
     fn too_few_to_guard_stay_in_the_army() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let (vulture, marine, wraith) = (kind(&g, "vulture"), kind(&g, "marine"), kind(&g, "wraith"));
         let home = bots[0].intel.home;
         let at = |i: i32| Pos::new(home.x + (i % 6 - 3) * TILE, home.y + (6 + i / 6) * TILE);
@@ -635,7 +635,7 @@ mod tests {
     #[test]
     fn a_few_guards_see_to_one_enemy() {
         for map in EVEN {
-            let (mut g, mut bots, twin) = begun(map, [0, 0]);
+            let (mut g, mut bots, twin) = begun(map, [Terran, Terran]);
             let (marine, zealot) = (kind(&g, "marine"), kind(&g, "firebat"));
             let homes = [bots[0].intel.home, bots[1].intel.home];
             let foe = Pos::new(homes[0].x, homes[0].y + 8 * TILE);
@@ -687,7 +687,7 @@ mod tests {
     #[test]
     fn a_worker_rush_is_the_workers_to_answer() {
         for map in EVEN {
-            let (mut g, mut bots, twin) = begun(map, [0, 0]);
+            let (mut g, mut bots, twin) = begun(map, [Terran, Terran]);
             let worker = g.world.units[0].kind;
             let home = bots[0].intel.home;
             let at = |i: i32| Pos::new(home.x + 6 * TILE, home.y + i * TILE + 9);
@@ -747,7 +747,7 @@ mod tests {
     /// the army wasn't answering mined on till they were dead.)
     #[test]
     fn the_workers_at_every_base_are_warned() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let (_, ours) = attacked_twice(&mut g, &mut bots, &[(34, 0)], 3, [5, 5]);
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
         // (Asked one second, answered the next: `workers_tried`.)
@@ -763,7 +763,7 @@ mod tests {
     /// the second mined on, and then walked over to the first.)
     #[test]
     fn the_workers_at_every_base_fight_those_who_come_to_it() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let (bases, ours) = attacked_twice(&mut g, &mut bots, &[(34, 0)], 10, [2, 1]);
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
         assert_eq!(t.parties.workers.len(), 2);
@@ -788,7 +788,7 @@ mod tests {
     /// army turns to that one in between: they're asked about anew.
     #[test]
     fn workers_go_by_a_fight_at_their_own_base() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let (_, ours) = attacked_twice(&mut g, &mut bots, &[(34, 0)], 10, [2, 1]);
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
         let told = t.parties.workers.clone();
@@ -809,7 +809,7 @@ mod tests {
     fn workers_join_in_only_if_it_goes_well() {
         for map in EVEN {
             for (foe, n, join) in [("marine", 1, true), ("firebat", 4, false)] {
-                let (mut g, mut bots, twin) = begun(map, [0, 0]);
+                let (mut g, mut bots, twin) = begun(map, [Terran, Terran]);
                 let (home, enemy, foe) = (bots[0].intel.home, bots[0].intel.enemy_home, kind(&g, foe));
                 let worker = g.world.units[0].kind;
                 let there: Vec<u32> = g.world.units.iter().map(|u| u.id).collect();
@@ -858,7 +858,7 @@ mod tests {
     /// if there's another.
     #[test]
     fn workers_flee_to_a_base_thats_left_alone() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let (bases, ours) = attacked_twice(&mut g, &mut bots, &[(34, 0), (4, 24)], 3, [6, 6]);
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
         t.warn_workers(&mut g, intel);
@@ -874,7 +874,7 @@ mod tests {
     /// its guards isn't sent the same again: it's the army's.
     #[test]
     fn a_party_that_beats_its_guards_is_the_armys() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let (marine, foe) = (kind(&g, "marine"), kind(&g, "firebat"));
         let home = bots[0].intel.home;
         for i in 0..12 {
@@ -905,7 +905,7 @@ mod tests {
     /// was. Its guards are the army's again, unless they're sent at the one it has joined.
     #[test]
     fn a_party_that_joins_another_is_no_party_of_its_own() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let (marine, foe) = (kind(&g, "marine"), kind(&g, "firebat"));
         let home = bots[0].intel.home;
         for i in 0..40 {
@@ -930,7 +930,7 @@ mod tests {
     #[test]
     fn nobody_follows_a_scout_across_the_map() {
         for foe in ["zergling", "scv"] {
-            let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+            let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
             let (ours, foe) = (kind(&g, "vulture"), kind(&g, foe));
             let homes = [bots[0].intel.home, bots[1].intel.home];
             // (The army's off to one side of the way it leaves by, and meets nobody.)
@@ -966,7 +966,7 @@ mod tests {
     /// something they're after it again.
     #[test]
     fn a_chase_that_gains_nothing_is_given_up() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let homes = [bots[0].intel.home, bots[1].intel.home];
         let (marine, vulture) = (kind(&g, "marine"), kind(&g, "vulture"));
         let ids: Vec<u32> = (0..40).map(|i| g.spawn_unit(1, marine, off(homes[0], homes[1], -3 - i / 8, i % 8 - 4))).collect();

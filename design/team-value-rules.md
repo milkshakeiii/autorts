@@ -8,7 +8,7 @@ Nothing here is decided until Henry reviews it. Every number is a lever, and eac
 
 1. **A gatherer has minimums of its own** (section 2): it costs, takes as long to make and takes as much supply as the minimal kit's worker, × how fast it gathers.
 2. **A research costs what it adds to an army** (section 5), not what it adds to one unit.
-3. **A free-form team starts with no more than the minimal kit does** (section 6).
+3. **A free design starts with no more than the minimal kit does** (section 6).
 4. **A worker's trip is measured over 5 tiles**, not 3 (section 1), from what workers bring in during matches.
 5. **Uneven defenses count for more than their average**, by the geometric mean of the three, and no defense passes 90, research included (section 1).
 6. **A unit's research is priced together**, not one at a time (section 5).
@@ -207,14 +207,14 @@ Henry's rule: sort every unit, building and research by points, biggest first. *
 
 **What's in play at the start** adds to the team cost directly, not to its item's points (Henry, 2026-12-07: "it's not about the strength of that unit type, after all"): 0.1 points per resource it would cost to buy. The minimal kit's Base and four Workers add 64; Terran's and Zerg's starts add 60 each.
 
-**How much may start in play** (draft 5; Claude's estimate). A free-form team starts with no more than the minimal kit does:
+**How much may start in play** (draft 5; Claude's estimate). A free design starts with no more than the minimal kit does:
 - **Gatherers:** their gathering speeds, each ÷ the kit worker's, add up to no more than **4.4**. The kit starts with four workers; the rest is room for a slightly quicker worker, and not for a fifth. Two workers that each gather like two are four.
 - **Everything else:** no more than **120 resources' worth**, each thing counted at its minimum cost. The kit's Base comes to 96; that leaves room for a sturdier main building, and not for a second building. (150 and 120 until the minimum came down by a fifth, 2026-12-20.)
 - A template fixes how many of each start in play, so teams made from one aren't held to this.
 - Why a limit and not a price: one more worker at the start won 23 matches of 24, and nothing a team could give up for it was worth that (section 9). At a tenth of a point a resource, six more workers cost 36 points.
-- Brood War's Terran and Zerg, as they are in `data/`, are over the first limit: their workers gather energy about a third faster than the kit's (5.5 and 5.3 plain workers' worth). Zerg is over the second too, with its Overlord (176). They aren't templates' teams, so opened free-form they show it.
+- The test factions, Brood War's Terran and Zerg as they are in `data/test_factions/`, are over the first limit: their workers gather energy about a third faster than the kit's (5.5 and 5.3 plain workers' worth). Zerg is over the second too, with its Overlord (176). They aren't templates' teams, so opened in Free design they show it.
 
-## 7. Terran and Zerg
+## 7. The test factions, Terran and Zerg
 
 Full tables: [`points/draft4-tables.md`](points/draft4-tables.md).
 
@@ -223,9 +223,9 @@ Full tables: [`points/draft4-tables.md`](points/draft4-tables.md).
 | Terran | 430 | 370 | 60 | Battlecruiser 172, Wraith 131, Siege Tank 112, Goliath 90, Missile Turret 77 |
 | Zerg | 371 | 311 | 60 | Sunken Colony 176, Ultralisk 95, Spore Colony 71, Guardian 60, Lurker 43 |
 
-These are the factions as they are in `data/`, with costs under their minimums. Opened on the army-building screen, those costs rise to their minimums, and the numbers change again.
+These are the factions as they are in `data/test_factions/`, with costs under their minimums. Opened on the army-building screen, those costs rise to their minimums, and the numbers change again.
 
-*Draft 5:* the table above is draft 4's, as first priced. Now (with each unit's circle from its sprite, 2026-12-11, and draft 5) Terran is 451 (391 + 60) and Zerg 431 (371 + 60) as they are in `data/`, and 434 and 528 with every cost at its minimum. What moved them: the sieged Siege Tank's 12 tiles of range count now (107 points to 162); Zerg's carapace and the Ultralisk's plating and speed are priced together (the Ultralisk reaches defenses of 80); and their research is under its new minimum almost everywhere (Charon Boosters 200 against 757, Metabolic Boost 200 against 828), and research at its minimum isn't discounted for its cost any more. Brood War sells a unit's own speed or range for about a quarter of what draft 5 asks, and its three-level weapons and armor for more than draft 5 asks.
+*Draft 5:* the table above is draft 4's, as first priced. Now (with each unit's circle from its sprite, 2026-12-11, and draft 5) Terran is 451 (391 + 60) and Zerg 431 (371 + 60) as they are in `data/test_factions/`, and 434 and 528 with every cost at its minimum. What moved them: the sieged Siege Tank's 12 tiles of range count now (107 points to 162); Zerg's carapace and the Ultralisk's plating and speed are priced together (the Ultralisk reaches defenses of 80); and their research is under its new minimum almost everywhere (Charon Boosters 200 against 757, Metabolic Boost 200 against 828), and research at its minimum isn't discounted for its cost any more. Brood War sells a unit's own speed or range for about a quarter of what draft 5 asks, and its three-level weapons and armor for more than draft 5 asks.
 
 **What the numbers show** (the first draft's; the estimates of 2026-12-07 changed little but the SCV, which now gathers energy faster than the reference worker and is worth 68, from 45):
 

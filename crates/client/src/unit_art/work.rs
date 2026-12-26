@@ -140,7 +140,8 @@ mod tests {
 
     #[test]
     fn rider_strikes_at_the_job_and_stops_projecting_when_it_ends() {
-        use autorts_sim::data::{Faction, TERRAN_TOML};
+        use autorts_sim::data::Faction;
+        use autorts_sim::test_factions::TERRAN_TOML;
         let mut ours = Faction::parse(include_str!("../../../../data/teams/skyfleet.toml")).unwrap();
         let mut theirs = Faction::parse(TERRAN_TOML).unwrap();
         for unit in ours.units.iter_mut().chain(theirs.units.iter_mut()) {

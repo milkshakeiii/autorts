@@ -202,6 +202,11 @@ impl App {
         }
     }
 
+    /// The window's title: the game, and the mode it's in.
+    fn title(&self) -> String {
+        self.scene.mode().map_or("Auto-RTS".into(), |m| format!("Auto-RTS: {}", m.title().to_lowercase()))
+    }
+
     /// One fixed tick: the world, scrolling and minimap clicks.
     fn update(&mut self) {
         let pointer = self.pointer_logical();
@@ -211,6 +216,9 @@ impl App {
             // On to another screen or match: the camera starts over.
             self.cam = self.scene.start_camera();
             self.input.drag = None;
+            if let Some(g) = &self.gfx {
+                g.window.set_title(&self.title());
+            }
         }
         // The army-building screen's canvas moves with the arrow keys, or W A S D.
         if let Some(ed) = self.scene.editor_mut() {
@@ -311,7 +319,7 @@ impl ApplicationHandler for App {
             })
             .unwrap_or(1);
         let attrs = Window::default_attributes()
-            .with_title("Auto-RTS")
+            .with_title(self.title())
             .with_inner_size(winit::dpi::PhysicalSize::new((FB_W * n) as u32, (FB_H * n) as u32))
             .with_fullscreen(Some(Fullscreen::Borderless(None)));
         // (Without the menu bar coming down over the match as the pointer scrolls it up.)

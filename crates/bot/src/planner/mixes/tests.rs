@@ -13,8 +13,7 @@ fn with(seed: u64, change: impl Fn(&mut Faction) -> Vec<String>) -> (Game, Vec<u
     let deck = |i: u64| cards::faction(&Deck::drafted_on(((seed + i) % cards::setups().len() as u64) as usize, seed * 2 + i)).unwrap();
     let mut mine = deck(0);
     let about = change(&mut mine);
-    let mut s = Setup::new([0, 0], ["v5", "v5"], seed, 5);
-    s.custom = [Some(mine.to_toml()), Some(deck(1).to_toml())];
+    let s = Setup::own([mine.to_toml(), deck(1).to_toml()], ["v5", "v5"], seed, 5);
     let g = s.start().unwrap().0;
     let f = g.player(1).faction;
     let kinds = about.iter().map(|id| (0..g.units.len()).find(|&u| g.units[u].faction == f && g.world.kinds[u].id == *id).unwrap()).collect();
@@ -201,7 +200,7 @@ fn a_building_goes_up_only_for_what_is_clearly_better() {
 /// they need.
 #[test]
 fn the_plan_never_waits_for_a_better_army_alone() {
-    let g = Game::on_demo_map(&[1, 1]);
+    let g = Game::test_match(&[autorts_sim::test_factions::TestFaction::Zerg; 2]);
     let unit = |id: &str| g.world.kind_index(id).unwrap();
     let up: BTreeSet<usize> = ["hatchery", "spawning_pool"].map(|b| g.building_kind_index(1, b).unwrap()).into();
     let mut c = Composer::new(&g, 1);

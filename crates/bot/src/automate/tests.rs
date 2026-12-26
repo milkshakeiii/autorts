@@ -7,15 +7,16 @@ use autorts_sim::terrain::{Pos, TILE};
 use autorts_sim::world::TICKS_PER_SECOND;
 
 use crate::Bot;
-use crate::matches::{Setup, step};
+use crate::matches::{Setup, Team, step};
+use autorts_sim::test_factions::TestFaction;
 
 /// A match just begun between two people who do nothing, the first with a deck on one of the
 /// setups and with these of its buildings up beside its main one: the game, the sides, and the
 /// ids of the buildings, the main one first.
 fn begun(setup: &str, seed: u64, up: &[&str]) -> (Game, [Bot; 2], Vec<u32>) {
     let at = cards::setups().iter().position(|s| s.id == setup).unwrap();
-    let mut m = Setup::new([0, 0], ["tactics5", "tactics5"], seed, 30);
-    m.custom[0] = Some(cards::faction(&Deck::drafted_on(at, seed)).unwrap().to_toml());
+    let mut m = Setup::test([TestFaction::Terran, TestFaction::Terran], ["tactics5", "tactics5"], seed, 30);
+    m.teams[0] = Team::Own(cards::faction(&Deck::drafted_on(at, seed)).unwrap().to_toml());
     let (mut g, bots) = m.start().unwrap();
     let faction = g.player(1).faction;
     let home = g.start_tile(1).unwrap();
@@ -104,8 +105,8 @@ fn a_building_handed_over_later_is_kept_busy_and_stops_when_its_taken_back() {
 /// is, and none without one.
 #[test]
 fn a_chapel_by_itself_makes_healers_for_the_army_there_is() {
-    let mut m = Setup::new([0, 0], ["tactics5", "tactics5"], 1, 30);
-    m.custom[0] = Some(std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/teams/legion.toml")).unwrap());
+    let mut m = Setup::test([TestFaction::Terran, TestFaction::Terran], ["tactics5", "tactics5"], 1, 30);
+    m.teams[0] = Team::Own(std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/teams/legion.toml")).unwrap());
     let (mut g, mut bots) = m.start().unwrap();
     let faction = g.player(1).faction;
     let home = g.start_tile(1).unwrap();
@@ -250,8 +251,7 @@ fn a_persons_side_plays_the_same_from_both_ends() {
             scope.spawn(move || {
                 let map = ["two-fronts", "causeways"][at % 2];
                 let deck = cards::faction(&Deck::drafted_on(at, 7)).unwrap().to_toml();
-                let mut m = Setup::new([0, 0], ["person5", "person5"], 1, 30);
-                m.custom = [Some(deck.clone()), Some(deck)];
+                let mut m = Setup::own([deck.clone(), deck], ["person5", "person5"], 1, 30);
                 m.map = MapChoice::Named(map.to_string());
                 let found = beside_its_image(&m, 180).unwrap();
                 assert!(found.is_none(), "{} on {map}: {}", cards::setups()[at].id, found.unwrap());
@@ -263,7 +263,7 @@ fn a_persons_side_plays_the_same_from_both_ends() {
 /// The buildings handed over know which units are out scouting (and leave them to it).
 #[test]
 fn whats_handed_over_knows_who_scouts() {
-    let (mut g, mut bots) = Setup::new([0, 1], ["tactics5", "idle"], 1, 5).start().unwrap();
+    let (mut g, mut bots) = Setup::test([TestFaction::Terran, TestFaction::Zerg], ["tactics5", "idle"], 1, 5).start().unwrap();
     let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap().id;
     let worker = g.world.units.iter().find(|u| u.owner == 1).unwrap().id;
     bots[0].automate(&g, &[hall], true);
@@ -279,11 +279,11 @@ fn whats_handed_over_knows_who_scouts() {
 /// never enough at once for one, however long it went on (2026-12-24).
 #[test]
 fn a_research_gets_its_energy_beside_units_that_want_it_too() {
-    let (mut g, mut bots) = Setup::new([1, 0], ["tactics5", "idle"], 1, 10).start().unwrap();
+    let (mut g, mut bots) = Setup::test([TestFaction::Zerg, TestFaction::Terran], ["tactics5", "idle"], 1, 10).start().unwrap();
     let home = g.start_tile(1).unwrap();
     let mut handed = vec![g.buildings.iter().find(|b| b.owner == 1).unwrap().id];
     for id in ["hatchery", "hatchery", "hatchery", "spawning_pool", "hydralisk_den", "evolution_chamber", "extractor"] {
-        let k = g.building_kind_index(1, id).unwrap();
+        let k = g.building_kind_index(g.player(1).faction, id).unwrap();
         let (x, y) = (2..40).flat_map(|r| (-r..=r).flat_map(move |dy| (-r..=r).map(move |dx| (home.0 + dx, home.1 + dy)))).find(|&(x, y)| g.can_place(1, k, x, y)).unwrap();
         handed.push(g.add_building(k, 1, x, y, true));
     }
@@ -292,7 +292,7 @@ fn a_research_gets_its_energy_beside_units_that_want_it_too() {
     for id in workers {
         g.set_job(id, Resource::Energy);
     }
-    let hydralisk = g.unit_kind_index(1, "hydralisk").unwrap();
+    let hydralisk = g.unit_kind_index(g.player(1).faction, "hydralisk").unwrap();
     for i in 0..12 {
         g.spawn_unit(1, hydralisk, Pos::tile_center(home.0 + i % 5, home.1 + 6 + i / 5));
     }
@@ -312,15 +312,15 @@ fn a_research_gets_its_energy_beside_units_that_want_it_too() {
 /// has nothing to pay for its research with: energy, and there's no way of getting any.
 #[test]
 fn a_research_nobody_can_pay_for_stops_nothing() {
-    let (mut g, mut bots) = Setup::new([0, 1], ["tactics5", "idle"], 1, 5).start().unwrap();
+    let (mut g, mut bots) = Setup::test([TestFaction::Terran, TestFaction::Zerg], ["tactics5", "idle"], 1, 5).start().unwrap();
     let home = g.start_tile(1).unwrap();
     let mut handed = Vec::new();
     for id in ["barracks", "barracks", "barracks", "engineering_bay"] {
-        let k = g.building_kind_index(0, id).unwrap();
+        let k = g.building_kind_index(g.player(1).faction, id).unwrap();
         let (x, y) = (5..24).flat_map(|r| (-r..=r).flat_map(move |dy| (-r..=r).map(move |dx| (home.0 + dx, home.1 + dy)))).find(|&(x, y)| g.can_place(1, k, x, y)).unwrap();
         handed.push(g.add_building(k, 1, x, y, true));
     }
-    let marine = g.unit_kind_index(0, "marine").unwrap();
+    let marine = g.unit_kind_index(g.player(1).faction, "marine").unwrap();
     for i in 0..20 {
         g.spawn_unit(1, marine, Pos::tile_center(home.0 + i % 5, home.1 + 6 + i / 5));
     }

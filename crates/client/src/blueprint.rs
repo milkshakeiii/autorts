@@ -1,6 +1,21 @@
-//! The army-building screen: a faction's units and buildings as rectangles on a
+//! The army-building screen: a team's units and buildings as rectangles on a
 //! canvas, wired together, with the selected one's fields in a side panel and
 //! the points updating as it changes (Henry, 2026-12-06).
+//!
+//! **Three modes use it, and it's always in one of them** (`Editor::mode`, `mode::Mode`):
+//!
+//! - **Sockets**: a template is filled in. Its rectangles, wires and start counts stay as they
+//!   are, and what's in each socket is worth at most its maximum. OPEN lists the templates,
+//!   their examples, and the teams saved in this mode.
+//! - **Free design**: rectangles are added, removed and wired as the player likes, and what
+//!   counts is the team cost. OPEN lists a new team, copies of the test factions, and the teams
+//!   saved in this mode.
+//! - **Campaign**: the place to design before a level. The campaign's one team is a template
+//!   with sockets, some of them locked still, so it works as in the socket mode; but there's no
+//!   OPEN, and PLAY is the level.
+//!
+//! Which mode a team belongs to is in the team itself: it's a template's or it isn't
+//! (`Editor::sockets`). The first two save in one folder.
 //!
 //! - Rectangles stay small: a name and points. Clicking one opens all its fields
 //!   in the side panel.
@@ -13,16 +28,18 @@
 //!   (Henry, 2026-12-07). A building's build time comes from its HP, so it has
 //!   a minimum HP instead. Too many special abilities for the depth can't snap,
 //!   and is marked red.
-//! - PLAY starts a match with the faction; when it ends, the screen comes back.
+//! - PLAY, in the socket mode and free design, starts a match with the team against a test
+//!   faction; when it ends, the screen comes back. In the campaign it starts the level.
 //! - A unit's own stats and looks are on its own screen, OPEN UNIT (`unit_screen`; Henry,
 //!   2026-12-18); SHOW ALL STATS shows its stats here too.
 
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
 
-use autorts_bot::matches::Setup;
+use autorts_bot::matches::{Setup, Team};
 use autorts_sim::check::{Kind as ProblemKind, check_faction};
-use autorts_sim::data::{Faction, RULES_TOML, Rules, TERRAN_TOML, ZERG_TOML};
+use autorts_sim::data::{Faction, RULES_TOML, Rules};
+use autorts_sim::test_factions::TestFaction;
 use autorts_sim::edit::{self, Node, Wire, WireKind};
 use autorts_sim::points::{Flag, Item, Kind, Levers, Report, report, snap_costs};
 use autorts_sim::rng::Rng;
@@ -32,6 +49,7 @@ use toml::Value;
 use crate::colors;
 use crate::fields::{self, Act, Context, Field, ItemKind, Path, Row, Seg, Spec};
 use crate::font::{ADVANCE, text, text_scaled, text_width};
+use crate::mode::Mode;
 use crate::palette::{self, Index, Palette};
 use crate::play::{Key, BOT, Play};
 use crate::present::{FB_H, FB_W, Framebuffer};
@@ -45,6 +63,8 @@ const W: i32 = FB_W as i32;
 const H: i32 = FB_H as i32;
 /// The bar along the top, and the one under it.
 const TOP_H: i32 = 18;
+/// The button for the test faction to play against.
+const ENEMY_W: i32 = 96;
 const TOOL_H: i32 = 16;
 const CANVAS_Y: i32 = TOP_H + TOOL_H;
 /// The line along the bottom of the canvas, for messages and what's under the pointer.
@@ -151,17 +171,20 @@ struct TextEdit {
     text: String,
 }
 
-/// A faction to open.
+/// A team to open.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Source {
-    New,
-    Builtin(usize),
-    File(PathBuf),
-    /// A socket base, every socket empty, to fill in (Henry, 2026-12-08: "I
+    /// Sockets: a base, every socket empty, to fill in (Henry, 2026-12-08: "I
     /// want the default to be an empty slate").
     Base(usize),
-    /// A real team in a base's shape, every socket filled: an example.
+    /// Sockets: a real team in a base's shape, every socket filled, as an example.
     Example(usize),
+    /// Free design: a main building and a worker.
+    New,
+    /// Free design: a copy of one of the test factions, to change.
+    CopyOf(TestFaction),
+    /// A team saved in either mode, which the file itself says.
+    File(PathBuf),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -209,8 +232,8 @@ pub struct Editor {
     edit: Option<TextEdit>,
     scroll: i32,
     popup: Popup,
-    /// The enemy's faction in a match: 0 Terran, 1 Zerg.
-    pub enemy: usize,
+    /// The test faction a team from the socket mode or free design plays against.
+    pub enemy: TestFaction,
     message: Option<(String, u32)>,
     shift: bool,
     ctrl: bool,
@@ -265,15 +288,20 @@ fn node_kind(n: &Node) -> Kind {
 }
 
 impl Editor {
-    /// The screen, with the faction last saved, or a new one.
-    pub fn open_last(replays: &FsPath) -> Editor {
+    /// The screen in the socket mode or for free design, with the team last saved in that mode,
+    /// or a new one.
+    pub fn open_last(replays: &FsPath, mode: Mode) -> Editor {
         let dir = factions_dir(replays);
-        // With nothing saved yet, the first socket base, empty.
-        let first = templates::base(0).unwrap_or_else(edit::minimal_kit);
+        // With nothing saved yet: the first template, empty, or the least team there can be.
+        let first = Some(mode).filter(|m| *m == Mode::Sockets).and_then(|_| templates::base(0)).unwrap_or_else(edit::minimal_kit);
         let mut e = Editor::with(first, None, dir.clone(), replays.to_path_buf());
-        if let Some((_, Source::File(p))) = e.saved().into_iter().next() {
-            e.open(&Source::File(p));
+        // (Past any that can't be read. OPEN lists those too, and says why.)
+        for (_, saved) in e.saved() {
+            e.open(&saved);
             e.message = None;
+            if e.file.is_some() {
+                break;
+            }
         }
         e
     }
@@ -286,14 +314,16 @@ impl Editor {
         use crate::campaign_screen::Design;
         let file = (!c.trial).then(|| crate::campaign_screen::team_file(&c.dir));
         let mut e = Editor::with(c.team.clone(), file, factions_dir(&c.dir), c.dir.clone());
-        if let Some(Design::Unit(id)) = c.design() {
-            e.only_units = c.design_units();
+        let (design, units) = (c.design(), c.design_units());
+        // (Before a unit's screen is opened: its yard is told which mode it's part of.)
+        e.campaign = Some(c);
+        if let Some(Design::Unit(id)) = design {
+            e.only_units = units;
             if !e.only_units.contains(&id) {
                 e.only_units.push(id.clone());
             }
             e.open_unit(&id);
         }
-        e.campaign = Some(c);
         e
     }
 
@@ -356,7 +386,7 @@ impl Editor {
             edit: None,
             scroll: 0,
             popup: Popup::None,
-            enemy: 1,
+            enemy: TestFaction::Zerg,
             message: None,
             shift: false,
             ctrl: false,
@@ -441,9 +471,21 @@ impl Editor {
         raised.len()
     }
 
+    /// The mode this is part of: the campaign's place to design, the socket mode, or free
+    /// design.
+    pub fn mode(&self) -> Mode {
+        if self.campaign.is_some() {
+            Mode::Campaign
+        } else if self.sockets() {
+            Mode::Sockets
+        } else {
+            Mode::FreeDesign
+        }
+    }
+
     /// Whether this is a template's sockets being filled in (Henry, 2026-12-08):
     /// the rectangles, wires and start counts stay, and each item's points stay
-    /// within its socket's maximum.
+    /// within its socket's maximum. So it is in the socket mode, and in the campaign.
     pub fn sockets(&self) -> bool {
         self.faction.faction.template.is_some()
     }
@@ -524,7 +566,8 @@ impl Editor {
 
     // ---- Files ----
 
-    /// The saved factions, newest first.
+    /// The teams saved in this mode, newest first. (A file that can't be read is listed in both,
+    /// by its name: opening it says what's wrong with it.)
     fn saved(&self) -> Vec<(String, Source)> {
         let Ok(rd) = std::fs::read_dir(&self.dir) else { return Vec::new() };
         let mut files: Vec<(std::time::SystemTime, PathBuf)> = rd
@@ -536,22 +579,28 @@ impl Editor {
         files.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         files
             .into_iter()
-            .map(|(_, p)| {
-                let name = std::fs::read_to_string(&p).ok().and_then(|t| Faction::parse(&t).ok()).map_or_else(|| p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), |f| f.faction.name);
-                (name.to_uppercase(), Source::File(p))
+            .filter_map(|(_, p)| {
+                let team = std::fs::read_to_string(&p).ok().and_then(|t| Faction::parse(&t).ok());
+                if team.as_ref().is_some_and(|f| f.faction.template.is_some() != self.sockets()) {
+                    return None;
+                }
+                let name = team.map_or_else(|| p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), |f| f.faction.name);
+                Some((name.to_uppercase(), Source::File(p)))
             })
             .collect()
     }
 
+    /// What OPEN lists: only this mode's teams.
     fn open_list(&self) -> Vec<(String, Source)> {
-        // The bases, the small ones first, saying how many sockets each has.
-        let mut v: Vec<(String, Source)> = (0..templates::BASES.len())
-            .filter_map(|i| templates::base(i).map(|b| (format!("NEW: {} ({} EMPTY SOCKETS)", b.faction.name.to_uppercase(), templates::sockets(&b).len()), Source::Base(i))))
-            .collect();
-        v.extend(templates::example_names().into_iter().enumerate().map(|(i, n)| (format!("EXAMPLE: {} (FILLED IN)", n.to_uppercase()), Source::Example(i))));
-        v.push(("NEW FREE-FORM: THE MINIMAL KIT (UNDER DEVELOPMENT)".to_string(), Source::New));
-        v.push(("FREE-FORM: A COPY OF TERRAN".into(), Source::Builtin(0)));
-        v.push(("FREE-FORM: A COPY OF ZERG".into(), Source::Builtin(1)));
+        let mut v: Vec<(String, Source)> = Vec::new();
+        if self.sockets() {
+            // The bases, the small ones first, saying how many sockets each has.
+            v.extend((0..templates::BASES.len()).filter_map(|i| templates::base(i).map(|b| (format!("NEW: {} ({} EMPTY SOCKETS)", b.faction.name.to_uppercase(), templates::sockets(&b).len()), Source::Base(i)))));
+            v.extend(templates::example_names().into_iter().enumerate().map(|(i, n)| (format!("EXAMPLE: {} (FILLED IN)", n.to_uppercase()), Source::Example(i))));
+        } else {
+            v.push(("NEW: A MAIN BUILDING AND A WORKER".to_string(), Source::New));
+            v.extend(TestFaction::ALL.map(|f| (format!("COPY OF {} (TEST FACTION)", f.name().to_uppercase()), Source::CopyOf(f))));
+        }
         v.extend(self.saved());
         v
     }
@@ -569,8 +618,8 @@ impl Editor {
                     return;
                 }
             },
-            Source::Builtin(i) => {
-                let mut f = Faction::parse(if *i == 0 { TERRAN_TOML } else { ZERG_TOML }).expect("built in");
+            Source::CopyOf(test) => {
+                let mut f = test.load();
                 f.faction.name = format!("{} copy", f.faction.name);
                 f.faction.modeled_on = None;
                 (f, None)
@@ -674,9 +723,7 @@ impl Editor {
         self.save();
         let seed = clock_seed();
         let me = 1 + Rng::new(seed).below(2) as u8;
-        let mut setup = Play::setup(0, me, self.enemy, BOT, seed);
-        setup.custom[me as usize - 1] = Some(team.to_toml());
-        self.start = Some((setup, me));
+        self.start = Some((Play::setup(Team::Own(team.to_toml()), me, Team::Test(self.enemy), BOT, seed), me));
     }
 
     // ---- The canvas ----
@@ -1193,8 +1240,7 @@ impl Editor {
         } else {
             v.push((Top::Open, (4, 2, 64, 14), "OPEN...".to_string()));
             v.push((Top::Name, (124, 2, 200, 14), self.faction.faction.name.to_uppercase()));
-            let enemy = if self.enemy == 0 { "VS TERRAN" } else { "VS ZERG" };
-            v.push((Top::Enemy, (W - 196, 2, 72, 14), enemy.into()));
+            v.push((Top::Enemy, (W - 124 - ENEMY_W, 2, ENEMY_W, 14), format!("VS TEST {}", self.enemy.name().to_uppercase())));
             v.push((Top::Play, (W - 120, 2, 56, 14), "PLAY".into()));
             v.push((Top::Back, (W - 60, 2, 56, 14), "BACK".into()));
         }
@@ -1216,7 +1262,7 @@ impl Editor {
                 self.save();
             }
             Top::Name => self.edit = Some(TextEdit { target: Target::FactionName, text: self.faction.faction.name.clone() }),
-            Top::Enemy => self.enemy = 1 - self.enemy,
+            Top::Enemy => self.enemy = self.enemy.other(),
             Top::Play => self.play(),
             Top::Back => {
                 if self.dirty {
@@ -1957,7 +2003,7 @@ impl Editor {
             let shown = if editing_name { self.edit_text() } else { label };
             text(fb, x + 4, y + 4, &clip(&shown, (w - 8) / ADVANCE), palette::WHITE);
         }
-        // The team cost is free-form's budget; in socket mode the sockets'
+        // The team cost is free design's budget; in socket mode the sockets'
         // maximums are the limit, so it isn't shown (Henry, 2026-12-09:
         // "there's no need for TEAM COST X to display in the socket mode").
         let tx = 340;
@@ -1973,7 +2019,9 @@ impl Editor {
             text(fb, px, 6, &s, palette::HP_LOW);
         }
         let saved = if self.dirty { "NOT SAVED" } else { "SAVED" };
-        text(fb, W - 196 - text_width(saved) - 8, 6, saved, palette::TEXT_DIM);
+        text(fb, W - 124 - ENEMY_W - text_width(saved) - 8, 6, saved, palette::TEXT_DIM);
+        // The mode, on the bar under the top: after the buttons there, where there are any.
+        text(fb, if self.sockets() { 6 } else { 170 }, TOP_H + 4, self.mode().title(), palette::BAR_BUILD);
         text(fb, TEAM_X - text_width("TEAM COLOR") - 6, TOP_H + 4, "TEAM COLOR", palette::TEXT_DIM);
     }
 
@@ -2559,8 +2607,8 @@ mod tests {
     #[test]
     fn building_art_is_selected_and_saved_per_building() {
         let dir = temp_dir("building-art");
-        let mut e = Editor::open_last(&dir);
-        e.open(&Source::Builtin(0));
+        let mut e = Editor::open_last(&dir, Mode::FreeDesign);
+        e.open(&Source::CopyOf(TestFaction::Terran));
         e.message = None;
         let before = e.report.team;
         for (id, sprite) in [
@@ -2582,7 +2630,7 @@ mod tests {
         }
         assert_eq!(e.report.team, before);
         assert!(e.save());
-        let mut again = Editor::open_last(&dir);
+        let mut again = Editor::open_last(&dir, Mode::Sockets);
         again.open(&Source::File(e.file.unwrap()));
         let hall = again.faction.building("command_center").unwrap();
         assert_eq!(hall.sprite.as_deref(), Some("lotus_hall"));
@@ -2597,7 +2645,7 @@ mod tests {
     #[test]
     fn a_new_faction_is_built_wired_priced_and_saved_by_clicking() {
         let replays = temp_dir("build");
-        let mut e = Editor::open_last(&replays);
+        let mut e = Editor::open_last(&replays, Mode::FreeDesign);
         // Its stats edited on this screen, with SHOW ALL STATS on.
         e.all_stats = true;
         e.open(&Source::New);
@@ -2665,7 +2713,7 @@ mod tests {
         assert!(e.report.team > before);
         { let at = top_button(&e, Top::Play); click(&mut e, at); }
         let (setup, me) = e.start.take().expect("a match");
-        assert!(setup.custom[me as usize - 1].is_some());
+        assert!(matches!(setup.teams[me as usize - 1], Team::Own(_)));
         assert_eq!(setup.bots[2 - me as usize], BOT, "against the bot");
         setup.start().expect("the match starts");
         // Saved on PLAY, and read back the same.
@@ -2673,8 +2721,46 @@ mod tests {
         let back = Faction::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
         assert_eq!(back.to_toml(), e.faction.to_toml());
         // Opened again next time.
-        let again = Editor::open_last(&replays);
+        let again = Editor::open_last(&replays, Mode::FreeDesign);
         assert_eq!(again.faction.to_toml(), e.faction.to_toml());
+    }
+
+    /// The socket mode and free design are two modes, though they save in one folder: each lists
+    /// only its own teams, opens on the last of its own, and says which it is (Henry,
+    /// 2026-12-26: "different modes, separated from one another", "very explicit everywhere").
+    #[test]
+    fn sockets_and_free_design_each_list_only_their_own() {
+        let replays = temp_dir("modes");
+        // With nothing saved: an empty template, and the least team.
+        let mut s = Editor::open_last(&replays, Mode::Sockets);
+        let mut f = Editor::open_last(&replays, Mode::FreeDesign);
+        assert_eq!((s.mode(), s.sockets()), (Mode::Sockets, true));
+        assert_eq!((f.mode(), f.sockets()), (Mode::FreeDesign, false));
+        // One saved in each, the free design last.
+        s.open(&Source::Example(0));
+        assert!(s.save());
+        f.open(&Source::CopyOf(TestFaction::Zerg));
+        assert!(f.save());
+        let (sockets, free) = (s.file.clone().unwrap(), f.file.clone().unwrap());
+        assert_eq!(sockets.parent(), free.parent());
+        for (mode, mine, others) in [(Mode::Sockets, &sockets, &free), (Mode::FreeDesign, &free, &sockets)] {
+            let e = Editor::open_last(&replays, mode);
+            assert_eq!(e.mode(), mode);
+            assert_eq!(e.file.as_ref(), Some(mine));
+            let list = e.open_list();
+            assert!(list.iter().any(|(_, s)| *s == Source::File(mine.clone())), "{list:?}");
+            assert!(!list.iter().any(|(_, s)| *s == Source::File(others.clone())), "{list:?}");
+            // And only its own ways to begin. The test factions say what they are.
+            for (label, src) in &list {
+                match src {
+                    Source::Base(_) | Source::Example(_) => assert_eq!(mode, Mode::Sockets, "{label}"),
+                    Source::New => assert_eq!(mode, Mode::FreeDesign, "{label}"),
+                    Source::CopyOf(_) => assert!(mode == Mode::FreeDesign && label.ends_with("(TEST FACTION)"), "{label}"),
+                    Source::File(_) => {}
+                }
+            }
+            assert!(e.top_buttons().iter().any(|(t, _, label)| *t == Top::Enemy && label.contains("TEST")));
+        }
     }
 
     /// A team saved before every unit had to walk or fly (Henry, 2026-12-18, his One gate
@@ -2684,8 +2770,8 @@ mod tests {
     fn a_team_saved_with_a_unit_that_stands_still_opens_with_it_walking() {
         use autorts_sim::data::Movement;
         let replays = temp_dir("stands-still");
-        let mut e = Editor::open_last(&replays);
-        e.open(&Source::Builtin(0));
+        let mut e = Editor::open_last(&replays, Mode::FreeDesign);
+        e.open(&Source::CopyOf(TestFaction::Terran));
         for u in e.faction.units.iter_mut().filter(|u| u.id == "scv" || u.id == "marine") {
             (u.speed, u.movement) = (if u.id == "scv" { 0.0 } else { 0.1 }, if u.id == "scv" { vec![] } else { vec![Movement::Walk] });
         }
@@ -2708,7 +2794,7 @@ mod tests {
     #[test]
     fn abilities_research_and_deleting() {
         let replays = temp_dir("abilities");
-        let mut e = Editor::open_last(&replays);
+        let mut e = Editor::open_last(&replays, Mode::FreeDesign);
         // Its stats edited on this screen, with SHOW ALL STATS on.
         e.all_stats = true;
         e.open(&Source::New);
@@ -2750,7 +2836,7 @@ mod tests {
     #[test]
     fn undo_and_redo_go_a_whole_click_or_drag_at_a_time() {
         let replays = temp_dir("undo");
-        let mut e = Editor::open_last(&replays);
+        let mut e = Editor::open_last(&replays, Mode::FreeDesign);
         // Its stats edited on this screen, with SHOW ALL STATS on.
         e.all_stats = true;
         e.open(&Source::New);
@@ -2784,8 +2870,8 @@ mod tests {
     fn panel_edits_cant_make_an_invalid_item() {
         let replays = temp_dir("fuzz");
         let mut rng = Rng::new(std::env::var("FUZZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(11));
-        for src in [Source::Builtin(0), Source::Builtin(1), Source::New, Source::Example(3), Source::Example(5)] {
-            let mut e = Editor::open_last(&replays);
+        for src in [Source::CopyOf(TestFaction::Terran), Source::CopyOf(TestFaction::Zerg), Source::New, Source::Example(3), Source::Example(5)] {
+            let mut e = Editor::open_last(&replays, Mode::Sockets);
             e.open(&src);
             // With an upgrade in it, whose size and placement follow along
             // (a template has its own).
@@ -2908,7 +2994,7 @@ mod tests {
     fn a_templates_sockets_are_filled_in_within_their_maximums() {
         let replays = temp_dir("sockets");
         // The examples: real teams, filled in.
-        let mut e = Editor::open_last(&replays);
+        let mut e = Editor::open_last(&replays, Mode::Sockets);
         // Its stats edited on this screen, with SHOW ALL STATS on.
         e.all_stats = true;
         let list = e.open_list();
@@ -3010,7 +3096,7 @@ mod tests {
         // Saved and opened again, it's still the template's sockets, filled in.
         assert!(e.save());
         let file = e.file.clone().unwrap();
-        let mut again = Editor::open_last(&replays);
+        let mut again = Editor::open_last(&replays, Mode::Sockets);
         again.open(&Source::File(file));
         assert!(again.sockets());
         assert_eq!(again.faction.unit("marine").unwrap().skin.as_deref(), Some("steel"));
@@ -3026,7 +3112,7 @@ mod tests {
     #[test]
     fn every_template_opens_clean() {
         let replays = temp_dir("templates");
-        let mut e = Editor::open_last(&replays);
+        let mut e = Editor::open_last(&replays, Mode::Sockets);
         for i in 0..templates::EXAMPLES.len() {
             for src in [Source::Example(i), Source::Base(i)] {
                 e.open(&src);
@@ -3048,7 +3134,7 @@ mod tests {
     #[test]
     fn a_base_starts_empty_and_is_filled_in_socket_by_socket() {
         let replays = temp_dir("bases");
-        let mut e = Editor::open_last(&replays);
+        let mut e = Editor::open_last(&replays, Mode::Sockets);
         // Henry, 2026-12-09: "the full faction-size sockets are a bit too
         // intimidating at first": a small one first.
         assert_eq!(e.faction.faction.name, "One gate");
@@ -3087,11 +3173,11 @@ mod tests {
         // With the start filled, it plays: only what's filled.
         e.play();
         let (setup, me) = e.start.clone().unwrap();
-        let team = autorts_sim::data::Faction::parse(setup.custom[me as usize - 1].as_ref().unwrap()).unwrap();
+        let team = setup.teams[me as usize - 1].load().unwrap();
         assert_eq!((team.units.len(), team.buildings.len()), (1, 1));
         // Saved and opened again, what's filled stays filled.
         let file = e.file.clone().unwrap();
-        let mut again = Editor::open_last(&replays);
+        let mut again = Editor::open_last(&replays, Mode::Sockets);
         again.open(&Source::File(file));
         assert!(!again.is_empty(&Node::Unit("worker".into())) && again.is_empty(&Node::Building(prod)));
     }
@@ -3100,12 +3186,12 @@ mod tests {
     /// worker arbitrarily expensive and gather arbitrarily quickly", and
     /// "let's restrict anything with a significant attack from starting in
     /// play". A socket counts its starting copies, and what starts in play
-    /// can't be made a fighter: a drag stops at the limit, and in free-form a
+    /// can't be made a fighter: a drag stops at the limit, and in free design a
     /// fighter put in play at the start is a problem.
     #[test]
     fn what_starts_in_play_counts_in_its_socket_and_cant_fight_much() {
         let replays = temp_dir("start-fights");
-        let mut e = Editor::open_last(&replays);
+        let mut e = Editor::open_last(&replays, Mode::Sockets);
         // Its stats edited on this screen, with SHOW ALL STATS on.
         e.all_stats = true;
         e.open(&Source::Base(0));
@@ -3132,8 +3218,8 @@ mod tests {
         let said = e.message.clone().map(|(m, _)| m).unwrap_or_default();
         assert!(said.contains("CAN'T FIGHT MUCH"), "{said}");
         assert!(e.problems.is_empty(), "{:?}", e.problems);
-        // Free-form: a Marine put in play at the start is a problem.
-        e.open(&Source::Builtin(0));
+        // Free design: a Marine put in play at the start is a problem.
+        e.open(&Source::CopyOf(TestFaction::Terran));
         assert!(e.problems.is_empty(), "{:?}", e.problems);
         e.select("marine");
         let at = row_value(&e, "IN PLAY AT START");
@@ -3155,7 +3241,7 @@ mod tests {
     #[test]
     fn filling_a_socket_never_takes_another_over_its_maximum() {
         let replays = temp_dir("fill-over");
-        let mut e = Editor::open_last(&replays);
+        let mut e = Editor::open_last(&replays, Mode::Sockets);
         // Its stats edited on this screen, with SHOW ALL STATS on.
         e.all_stats = true;
         e.open(&Source::Base(0));
@@ -3191,11 +3277,11 @@ mod tests {
     #[test]
     fn a_saved_team_with_a_long_melee_gets_melee_range() {
         let replays = temp_dir("melee-range");
-        let mut f = Faction::parse(ZERG_TOML).unwrap();
+        let mut f = TestFaction::Zerg.load();
         f.units.iter_mut().find(|u| u.id == "zergling").unwrap().attacks[0].range = 0.25;
         let path = replays.parent().unwrap().join("long_melee.toml");
         std::fs::write(&path, f.to_toml()).unwrap();
-        let mut e = Editor::open_last(&replays);
+        let mut e = Editor::open_last(&replays, Mode::FreeDesign);
         e.open(&Source::File(path));
         assert_eq!(e.faction.unit("zergling").unwrap().attacks[0].range, autorts_sim::data::MELEE_RANGE);
         assert!(e.problems.is_empty(), "{:?}", e.problems);
@@ -3210,7 +3296,7 @@ mod tests {
     #[test]
     fn a_worker_alone_is_sound_and_its_cost_stops_at_its_minimum() {
         let replays = temp_dir("worker-cost");
-        let mut e = Editor::open_last(&replays);
+        let mut e = Editor::open_last(&replays, Mode::Sockets);
         // Its stats edited on this screen, with SHOW ALL STATS on.
         e.all_stats = true;
         for b in 0..templates::BASES.len() {
@@ -3241,7 +3327,7 @@ mod tests {
     #[test]
     fn a_building_says_what_it_trains_and_who_builds_it() {
         let replays = temp_dir("links");
-        let mut e = Editor::open_last(&replays);
+        let mut e = Editor::open_last(&replays, Mode::FreeDesign);
         e.open(&Source::New);
         e.select("base");
         let links: Vec<(String, Node)> = e.rows().into_iter().filter_map(|r| match r.field {
@@ -3263,7 +3349,7 @@ mod tests {
     #[test]
     fn a_building_gets_an_upgrade_from_its_panel() {
         let replays = temp_dir("upgrade");
-        let mut e = Editor::open_last(&replays);
+        let mut e = Editor::open_last(&replays, Mode::FreeDesign);
         e.open(&Source::New);
         e.select("base");
         let (row, rect) = e.row_rects().into_iter().find(|(r, _)| r.field == Field::Button(Act::AddUpgrade)).unwrap();
@@ -3290,7 +3376,7 @@ mod tests {
     fn play_goes_to_a_match_and_comes_back_to_the_screen() {
         use crate::scene::Scene;
         let replays = temp_dir("play");
-        let mut e = Editor::open_last(&replays);
+        let mut e = Editor::open_last(&replays, Mode::Sockets);
         e.open(&Source::Example(0));
         let mut scene = Scene::Editor(Box::new(e));
         scene.editor_mut().unwrap().play();
@@ -3310,20 +3396,20 @@ mod tests {
         // The match's replay was saved, with the faction in it.
         let replay = std::fs::read_dir(&replays).unwrap().filter_map(|e| e.ok()).find(|e| e.path().extension().is_some_and(|x| x == "replay")).unwrap().path();
         let r = autorts_bot::replay::Replay::load(replay.to_str().unwrap()).unwrap();
-        assert!(r.setup.custom.iter().any(Option::is_some));
+        assert!(r.setup.teams.iter().any(|t| matches!(t, Team::Own(_))));
     }
 
     #[test]
     fn terran_opens_with_every_rectangle_placed_and_wires_drawn() {
         let replays = temp_dir("terran");
-        let mut e = Editor::open_last(&replays);
-        e.open(&Source::Builtin(0));
+        let mut e = Editor::open_last(&replays, Mode::FreeDesign);
+        e.open(&Source::CopyOf(TestFaction::Terran));
         assert!(e.nodes().iter().all(|n| e.rect_of(n).is_some()));
         assert!(e.wires.iter().all(|w| e.wire_points(w).is_some()), "every wire has both ends");
         // (Between 300 and 375 until the lowest price came down by a fifth, 2026-12-20.)
         assert!(e.report.team_items > 240.0 && e.report.team_items < 300.0, "Terran, snapped: {}", e.report.team_items);
         // (Its four SCVs gather energy faster than the minimal kit's workers,
-        // which is more than a free-form team may start with: draft 5 of the
+        // which is more than a free design may start with: draft 5 of the
         // points rules, 2026-12-12.)
         let under = |f: &Flag| f.breaks_rule() && !matches!(f, Flag::StartGathers { .. });
         assert!(e.report.items.iter().all(|i| !i.flags.iter().any(under)), "nothing under its minimum");

@@ -300,7 +300,7 @@ mod tests {
     #[test]
     fn the_army_splits_up_to_finish_a_match() {
         for map in EVEN {
-            let (mut g, mut bots, twin) = begun(map, [0, 0]);
+            let (mut g, mut bots, twin) = begun(map, [Terran, Terran]);
             let marine = kind(&g, "marine");
             let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
             // (On whole and half tiles, so that both sides' buildings can stand on them.)
@@ -356,7 +356,7 @@ mod tests {
     #[test]
     fn the_ground_round_the_enemys_home_is_gone_over_again_first() {
         for map in EVEN {
-            let (mut g, mut bots, twin) = begun(map, [0, 0]);
+            let (mut g, mut bots, twin) = begun(map, [Terran, Terran]);
             let marine = kind(&g, "marine");
             let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
             let at = off(enemy, home, 12, 0);
@@ -398,7 +398,7 @@ mod tests {
     /// An army that's met nobody yet doesn't take it that there's nobody.
     #[test]
     fn an_army_that_has_beaten_nobody_stays_together() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let marine = kind(&g, "marine");
         let at = off(bots[0].intel.enemy_home, bots[0].intel.home, 8, 0);
         let ids: Vec<u32> = (0..24).map(|i| g.spawn_unit(1, marine, Pos::new(at.x, at.y + (i - 12) * TILE / 2))).collect();

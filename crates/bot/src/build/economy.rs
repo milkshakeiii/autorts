@@ -1412,8 +1412,7 @@ mod tests {
     fn drafted(setup: &str, seed: u64, bots: [&str; 2], minutes: u32) -> (Game, [crate::Bot; 2]) {
         let at = setups().iter().position(|s| s.id == setup).unwrap();
         let team = faction(&Deck::drafted_on(at, seed)).unwrap().to_toml();
-        let mut m = crate::matches::Setup::new([0, 0], bots, seed, minutes);
-        m.custom = [Some(team.clone()), Some(team)];
+        let m = crate::matches::Setup::own([team.clone(), team], bots, seed, minutes);
         m.start().unwrap()
     }
 
@@ -1459,8 +1458,7 @@ mod tests {
     #[test]
     fn a_side_with_more_supply_used_than_there_is_gets_out_of_it() {
         let team = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/teams/swarm.toml")).unwrap();
-        let mut m = crate::matches::Setup::new([0, 0], ["v5", "idle"], 80, 4);
-        m.custom = [Some(team.clone()), Some(team)];
+        let m = crate::matches::Setup::own([team.clone(), team], ["v5", "idle"], 80, 4);
         let (mut g, mut bots) = m.start().unwrap();
         assert!(g.player(1).supply_used2 > g.player(1).supply_cap2);
         let cap = g.player(1).supply_cap2;
@@ -1479,8 +1477,7 @@ mod tests {
         let team = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/teams/legion.toml")).unwrap();
         // (Its healer made far too good, so that it's chosen as soon as it may be.)
         let team = team.replacen("health_per_mana = 2.0", "health_per_mana = 40.0", 1).replacen("amount = 6.0", "amount = 60.0", 1);
-        let mut m = crate::matches::Setup::new([0, 0], ["v5", "idle"], 80, 4);
-        m.custom = [Some(team.clone()), Some(team)];
+        let m = crate::matches::Setup::own([team.clone(), team], ["v5", "idle"], 80, 4);
         let (mut g, mut bots) = m.start().unwrap();
         let (b, intel) = (bots[0].builder.as_mut().unwrap(), &bots[0].intel);
         let soldier = g.world.kind_index("swordsman").unwrap();
@@ -1596,7 +1593,7 @@ mod tests {
 
     /// Two sides of Zerg, one with the bot.
     fn zerg(seed: u64) -> (Game, [crate::Bot; 2]) {
-        crate::matches::Setup::new([1, 1], ["v5", "idle"], seed, 10).start().unwrap()
+        crate::matches::Setup::test([autorts_sim::test_factions::TestFaction::Zerg; 2], ["v5", "idle"], seed, 10).start().unwrap()
     }
 
     /// A research that's short of energy keeps no matter back from the army: it asks for the
@@ -1608,7 +1605,7 @@ mod tests {
             let (mut g, mut bots) = zerg(3);
             put_up(&mut g, "spawning_pool", true);
             put_up(&mut g, "evolution_chamber", true);
-            let zergling = g.unit_kind_index(1, "zergling").unwrap();
+            let zergling = g.unit_kind_index(g.player(1).faction, "zergling").unwrap();
             for i in 0..60 {
                 g.spawn_unit(1, zergling, Pos::tile_center(20 + i % 10, 20 + i / 10));
             }
@@ -1637,8 +1634,8 @@ mod tests {
         let made = |listed: bool| {
             let (mut g, mut bots) = zerg(3);
             put_up(&mut g, "spawning_pool", true);
-            let (zergling, chamber) = (g.unit_kind_index(1, "zergling").unwrap(), g.building_kind_index(1, "evolution_chamber").unwrap());
-            let kind_of_worker = g.unit_kind_index(1, "drone").unwrap();
+            let (zergling, chamber) = (g.unit_kind_index(g.player(1).faction, "zergling").unwrap(), g.building_kind_index(g.player(1).faction, "evolution_chamber").unwrap());
+            let kind_of_worker = g.unit_kind_index(g.player(1).faction, "drone").unwrap();
             for i in 0..4 {
                 g.spawn_unit(1, zergling, Pos::tile_center(20 + i, 20));
             }
@@ -1669,8 +1666,7 @@ mod tests {
     fn an_upgraded_building_still_counts_as_what_it_was() {
         let play = |file: &str, seed: u64, each: &(dyn Fn(&Game, &Builder) + Sync)| {
             let team = std::fs::read_to_string(format!("{}/../../data/{file}", env!("CARGO_MANIFEST_DIR"))).unwrap();
-            let mut m = crate::matches::Setup::new([0, 0], ["v5", "v5"], seed, 12);
-            m.custom = [Some(team.clone()), Some(team)];
+            let m = crate::matches::Setup::own([team.clone(), team], ["v5", "v5"], seed, 12);
             let (mut g, mut bots) = m.start().unwrap();
             for t in 0..11 * 60 * TICKS_PER_SECOND {
                 crate::matches::step(&mut g, &mut bots);
@@ -1701,8 +1697,7 @@ mod tests {
     #[test]
     fn an_upgrade_under_way_counts_as_what_its_for() {
         let team = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/templates/examples/brood_war_zerg.toml")).unwrap();
-        let mut m = crate::matches::Setup::new([0, 0], ["v5", "idle"], 3, 5);
-        m.custom = [Some(team.clone()), Some(team)];
+        let m = crate::matches::Setup::own([team.clone(), team], ["v5", "idle"], 3, 5);
         let (mut g, bots) = m.start().unwrap();
         put_up(&mut g, "spawning_pool", true);
         (g.players[0].matter_milli, g.players[0].energy_milli) = (1_000_000, 1_000_000);
@@ -1719,7 +1714,7 @@ mod tests {
     #[test]
     fn research_waits_for_something_to_improve() {
         let (mut g, mut bots) = zerg(3700);
-        let [pool, chamber] = ["spawning_pool", "evolution_chamber"].map(|id| g.building_kind_index(1, id).unwrap());
+        let [pool, chamber] = ["spawning_pool", "evolution_chamber"].map(|id| g.building_kind_index(g.player(1).faction, id).unwrap());
         let first = (0..5 * 60 * TICKS_PER_SECOND).find_map(|_| {
             crate::matches::step(&mut g, &mut bots);
             g.buildings.iter().find(|b| b.owner == 1 && [pool, chamber].contains(&b.kind)).map(|b| b.kind)
@@ -1766,7 +1761,7 @@ mod tests {
             let all: Vec<_> = (800..804)
                 .map(|seed| {
                     scope.spawn(move || {
-                        let (mut g, mut bots) = crate::matches::Setup::new([1, 1], ["v5", "v5"], seed, 10).start().unwrap();
+                        let (mut g, mut bots) = crate::matches::Setup::test([autorts_sim::test_factions::TestFaction::Zerg; 2], ["v5", "v5"], seed, 10).start().unwrap();
                         for _ in 0..4 * 60 * TICKS_PER_SECOND {
                             crate::matches::step(&mut g, &mut bots);
                         }

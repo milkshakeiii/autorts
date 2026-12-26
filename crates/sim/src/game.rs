@@ -13,6 +13,7 @@ use crate::combat::{BuildingCombat, CombatKind, Fighter, Target, Vision, combat_
 use crate::data::{Ability, BuildMode, Cost, Deposit, Faction, Placement, Resource, Rules, Sharing};
 use crate::map::{Map, Tile};
 use crate::terrain::{Pos, SUB, TILE, heights};
+use crate::test_factions::TestFaction;
 use crate::world::{Footing, TICKS_PER_SECOND, World};
 
 /// A match's resource amounts, from the TOML file beside its map.
@@ -629,16 +630,16 @@ impl Game {
         game
     }
 
-    /// The standard match: the demo map, Terran (player 1) against Zerg (player 2).
+    /// The standard test match: the demo map, Terran (player 1) against Zerg (player 2).
     pub fn demo() -> Game {
-        Game::on_demo_map(&[0, 1])
+        Game::test_match(&[TestFaction::Terran, TestFaction::Zerg])
     }
 
-    /// A match on the demo map, with each player's faction (0 Terran, 1 Zerg).
-    pub fn on_demo_map(player_factions: &[usize]) -> Game {
-        use crate::data::{TERRAN_TOML, ZERG_TOML};
-        let factions = vec![Faction::parse(TERRAN_TOML).unwrap(), Faction::parse(ZERG_TOML).unwrap()];
-        Game::on_demo_map_with(factions, player_factions)
+    /// For testing: a match on the demo map between the test factions (`test_factions`), each
+    /// player's named. Both are loaded, whoever plays: Terran is faction 0 and Zerg 1.
+    pub fn test_match(players: &[TestFaction]) -> Game {
+        let players: Vec<usize> = players.iter().map(|&f| f as usize).collect();
+        Game::on_demo_map_with(crate::test_factions::both(), &players)
     }
 
     /// A match on the demo map between any factions: each player's is an index
@@ -2529,9 +2530,10 @@ mod tests {
     /// good: each brings its load in, or gathers, from where it's got to.
     #[test]
     fn fighters_standing_about_dont_stop_the_workers() {
-        for (faction, fighter) in [(0, "marine"), (1, "zergling")] {
+        for (test, fighter) in [(TestFaction::Terran, "marine"), (TestFaction::Zerg, "zergling")] {
+            let faction = test as usize;
             for dir in 0..8 {
-                let mut g = Game::on_demo_map(&[faction, faction]);
+                let mut g = Game::test_match(&[test, test]);
                 let hall = g.buildings.iter().find(|b| b.owner == 1).unwrap();
                 let centre = g.building_center(hall);
                 let middle = |n: &Node| Pos::new((2 * n.rect.0 + n.rect.2) * TILE / 2, (2 * n.rect.1 + n.rect.3) * TILE / 2);
@@ -2606,7 +2608,7 @@ mod tests {
     fn every_worker_that_carries_brings_loads_in() {
         let decks = ["hauler", "runner"].map(|w| (0..).map(crate::cards::Deck::drafted).find(|d| d.worker == w).unwrap());
         let mut teams: Vec<String> = decks.iter().map(|d| crate::cards::faction(d).unwrap().to_toml()).collect();
-        teams.extend([crate::data::TERRAN_TOML, include_str!("../../../data/teams/skyfleet.toml"), include_str!("../../../data/teams/covenant.toml")].map(String::from));
+        teams.extend([crate::test_factions::TERRAN_TOML, include_str!("../../../data/teams/skyfleet.toml"), include_str!("../../../data/teams/covenant.toml")].map(String::from));
         let mut widest = 0;
         for text in &teams {
             for (name, mut g, twin) in maps_with_twins_of(text) {
@@ -2641,7 +2643,7 @@ mod tests {
         // Henry, 2026-12-18: "every worker with the collection type can gather inside
         // every building with the building type. there's no need for a wire." A second
         // building on energy nodes, which no gather ability names.
-        use crate::data::{TERRAN_TOML, ZERG_TOML};
+        use crate::test_factions::{TERRAN_TOML, ZERG_TOML};
         let mut terran = Faction::parse(TERRAN_TOML).unwrap();
         let mut well = terran.building("refinery").unwrap().clone();
         well.id = "well".into();
@@ -2783,7 +2785,7 @@ time = 10
     /// what turns a place into its twin on the other side: Two fronts is
     /// mirrored west to east, and the rest are turned half way round.
     fn maps_with_twins() -> Vec<Twinned> {
-        maps_with_twins_of(crate::data::TERRAN_TOML)
+        maps_with_twins_of(crate::test_factions::TERRAN_TOML)
     }
 
     /// A map's name, a game on it, and what turns a place into its twin.
@@ -2816,7 +2818,7 @@ time = 10
     #[test]
     fn a_unit_made_on_the_middle_line_comes_out_on_its_own_sides_side() {
         let (mut needing_room, mut on_the_line) = (0, 0);
-        for ((name, mut g1, twin), (_, mut g2, _)) in maps_with_twins_of(crate::data::ZERG_TOML).into_iter().zip(maps_with_twins_of(crate::data::ZERG_TOML)) {
+        for ((name, mut g1, twin), (_, mut g2, _)) in maps_with_twins_of(crate::test_factions::ZERG_TOML).into_iter().zip(maps_with_twins_of(crate::test_factions::ZERG_TOML)) {
             let (w, h) = (g1.world.map.width() as i32, g1.world.map.height() as i32);
             let hall = g1.buildings.iter().find(|b| b.owner == 1).unwrap().kind;
             let (kw, kh) = (g1.building_kinds[hall].w, g1.building_kinds[hall].h);
@@ -2889,7 +2891,7 @@ time = 10
     #[test]
     fn a_unit_that_grows_steps_aside_as_its_twin_would() {
         let mut stepped = 0;
-        for (name, g, twin) in maps_with_twins_of(crate::data::ZERG_TOML).into_iter().filter(|(name, ..)| matches!(*name, "two-fronts" | "causeways")) {
+        for (name, g, twin) in maps_with_twins_of(crate::test_factions::ZERG_TOML).into_iter().filter(|(name, ..)| matches!(*name, "two-fronts" | "causeways")) {
             let mut w = g.world;
             let kinds = &w.kinds;
             let walks = |k: &usize| !kinds[*k].flies();
@@ -3013,7 +3015,7 @@ time = 10
     /// while drawing them", 3, "Known").
     #[test]
     fn a_sides_first_units_start_and_stay_as_their_twins() {
-        use crate::data::{TERRAN_TOML, ZERG_TOML};
+        use crate::test_factions::{TERRAN_TOML, ZERG_TOML};
         let both = maps_with_twins_of(TERRAN_TOML).into_iter().map(|m| ("Terran", m)).chain(maps_with_twins_of(ZERG_TOML).into_iter().map(|m| ("Zerg", m)));
         for (team, (map, mut g, twin)) in both {
             let name = format!("{team} on {map}");
@@ -3074,7 +3076,7 @@ time = 10
     fn standers() -> [(&'static str, &'static str, Resource, usize); 6] {
         use Resource::{Energy, Matter};
         [
-            ("Zerg", crate::data::ZERG_TOML, Matter, 40),
+            ("Zerg", crate::test_factions::ZERG_TOML, Matter, 40),
             ("Gleaners", include_str!("../../../data/teams/gleaners.toml"), Matter, 40),
             ("Swarm", include_str!("../../../data/teams/swarm.toml"), Matter, 40),
             ("Swarm", include_str!("../../../data/teams/swarm.toml"), Energy, 3),
@@ -3201,7 +3203,7 @@ time = 10
     /// that row, and gathers.
     #[test]
     fn drones_in_single_file_at_a_patch_all_gather() {
-        use crate::data::ZERG_TOML;
+        use crate::test_factions::ZERG_TOML;
         let (_, text, resources) = MAPS.iter().find(|m| m.0 == "back-door").unwrap();
         let mut g = Game::on_map_with(text, resources, vec![Faction::parse(ZERG_TOML).unwrap()], &[0, 0]).unwrap();
         // (The side's first Drones stay out of it.)
@@ -3241,7 +3243,7 @@ time = 10
     /// the same walk shoves a unit that isn't gathering along ahead of it.
     #[test]
     fn a_worker_walks_through_its_sides_gatherers_to_its_place() {
-        use crate::data::ZERG_TOML;
+        use crate::test_factions::ZERG_TOML;
         let zerg = Faction::parse(ZERG_TOML).unwrap();
         let run = |standing: Footing, owner: u8| {
             let mut w = World::with_factions(Map::parse("#########\n.........\n#########").unwrap(), &[&zerg]);

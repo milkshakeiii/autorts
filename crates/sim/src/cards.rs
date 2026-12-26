@@ -1,4 +1,5 @@
-//! Cards: the deckbuilding layer over the army builder.
+//! Cards: the deckbuilding layer over the army builder, and the rules of **the card draft**, a
+//! mode of its own (the client's `mode.rs` lists them all).
 //!
 //! Henry, 2026-12-19: "We need to split army building into two conceptual levels. 1. The
 //! stats, points, and wires based system we have now in its full granularity, which is the
@@ -564,10 +565,10 @@ pub fn cards() -> &'static Cards {
     C.get_or_init(|| toml::from_str(CARDS_TOML).expect("data/cards/cards.toml reads"))
 }
 
-/// A socket setup (`data/cards/setups.toml`; design/cards.md, S): the buildings a deck has,
+/// A deck's setup (`data/cards/setups.toml`; design/cards.md, S): the buildings a deck has,
 /// and which picks are trained at each.
 #[derive(Debug, Clone)]
-pub struct SocketSetup {
+pub struct DeckSetup {
     pub id: String,
     pub name: String,
     /// The hall, the depot and the setup's buildings, with all three workers and no cards.
@@ -599,7 +600,7 @@ impl Group {
     }
 }
 
-impl SocketSetup {
+impl DeckSetup {
     /// The group a pick is in.
     pub fn group(&self, pick: usize) -> &Group {
         self.groups.iter().find(|g| g.picks.contains(&pick)).expect("every pick is in a group")
@@ -632,7 +633,7 @@ impl SocketSetup {
     }
 
     /// The setups the file describes.
-    fn parse(base: &str, setups: &str) -> Result<Vec<SocketSetup>, String> {
+    fn parse(base: &str, setups: &str) -> Result<Vec<DeckSetup>, String> {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct File {
@@ -702,16 +703,16 @@ impl SocketSetup {
                 groups.push(Group { at, research: g.research, needs: g.needs, picks: place(g.picks), from: place(g.from) });
             }
             dress(&mut base, &Look::default())?;
-            out.push(SocketSetup { id: w.id, name: w.name, base, groups });
+            out.push(DeckSetup { id: w.id, name: w.name, base, groups });
         }
         Ok(out)
     }
 }
 
 /// The setups a deck can have, read once.
-pub fn setups() -> &'static [SocketSetup] {
-    static S: OnceLock<Vec<SocketSetup>> = OnceLock::new();
-    S.get_or_init(|| SocketSetup::parse(BASE_TOML, SETUPS_TOML).expect("data/cards/setups.toml reads"))
+pub fn setups() -> &'static [DeckSetup] {
+    static S: OnceLock<Vec<DeckSetup>> = OnceLock::new();
+    S.get_or_init(|| DeckSetup::parse(BASE_TOML, SETUPS_TOML).expect("data/cards/setups.toml reads"))
 }
 
 /// The worker choices: the same in every setup, but for what they can build.

@@ -134,7 +134,7 @@ mod tests {
     /// waits for the next lot.
     #[test]
     fn new_ones_leave_in_lots_for_an_army_thats_attacking() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let marine = kind(&g, "marine");
         let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
         let t = bots[0].tactics.as_ref().unwrap();
@@ -166,7 +166,7 @@ mod tests {
             let mut come = [Vec::new(), Vec::new()];
             let mut widest = 0;
             for (i, come) in come.iter_mut().enumerate() {
-                let (mut g, mut bots, twin) = begun(map, [0, 0]);
+                let (mut g, mut bots, twin) = begun(map, [Terran, Terran]);
                 let (slow, quick) = (kind(&g, "marine"), kind(&g, "vulture"));
                 let t = bots[0].tactics.as_ref().unwrap();
                 let n = t.paths.0.len();
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn a_new_lot_goes_to_the_nearest_party_whatever_corner_anothers_in() {
         for map in EVEN {
-            let (mut g, mut bots, _) = begun(map, [0, 0]);
+            let (mut g, mut bots, _) = begun(map, [Terran, Terran]);
             let marine = kind(&g, "marine");
             let homes = [bots[0].intel.home, bots[1].intel.home];
             let (w, h) = (g.world.map.width() as i32 * TILE, g.world.map.height() as i32 * TILE);
@@ -223,7 +223,7 @@ mod tests {
     /// more: they come after it as a lot. Those out in front of it are.
     #[test]
     fn whoever_falls_far_behind_comes_after_the_army() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let marine = kind(&g, "marine");
         let (home, enemy) = (bots[0].intel.home, bots[0].intel.enemy_home);
         let at = off(home, enemy, 60, 0);

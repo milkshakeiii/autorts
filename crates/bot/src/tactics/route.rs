@@ -387,7 +387,7 @@ mod tests {
     #[test]
     fn a_careful_way_goes_round_a_tower() {
         for map in EVEN {
-            let (g, mut bots, twin) = begun(map, [0, 0]);
+            let (g, mut bots, twin) = begun(map, [Terran, Terran]);
             let homes = [bots[0].intel.home, bots[1].intel.home];
             for name in ["marine", "wraith"] {
                 let k = kind(&g, name);
@@ -456,7 +456,7 @@ mod tests {
     /// it's there, and once there's no way.
     #[test]
     fn a_walk_gets_there_one_way_a_tick() {
-        let (mut g, mut bots, _) = begun("causeways", [0, 0]);
+        let (mut g, mut bots, _) = begun("causeways", [Terran, Terran]);
         let k = kind(&g, "vulture");
         let (home, to) = (bots[0].intel.home, bots[1].intel.home);
         let ids: Vec<u32> = (0..3).map(|i| g.spawn_unit(1, k, Pos::new(home.x + i * TILE, home.y + 5 * TILE))).collect();

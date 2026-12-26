@@ -211,7 +211,7 @@ mod tests {
     #[test]
     fn the_post_creeps_out_and_stops_short_of_the_enemy() {
         for map in EVEN {
-            let (mut g, mut bots, twin) = begun(map, [0, 0]);
+            let (mut g, mut bots, twin) = begun(map, [Terran, Terran]);
             let ids = armies(&mut g, bots[0].intel.home, twin, 12);
             each_looks(&mut g, &mut bots);
             let mut tick = 0;
@@ -260,7 +260,7 @@ mod tests {
     /// Told to turn round just after it's crept one way, it waits a while.
     #[test]
     fn the_post_doesnt_turn_round_at_every_word() {
-        let (mut g, mut bots, twin) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, twin) = begun("two-fronts", [Terran, Terran]);
         let ids = armies(&mut g, bots[0].intel.home, twin, 12);
         each_looks(&mut g, &mut bots);
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
@@ -284,7 +284,7 @@ mod tests {
     /// A few alone don't go as far out as an army does.
     #[test]
     fn a_few_stay_nearer_the_door() {
-        let (mut g, mut bots, twin) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, twin) = begun("two-fronts", [Terran, Terran]);
         let ids = armies(&mut g, bots[0].intel.home, twin, 12);
         each_looks(&mut g, &mut bots);
         let t = bots[0].tactics.as_mut().unwrap();
@@ -297,7 +297,7 @@ mod tests {
     /// them, or once they've waited long enough.
     #[test]
     fn what_is_new_goes_out_together() {
-        let (mut g, mut bots, twin) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, twin) = begun("two-fronts", [Terran, Terran]);
         let ids = armies(&mut g, bots[0].intel.home, twin, 20);
         each_looks(&mut g, &mut bots);
         let (t, intel) = (bots[0].tactics.as_mut().unwrap(), &bots[0].intel);
@@ -323,7 +323,7 @@ mod tests {
     /// that wouldn't lose stays at its post whatever comes.
     #[test]
     fn the_army_stands_at_home_only_for_a_real_army() {
-        let (mut g, mut bots, _) = begun("two-fronts", [0, 0]);
+        let (mut g, mut bots, _) = begun("two-fronts", [Terran, Terran]);
         let (marine, scv) = (kind(&g, "marine"), kind(&g, "scv"));
         let n = bots[0].tactics.as_ref().unwrap().paths.0.len();
         let mut waits = |part: usize, held: bool| {

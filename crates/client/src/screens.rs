@@ -1,18 +1,20 @@
-//! The screens around a match: the start screen, where the player chooses a
-//! faction and an opponent, and the notes screen after a match.
+//! The start screen, where the player chooses a mode (`mode::Mode`), and the test match's two
+//! screens: its choices before it, and the notes after it.
 //!
 //! Like the match itself, these work in logical pixels and every button can be
 //! "clicked" by a test.
 
 use std::path::{Path, PathBuf};
 
-use autorts_bot::matches::Setup;
+use autorts_bot::matches::{Setup, Team};
 use autorts_sim::game::MAPS;
 use autorts_sim::rng::Rng;
+use autorts_sim::test_factions::TestFaction;
 
 use crate::files::shown;
 use crate::font::{ADVANCE, text, text_scaled, text_width};
 use crate::map_art::{self, Look};
+use crate::mode::Mode;
 use crate::palette::{self, Index};
 use crate::play::{BOT, Play, Result_, Summary, map_title};
 use crate::present::{FB_H, FB_W, Framebuffer};
@@ -55,127 +57,60 @@ pub fn clock_seed() -> u64 {
 // ---- The start screen ----
 
 /// What a button on the start screen does.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuAction {
-    /// The player's faction: 0 Terran, 1 Zerg, or chosen at random.
-    Faction(Option<usize>),
-    EnemyFaction(Option<usize>),
-    /// The map: one of the game's, by name, or one of them at random.
-    Map(Option<&'static str>),
-    /// How the maps are drawn (`map_art::Look`): each in its own tileset, all in one, or
-    /// as flat tiles.
-    Terrain(Look),
-    Start,
-    /// The army-building screen.
-    Factions,
-    /// The campaign's screen.
-    Campaign,
-    /// The card draft.
-    Cards,
+    /// Into one of the modes.
+    Go(Mode),
     Quit,
 }
 
-/// The player's choices, kept from one match to the next.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Choices {
-    pub faction: Option<usize>,
-    pub enemy_faction: Option<usize>,
-    /// One of the game's maps (`autorts_sim::game::MAPS`), or any of them.
-    pub map: Option<&'static str>,
-}
-
-impl Default for Choices {
-    fn default() -> Choices {
-        Choices { faction: Some(0), enemy_faction: None, map: None }
-    }
-}
-
-impl Choices {
-    /// The match these choices make: whatever's left to chance, and the start,
-    /// drawn from `seed`. Returns the setup and the player's number.
-    pub fn setup(&self, seed: u64) -> (Setup, u8) {
-        let mut rng = Rng::new(seed);
-        let mut pick = |c: Option<usize>| c.unwrap_or(rng.below(2) as usize);
-        let faction = pick(self.faction);
-        let enemy = pick(self.enemy_faction);
-        let me = 1 + rng.below(2) as u8;
-        let map = self.map.unwrap_or_else(|| MAPS[rng.below(MAPS.len() as u64) as usize].0);
-        (Play::on_map(Play::setup(faction, me, enemy, BOT, seed), map), me)
-    }
-}
-
+/// The start screen: the game's four modes, and apart from them the test match.
 pub struct Menu {
-    pub choices: Choices,
     /// Where replays and notes go.
     pub dir: PathBuf,
     pointer: Option<(i32, i32)>,
-    /// Set when Start is pressed: the match to play, and the player's number.
-    pub start: Option<(Setup, u8)>,
-    /// Set when the army-building screen is asked for.
-    pub factions: bool,
-    /// Set when the campaign is asked for.
-    pub campaign: bool,
-    /// Set when the card draft is asked for.
-    pub cards: bool,
+    /// Set when a mode is chosen.
+    pub go: Option<Mode>,
     pub quit: bool,
 }
 
-const ROW_X: i32 = 330;
-const BTN_X: i32 = 430;
+/// The modes' buttons, in a row.
+const MODE_W: i32 = 208;
+const MODE_H: i32 = 84;
+const MODE_GAP: i32 = 14;
+const MODE_Y: i32 = 156;
 
 impl Menu {
-    pub fn new(dir: &Path, choices: Choices) -> Menu {
-        Menu { choices, dir: dir.to_path_buf(), pointer: None, start: None, factions: false, campaign: false, cards: false, quit: false }
+    pub fn new(dir: &Path) -> Menu {
+        Menu { dir: dir.to_path_buf(), pointer: None, go: None, quit: false }
     }
 
     /// The buttons: what each does, where it is, its label, and whether it's the
     /// one chosen.
     pub fn buttons(&self) -> Vec<ScreenButton<MenuAction>> {
-        let c = &self.choices;
-        let mut out = Vec::new();
-        out.push((MenuAction::Campaign, (W / 2 - 150, 126, 145, 22), "CAMPAIGN".into(), false));
-        out.push((MenuAction::Cards, (W / 2 + 5, 126, 145, 22), "CARD DRAFT".into(), false));
-        let factions = [(Some(0), "TERRAN"), (Some(1), "ZERG"), (None, "RANDOM")];
-        for (i, (f, name)) in factions.iter().enumerate() {
-            out.push((MenuAction::Faction(*f), (BTN_X + i as i32 * 96, 160, 88, 20), name.to_string(), c.faction == *f));
-            out.push((MenuAction::EnemyFaction(*f), (BTN_X + i as i32 * 96, 190, 88, 20), name.to_string(), c.enemy_faction == *f));
-        }
-        // The maps: any of them, then each by name, every button as wide as its
-        // name needs.
-        let mut x = BTN_X;
-        for map in std::iter::once(None).chain(MAPS.iter().map(|m| Some(m.0))) {
-            let label = map.map_or("RANDOM".to_string(), map_title);
-            let w = text_width(&label) + 10;
-            out.push((MenuAction::Map(map), (x, 220, w, 20), label, c.map == map));
-            x += w + 5;
-        }
-        let mut x = BTN_X;
-        for look in Look::ALL {
-            let label = match look {
-                Look::Own => "EACH MAP'S OWN".to_string(),
-                Look::All(t) => t.name().to_uppercase(),
-                Look::Plain => "PLAIN TILES".to_string(),
-            };
-            let w = text_width(&label) + 10;
-            out.push((MenuAction::Terrain(look), (x, 250, w, 20), label, map_art::look() == look));
-            x += w + 5;
-        }
-        out.push((MenuAction::Start, (W / 2 - 150, 328, 140, 28), "START (ENTER)".into(), false));
-        out.push((MenuAction::Quit, (W / 2 + 10, 328, 140, 28), "QUIT".into(), false));
-        out.push((MenuAction::Factions, (W / 2 - 150, 360, 300, 22), "ARMY BUILDING: DESIGN A FACTION".into(), false));
+        let n = Mode::GAME.len() as i32;
+        let x0 = (W - n * MODE_W - (n - 1) * MODE_GAP) / 2;
+        let mut out: Vec<ScreenButton<MenuAction>> =
+            Mode::GAME.into_iter().enumerate().map(|(i, m)| (MenuAction::Go(m), (x0 + i as i32 * (MODE_W + MODE_GAP), MODE_Y, MODE_W, MODE_H), m.title().into(), false)).collect();
+        out.push((MenuAction::Go(Mode::TestMatch), (W / 2 - 70, 296, 140, 22), Mode::TestMatch.title().into(), false));
+        out.push((MenuAction::Quit, (W / 2 - 70, 350, 140, 22), "QUIT".into(), false));
         out
+    }
+
+    /// What's in a mode, in a few words under its name.
+    fn about(m: Mode) -> String {
+        match m {
+            Mode::Campaign => "ONE TEAM, LEVEL BY LEVEL".into(),
+            Mode::Draft => format!("{} CARDS, ONE BATTLE", autorts_sim::cards::DRAFT.len()),
+            Mode::Sockets => "A TEMPLATE TO FILL IN".into(),
+            Mode::FreeDesign => "A TEAM OF ANY SHAPE".into(),
+            Mode::TestMatch => "FOR TESTING ONLY: TERRAN, ZERG".into(),
+        }
     }
 
     pub fn act(&mut self, a: &MenuAction) {
         match a {
-            MenuAction::Faction(f) => self.choices.faction = *f,
-            MenuAction::EnemyFaction(f) => self.choices.enemy_faction = *f,
-            MenuAction::Map(m) => self.choices.map = *m,
-            MenuAction::Terrain(l) => map_art::set_look(*l),
-            MenuAction::Start => self.start = Some(self.choices.setup(clock_seed())),
-            MenuAction::Factions => self.factions = true,
-            MenuAction::Campaign => self.campaign = true,
-            MenuAction::Cards => self.cards = true,
+            MenuAction::Go(m) => self.go = Some(*m),
             MenuAction::Quit => self.quit = true,
         }
     }
@@ -190,15 +125,162 @@ impl Menu {
         }
     }
 
-    pub fn enter(&mut self) {
-        self.act(&MenuAction::Start);
-    }
-
     pub fn draw(&self, fb: &mut Framebuffer) {
         fb.fill_rect(0, 0, W, H, palette::PANEL);
         let title = "AUTO-RTS";
         text_scaled(fb, (W - 4 * text_width(title)) / 2, 60, title, palette::WHITE, 4);
         centered(fb, 104, &format!("PLAYTEST BUILD {}", crate::BUILD.to_uppercase()), palette::TEXT_DIM);
+        for (a, r, label, chosen) in self.buttons() {
+            let hover = self.pointer.is_some_and(|p| inside(r, p));
+            match a {
+                MenuAction::Go(m) if Mode::GAME.contains(&m) => {
+                    let (x, y, w, _) = r;
+                    button(fb, r, "", chosen, hover);
+                    text_scaled(fb, x + (w - 2 * text_width(&label)) / 2, y + 26, &label, palette::WHITE, 2);
+                    let about = Menu::about(m);
+                    text(fb, x + (w - text_width(&about)) / 2, y + 54, &about, palette::TEXT_DIM);
+                }
+                _ => button(fb, r, &label, chosen, hover),
+            }
+        }
+        centered(fb, 282, &Menu::about(Mode::TestMatch), palette::TEXT_DIM);
+        let keys = format!("SPACE: PAUSE    - +: SPEED    TAB: ENEMY UNITS SEEN    ARROWS: SCROLL    ESC: CANCEL    ESC ESC: LEAVE    {FULLSCREEN_KEYS}: FULLSCREEN");
+        centered(fb, 478, &keys, palette::TEXT_DIM);
+        centered(fb, 496, &format!("REPLAYS AND NOTES: {}", shown(&self.dir)), palette::TEXT_DIM);
+    }
+}
+
+// ---- The test match's screen ----
+
+/// What a button on the test match's screen does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TestAction {
+    /// The player's test faction, or one at random.
+    Faction(Option<TestFaction>),
+    EnemyFaction(Option<TestFaction>),
+    /// The map: one of the game's, by name, or one of them at random.
+    Map(Option<&'static str>),
+    /// How the map is drawn (`map_art::Look`): each in its own tileset, all in one, or as flat
+    /// tiles. Only in test matches: every other mode's are drawn as they are.
+    Terrain(Look),
+    Start,
+    /// Back to the start screen.
+    Back,
+}
+
+/// The choices for a test match, kept from one to the next.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TestChoices {
+    pub faction: Option<TestFaction>,
+    pub enemy_faction: Option<TestFaction>,
+    /// One of the game's maps (`autorts_sim::game::MAPS`), or any of them.
+    pub map: Option<&'static str>,
+    pub look: Look,
+}
+
+impl Default for TestChoices {
+    fn default() -> TestChoices {
+        TestChoices { faction: Some(TestFaction::Terran), enemy_faction: None, map: None, look: map_art::look() }
+    }
+}
+
+impl TestChoices {
+    /// The match these choices make: whatever's left to chance, and the start,
+    /// drawn from `seed`. Returns the setup and the player's number.
+    pub fn setup(&self, seed: u64) -> (Setup, u8) {
+        let mut rng = Rng::new(seed);
+        let mut pick = |c: Option<TestFaction>| Team::Test(c.unwrap_or(TestFaction::ALL[rng.below(2) as usize]));
+        let faction = pick(self.faction);
+        let enemy = pick(self.enemy_faction);
+        let me = 1 + rng.below(2) as u8;
+        let map = self.map.unwrap_or_else(|| MAPS[rng.below(MAPS.len() as u64) as usize].0);
+        (Play::on_map(Play::setup(faction, me, enemy, BOT, seed), map), me)
+    }
+}
+
+/// **For testing only**: a match between the two test factions, Terran and Zerg, on a map
+/// chosen (`Mode::TestMatch`).
+pub struct TestSetup {
+    pub choices: TestChoices,
+    /// Where replays and notes go.
+    pub dir: PathBuf,
+    pointer: Option<(i32, i32)>,
+    /// Set when Start is pressed: the match to play, and the player's number.
+    pub start: Option<(Setup, u8)>,
+    pub back: bool,
+}
+
+/// The rows: their names, then their buttons, in the middle as the longest one (the maps) is.
+const ROW_X: i32 = 222;
+const BTN_X: i32 = 314;
+
+impl TestSetup {
+    pub fn new(dir: &Path, choices: TestChoices) -> TestSetup {
+        TestSetup { choices, dir: dir.to_path_buf(), pointer: None, start: None, back: false }
+    }
+
+    /// The buttons: what each does, where it is, its label, and whether it's the
+    /// one chosen.
+    pub fn buttons(&self) -> Vec<ScreenButton<TestAction>> {
+        let c = &self.choices;
+        let mut out = Vec::new();
+        for (i, f) in TestFaction::ALL.into_iter().map(Some).chain([None]).enumerate() {
+            let name = f.map_or("RANDOM".to_string(), |f| f.name().to_uppercase());
+            let x = BTN_X + i as i32 * 96;
+            out.push((TestAction::Faction(f), (x, 160, 88, 20), name.clone(), c.faction == f));
+            out.push((TestAction::EnemyFaction(f), (x, 190, 88, 20), name, c.enemy_faction == f));
+        }
+        // The maps: any of them, then each by name, every button as wide as its
+        // name needs.
+        let mut x = BTN_X;
+        for map in std::iter::once(None).chain(MAPS.iter().map(|m| Some(m.0))) {
+            let label = map.map_or("RANDOM".to_string(), map_title);
+            let w = text_width(&label) + 10;
+            out.push((TestAction::Map(map), (x, 220, w, 20), label, c.map == map));
+            x += w + 5;
+        }
+        let mut x = BTN_X;
+        for look in Look::ALL {
+            let label = match look {
+                Look::Own => "EACH MAP'S OWN".to_string(),
+                Look::All(t) => t.name().to_uppercase(),
+                Look::Plain => "PLAIN TILES".to_string(),
+            };
+            let w = text_width(&label) + 10;
+            out.push((TestAction::Terrain(look), (x, 250, w, 20), label, c.look == look));
+            x += w + 5;
+        }
+        out.push((TestAction::Start, (W / 2 - 150, 328, 140, 28), "START (ENTER)".into(), false));
+        out.push((TestAction::Back, (W / 2 + 10, 328, 140, 28), "BACK (ESC)".into(), false));
+        out
+    }
+
+    pub fn act(&mut self, a: &TestAction) {
+        match a {
+            TestAction::Faction(f) => self.choices.faction = *f,
+            TestAction::EnemyFaction(f) => self.choices.enemy_faction = *f,
+            TestAction::Map(m) => self.choices.map = *m,
+            TestAction::Terrain(l) => self.choices.look = *l,
+            TestAction::Start => self.start = Some(self.choices.setup(clock_seed())),
+            TestAction::Back => self.back = true,
+        }
+    }
+
+    pub fn hover(&mut self, p: Option<(i32, i32)>) {
+        self.pointer = p;
+    }
+
+    pub fn left_down(&mut self, p: (i32, i32)) {
+        if let Some((a, ..)) = self.buttons().into_iter().find(|b| inside(b.1, p)) {
+            self.act(&a);
+        }
+    }
+
+    pub fn draw(&self, fb: &mut Framebuffer) {
+        fb.fill_rect(0, 0, W, H, palette::PANEL);
+        let title = Mode::TestMatch.title();
+        text_scaled(fb, (W - 3 * text_width(title)) / 2, 60, title, palette::WHITE, 3);
+        centered(fb, 96, &Menu::about(Mode::TestMatch), palette::TEXT_DIM);
         text(fb, ROW_X, 167, "YOU PLAY", palette::WHITE);
         text(fb, ROW_X, 197, "AGAINST", palette::WHITE);
         text(fb, ROW_X, 227, "MAP", palette::WHITE);
@@ -207,22 +289,6 @@ impl Menu {
             let hover = self.pointer.is_some_and(|p| inside(r, p));
             button(fb, r, &label, chosen, hover);
         }
-        let keys = format!("SPACE PAUSES. - AND + CHANGE SPEED. TAB SHOWS THE ENEMY UNITS YOU'VE SEEN. {FULLSCREEN_KEYS} SWITCHES FULLSCREEN.");
-        let lines = [
-            "YOU PLACE BUILDINGS, QUEUE UNITS AND RESEARCH, AND CHOOSE WHAT WORKERS GATHER.",
-            "THE BOT RUNS YOUR UNITS AS IT RUNS ITS OWN: THEY SCOUT, RAID, DEFEND, AND ATTACK WHEN THEY RECKON THEY'D WIN.",
-            "A WORKER GOES TO SCOUT AT FIRST, THEN A FIGHTER. ANY UNIT'S SCOUT BUTTON SENDS ANOTHER. YOUR START IS LEFT TO CHANCE.",
-            "",
-            "ARROW KEYS OR THE SCREEN'S EDGES SCROLL. CLICK THE MINIMAP TO JUMP. EVERY BUTTON HAS A LETTER KEY.",
-            &keys,
-            "ESC CANCELS. WITH NOTHING TO CANCEL, ESC TWICE (OR LEAVE TWICE) ENDS THE MATCH.",
-            "",
-            "EVERY MATCH IS SAVED AS A REPLAY, WITH YOUR NOTES ON IT, IN:",
-        ];
-        for (i, l) in lines.iter().enumerate() {
-            centered(fb, 398 + 12 * i as i32, l, palette::TEXT_DIM);
-        }
-        centered(fb, 398 + 12 * lines.len() as i32, &shown(&self.dir), palette::BAR_BUILD);
     }
 }
 
@@ -237,7 +303,7 @@ pub enum NotesAction {
     Quit,
 }
 
-/// Where the player goes after the notes.
+/// Where the player goes after the notes: another test match, or out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Next {
     Again,

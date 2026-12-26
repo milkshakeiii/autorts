@@ -1,4 +1,4 @@
-# A socket template, made by `cargo run -p autorts-tools -- templates` from data/zerg.toml, with Lair, Hive and Greater Spire as upgrades.
+# A socket template, made by `cargo run -p autorts-tools -- templates` from data/test_factions/zerg.toml, with Lair, Hive and Greater Spire as upgrades.
 # Don't edit it by hand: change that, and make it again.
 
 [faction]

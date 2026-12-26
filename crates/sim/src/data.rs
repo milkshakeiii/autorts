@@ -8,7 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// A faction file: `data/terran.toml`, `data/zerg.toml`.
+/// A faction, or team: its units and buildings. A file of `data/teams`, say, one the player has
+/// made, or one of the two kept for testing (`test_factions`).
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Faction {
@@ -904,14 +905,13 @@ impl Rules {
     }
 }
 
-/// The data files, built into the program.
+/// The shared rules, built into the program.
 pub const RULES_TOML: &str = include_str!("../../../data/rules.toml");
-pub const TERRAN_TOML: &str = include_str!("../../../data/terran.toml");
-pub const ZERG_TOML: &str = include_str!("../../../data/zerg.toml");
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_factions::{TERRAN_TOML, ZERG_TOML};
 
     #[test]
     fn factions_save_and_read_back_the_same() {

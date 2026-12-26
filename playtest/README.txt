@@ -6,15 +6,26 @@ To play: double-click autorts.exe.
 Windows may say "Windows protected your PC", because the program isn't signed.
 Click "More info", then "Run anyway".
 
-The game opens fullscreen on the start screen. Choose your faction and the
-opponent's, then Start. Which corner you start in is left to chance.
+The game opens fullscreen on the start screen. It has four modes:
+
+  Campaign      one team, level by level
+  Card draft    pick a deck, card by card, then play one battle with it
+  Sockets       fill in a template, then play your team
+  Free design   design a team of any shape, then play it
+
+Under them is Test Match, which is for testing only: Terran and Zerg aren't
+part of the game. You choose which to play, which to play against, and the
+map. Which corner you start in is left to chance (but in the campaign).
+
+In a match
+----------
 
 You place buildings, queue units and research, and choose what workers gather.
 Units are drawn as the sprite their faction picked for them (fliers in their
 flying forms), in their side's team color, and buildings as pictures. A
 unit's circle, how much room it takes up, comes from its sprite.
-The maps are drawn on a moon or a prehistoric earth, each map with its own;
-the start screen's TERRAIN row puts every map on one, or back on plain tiles.
+The maps are drawn on a moon, a prehistoric earth, a cave or an arena, each map
+with its own. (A test match can be on any of them, or on plain tiles.)
 Matter patches are crystal outcrops. Energy nodes are still green blocks.
 The bot runs your units: they defend, gather into an army, and attack when
 they reckon they'd win. In a fight they back away between shots from
@@ -44,17 +55,16 @@ digit twice moves the camera there.
 A building's Automate button hands it to the bot, which then chooses what it
 makes. "AUTO" marks it on the map; Stop Automating takes it back.
 
-After each match there's a short notes screen: how much fun it was, 1 to 5,
-and anything you want to say.
+After each test match there's a short notes screen: how much fun it was, 1 to
+5, and anything you want to say.
 
-Army building
--------------
+Sockets
+-------
 
-The start screen's "Army building: design a faction" button opens the screen
-where you design a faction of your own. Its units and buildings are
-rectangles; click one to see all its numbers in the panel on the right.
+You fill in a team on a template. Its units and buildings are rectangles;
+click one to see all its numbers in the panel on the right.
 
-Sockets (the main way, from now on): until you've saved a faction, the
+Until you've saved a team here, the
 screen opens on a small empty base, a set of rectangles named only for their
 shape ("Hall", "Worker", "Production 1", "Unit 2", "Research 1"). Each
 rectangle is a socket: what it
@@ -85,8 +95,12 @@ a unit's panel has its two skins beside a preview: its sprite, in those
 colors. SPRITE (under SIGHT) picks which beetle it is, and its circle (how
 much room it takes up) and attack timing come with it. In a match, your units are drawn so.
 
-Free-form (under development): "New free-form" in Open..., or a copy of
-Terran or Zerg, lets you add, remove and wire anything, as below.
+Free design (under development)
+-------------------------------
+
+The same screen, with nothing fixed: you add, remove and wire anything. Open...
+has a new team (a main building and a worker), copies of the two test factions
+to change, and the teams you've saved here.
 
 - Drag a number left or right to change it, or click it to type one. Hold
   Shift while dragging for smaller steps.
@@ -116,16 +130,19 @@ Terran or Zerg, lets you add, remove and wire anything, as below.
   never go below their minimums: drag one lower and it stops there, and when
   a change raises a minimum (more health, say), the cost rises with it. Red
   means a rule is broken that can't be fixed that way; you can still play.
-- Play saves the faction and starts a match with it against the bot ("Vs Zerg"
-  or "Vs Terran" picks the enemy's faction). When the match ends, you're back
-  on the screen.
-- Factions are saved in the "factions" folder next to autorts.exe. Open...
-  lists them, a new faction (a main building and a worker), and copies of
-  Terran and Zerg. Ctrl+Z undoes, Ctrl+Y redoes, and Ctrl+S saves.
 
-Every match is saved in the "replays" folder next to autorts.exe:
+In both Sockets and Free design:
+
+- Play saves the team and starts a match with it against the bot, which plays
+  one of the test factions ("Vs test Zerg" or "Vs test Terran" picks which).
+  When the match ends, you're back on the screen.
+- Teams are saved in the "factions" folder next to autorts.exe. Each mode's
+  Open... lists only its own. Ctrl+Z undoes, Ctrl+Y redoes, and Ctrl+S saves.
+
+Every match but the campaign's levels is saved in the "replays" folder next to
+autorts.exe:
   match-001.replay       the replay
-  match-001.notes.txt    your notes on it
+  match-001.notes.txt    your notes on it, after a test match
 To watch a replay, drag the .replay file onto autorts.exe.
 
 If the game ever crashes, what happened is written to replays\crash.txt.

@@ -9,7 +9,7 @@
 //! *Claude's draft*: the wording, the strip they're shown in, and saying it in a battle too,
 //! for the card on the button that trains it.
 
-use autorts_sim::cards::{self, Card, Deck, Pick, Reach, SocketSetup, Study, Trait};
+use autorts_sim::cards::{self, Card, Deck, DeckSetup, Pick, Reach, Study, Trait};
 use autorts_sim::data::{Ability, AttackType, BuffOn, Cost, Deposit, Effect, Faction, LockdownCondition, Raises, Resource, Targets, Unit};
 
 use crate::card::{self, Art, INK, PARCHMENT, PARCHMENT_SHADE, short};
@@ -322,7 +322,7 @@ pub fn change_lines(deck: &Deck, pick: &Pick, unit: &Unit) -> Option<Line> {
 
 /// A research card's one line: what it does for whom, and what has to stand on its setup
 /// before it can be researched, besides the building it's researched at.
-pub fn research_lines(s: &Study, setup: Option<&SocketSetup>) -> Vec<Line> {
+pub fn research_lines(s: &Study, setup: Option<&DeckSetup>) -> Vec<Line> {
     let k = s.kind();
     let g = k.gives;
     let who = match k.reach {

@@ -1,6 +1,8 @@
 # Terran (modeled on Brood War's Terran): draft 2
 
-> **Superseded by [`../data/terran.toml`](../data/terran.toml)** (stage 1, 2026-12-04). The data file is now the source of truth, with research costs and times and every ability's numbers filled in. These tables are kept for reading and aren't updated any more.
+> **For testing only** (Henry, 2026-12-24: "that's just for testing, it isn't a final game feature"). Terran is a test faction, not part of the game.
+>
+> **Superseded by [`../data/test_factions/terran.toml`](../data/test_factions/terran.toml)** (stage 1, 2026-12-04). The data file is now the source of truth, with research costs and times and every ability's numbers filled in. These tables are kept for reading and aren't updated any more.
 
 Claude's draft for Henry's review. The numbers are Brood War's, from Claude's memory and approximate, converted with the conventions in [`factions.md`](factions.md). Nothing here is decided until Henry reviews it.
 

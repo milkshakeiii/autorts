@@ -108,7 +108,7 @@ Henry: "we should get the full terrain art working in the gmae". How it is wired
   - Heights follow the tiles: a plateau top is 36 px up (`FH`), and a cliff tile counts as plateau top unless low ground lies straight south of it, which is where the picture draws a face.
   - A shadow that falls inside a cliff's painted shadow darkens it twice.
   - **A matter patch casts one too** (Henry, 2026-12-17: "resource patches could use the same shadow as the units"). It is the units' cast, made from the patch's one picture as if a unit of that outline stood on the tile (`Shadows::draw_standing`): the same sun, the same tint, the same drop over a plateau's edge. It reaches about 10 px past the picture's right side and 9 px below its foot, and stays with the ground a player remembers.
-- **Which tileset.** Each map has its own (*Claude's picks*): demo, mesa, fords and canyon prehistoric; causeways moon; since 2026-12-20 back-door the cave (its way in round the side, like a tunnel's) and two-fronts the arena (the most even). The start screen's TERRAIN row, or `--terrain own|moon|prehistoric|cave|arena|plain`, puts every map in one tileset, or back on the flat tiles.
+- **Which tileset.** Each map has its own (*Claude's picks*): demo, mesa, fords and canyon prehistoric; causeways moon; since 2026-12-20 back-door the cave (its way in round the side, like a tunnel's) and two-fronts the arena (the most even). `--terrain own|moon|prehistoric|cave|arena|plain` puts every map in one tileset, or back on the flat tiles; the test match's TERRAIN row does it for test matches alone.
 - **Over the picture:**
   - a matter patch is the sprites' crystal outcrop (`patch`), one on each matter tile, over the shadow it casts, greyed once it has run dry;
   - an unoccupied energy node is a [glowing pad](../art-tests/nano-banana-sprites/previews/energy-harvest.gif) on the ground. Construction replaces the light. A bare, depleted node leaves a faint mark. The [sheet](../art/terrain/energy.png) has 48 frames at 12 fps followed by one dry frame, each 64×64 pixels for a 2×2 node. The client blends the translucent pixels with the map palette at load time, using the space before the fog colors. Plain tiles keep the original resource blocks.
@@ -120,7 +120,7 @@ Henry: "we should get the full terrain art working in the gmae". How it is wired
   - [`in_game_canyon_moon.png`](../art-tests/terrain/previews/in_game_canyon_moon.png): units above and below a south face;
   - [`in_game_demo_moon.png`](../art-tests/terrain/previews/in_game_demo_moon.png), [`in_game_mesa.png`](../art-tests/terrain/previews/in_game_mesa.png): matches;
   - [`in_game_fog.png`](../art-tests/terrain/previews/in_game_fog.png): a player's fog.
-- **Tests:** `map_art.rs` (every map has both pictures, each its map's size in 64 colours; the view is the picture's pixels), `a_match_is_drawn_on_its_maps_art` in `unit_art_tests.rs`, a patch's shadow in `shadows.rs`, and the start screen's row in `play.rs`.
+- **Tests:** `map_art.rs` (every map has both pictures, each its map's size in 64 colours; the view is the picture's pixels), `a_match_is_drawn_on_its_maps_art` in `unit_art_tests.rs`, a patch's shadow in `shadows.rs`, and the test match's row in `play.rs`.
 
 ## The cave and the arena (2026-12-20)
 

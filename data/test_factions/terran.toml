@@ -1,4 +1,10 @@
-# Terran: modeled on Brood War's Terran. Converted from design/terran.md (draft 2).
+# FOR TESTING ONLY. Terran, modeled on Brood War's Terran: one of the two factions the game
+# and its bot are tried out with. It isn't part of the game (Henry: "that's just for
+# testing, it isn't a final game feature"): it's what the tests, the demos and the test
+# match are played with, and what a team from Sockets or Free design plays against for
+# now. The two aren't balanced against each other ("there's no point").
+#
+# Converted from design/terran.md (draft 2).
 #
 # This file is now the source of truth for the faction's numbers. Brood War's
 # numbers are from Claude's memory and approximate. The research costs and times,

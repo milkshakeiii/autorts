@@ -1,7 +1,8 @@
 //! Ready-made situations on the demo map, for tests, the speed bench and the
 //! client's movement demo.
 
-use crate::data::{Faction, TERRAN_TOML, ZERG_TOML};
+use crate::data::Faction;
+use crate::test_factions::{TERRAN_TOML, ZERG_TOML};
 use crate::map::{DEMO_MAP, Map};
 use crate::rng::Rng;
 use crate::terrain::Pos;
@@ -33,7 +34,7 @@ pub struct DemoGroup {
     pub first: (i32, i32),
 }
 
-/// The movement demo: groups of both factions crossing the demo map. Player 1 is
+/// The movement demo: groups of both test factions crossing the demo map. Player 1 is
 /// Terran (top left), player 2 Zerg (bottom right).
 pub fn movement_demo() -> (World, Vec<DemoGroup>) {
     let mut w = demo_world();

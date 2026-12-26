@@ -705,7 +705,7 @@ mod tests {
     #[test]
     fn both_sides_casters_pick_each_others_twins() {
         for spell in [bolt(), stun(5.0), cloud()] {
-            let team = ("cast".to_string(), 0, Some(Field::units(std::slice::from_ref(&spell)).factions[0].to_toml()));
+            let team = ("cast".to_string(), crate::matches::Team::Own(Field::units(std::slice::from_ref(&spell)).factions[0].to_toml()));
             for map in ["two-fronts", "causeways"] {
                 let (mut g, mut bots, twin_of) = begun(map, Some(&team));
                 let home = g.building_center(g.buildings.iter().find(|b| b.owner == 1).unwrap());

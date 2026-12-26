@@ -134,7 +134,7 @@ mod tests {
     /// Puts up depots in the open before each side, the enemy's or its own, with their corners so
     /// many tiles from a tile there, and so many units of a kind seven tiles short of it.
     fn field(map: &str, depots: &[(i32, i32)], own: bool, unit: &str, many: i32) -> Field<impl Fn(Pos) -> Pos + Copy> {
-        let (mut g, bots, twin) = begun(map, [0, 0]);
+        let (mut g, bots, twin) = begun(map, [Terran, Terran]);
         let depot = g.building_kinds.iter().position(|b| b.name == "Supply Depot").unwrap();
         let (w, h) = (g.building_kinds[depot].w, g.building_kinds[depot].h);
         // (A plot's twin: the corner of it that's nearest the map's.)
@@ -248,8 +248,7 @@ mod tests {
         let mut short = 0;
         for seed in 0..12 {
             let team = cards::faction(&cards::Deck::drafted_on(0, seed)).unwrap().to_toml();
-            let mut s = crate::matches::Setup::new([0, 0], ["v5", "idle"], 1, 5);
-            s.custom = [Some(team.clone()), Some(team)];
+            let s = crate::matches::Setup::own([team.clone(), team], ["v5", "idle"], 1, 5);
             let (mut g, bots) = s.start().unwrap();
             let hall = g.buildings.iter().find(|b| b.owner == 2).unwrap().id;
             let at = off(bots[0].intel.enemy_home, bots[0].intel.home, 7, 0);

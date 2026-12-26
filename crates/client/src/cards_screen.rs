@@ -1,11 +1,11 @@
-//! The card table: sheets of cards to look at.
+//! The card table: sheets of cards to look at, for working on them. It's part of no mode; the
+//! card draft's own screens are in `draft.rs`.
 //!
 //! Henry, 2026-12-19: "Let's start this with a test mode where it just presents with a series
 //! of choices at the same rarity (choose a rare, choose 2 uncommons, 3 commons, repeat twice,
 //! battle). Then once we get the cards looking right we'll figure out how to put them in a
-//! real game mode." So far this is only the looking: named cards side by side, and every
-//! palette on a few creatures, for `--cards` to show. The draft comes once the cards look
-//! right.
+//! real game mode." This is the looking: named cards side by side, and every palette on a few
+//! creatures, for `--cards` to show.
 
 use std::sync::Arc;
 

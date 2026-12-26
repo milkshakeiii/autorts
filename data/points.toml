@@ -81,10 +81,10 @@ start_per_resource = 0.1
 # team cost, each copy in play at the start adds this share of its raw points
 # to its own socket, whatever its price (Henry, 2026-12-09: "# in play at
 # start should count against the unit's points ... in proportion to the
-# unadjusted strength of the unit"). A tenth, as free-form charges the team
+# unadjusted strength of the unit"). A tenth, as free design charges the team
 # per resource.
 start_share = 0.1
-# The most a free-form team may have in play at the start (draft 5,
+# The most a free design may have in play at the start (draft 5,
 # 2026-12-12). Its gatherers: their gathering speeds, each / the minimal kit's
 # worker's, add up to no more than this (the kit starts with four workers; the
 # rest is room for a slightly quicker worker, not for a fifth). In matches one

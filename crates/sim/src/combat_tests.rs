@@ -417,7 +417,8 @@ fn transformations_take_time_cost_and_prerequisites() {
 /// second copy turns into. Player 2's units never switched.
 #[test]
 fn a_unit_of_either_copy_of_a_team_switches_form() {
-    use crate::data::{Faction, RULES_TOML, Rules, TERRAN_TOML};
+    use crate::data::{Faction, RULES_TOML, Rules};
+    use crate::test_factions::TERRAN_TOML;
     use crate::game::MapResources;
     use crate::map::Map;
     let terran = Faction::parse(TERRAN_TOML).unwrap();
@@ -1475,7 +1476,8 @@ fn big_units_strike_the_building_they_are_sent_at() {
 /// strike, and can't cast or be made to. It can be hit all the while.
 #[test]
 fn a_unit_jumping_a_cliff_does_nothing_else_till_it_lands_and_can_be_hit() {
-    use crate::data::{Faction, Movement, RULES_TOML, Rules, TERRAN_TOML};
+    use crate::data::{Faction, Movement, RULES_TOML, Rules};
+    use crate::test_factions::TERRAN_TOML;
     use crate::game::MapResources;
     use crate::map::Map;
     let mut f = Faction::parse(TERRAN_TOML).unwrap();

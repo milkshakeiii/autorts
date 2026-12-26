@@ -160,7 +160,7 @@ impl Tactics {
     /// How many ticks each unit would take to walk (or fly) to a place. The way's measured for
     /// the smallest walker, whoever it's asked for: near enough, and one field does for all.
     fn walks_to(&self, g: &Game, to: Pos, anyone_walks: bool) -> impl Fn(&Unit) -> i64 {
-        let walk = g.world.layers.iter().position(|l| l.mask == autorts_sim::terrain::WALK && l.clear == 0).filter(|_| anyone_walks);
+        let walk = Some(g.world.walk).filter(|_| anyone_walks);
         let field = walk.and_then(|l| {
             let layer = &g.world.layers[l];
             layer.open_near_of(to, &[], Some(self.home)).map(|goal| (layer.w, flow_field(layer, goal)))
@@ -262,8 +262,7 @@ mod tests {
         use crate::matches::{Setup, step};
         use autorts_sim::cards::{self, Deck};
         let mut seen = BTreeSet::new();
-        let mut s = Setup::new([0, 0], bots, seed, 9);
-        s.custom = [0, 1].map(|i| Some(cards::faction(&Deck::drafted_on((seed as usize + i) % cards::setups().len(), seed * 2 + i as u64)).unwrap().to_toml()));
+        let s = Setup::own([0, 1].map(|i| cards::faction(&Deck::drafted_on((seed as usize + i) % cards::setups().len(), seed * 2 + i as u64)).unwrap().to_toml()), bots, seed, 9);
         let (mut g, mut bots) = s.start().unwrap();
         // Who was dead a second ago, of those in the table.
         let mut dead: BTreeSet<u32> = BTreeSet::new();
@@ -315,7 +314,7 @@ mod tests {
     #[test]
     fn the_nearest_by_their_walk_are_asked_first() {
         for map in EVEN {
-            let (mut g, bots, twin) = begun(map, [0, 0]);
+            let (mut g, bots, twin) = begun(map, [Terran, Terran]);
             // (The first workers are given what they fight with on the first tick.)
             g.step();
             let marine = kind(&g, "marine");

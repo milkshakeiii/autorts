@@ -1,3 +1,6 @@
+//! The rules of **the socket mode**, one of the game's four (the client's `mode.rs` lists
+//! them); the campaign's team is one of these too.
+//!
 //! Socket templates (Henry, 2026-12-07 and 08): "a pre-determined set of
 //! rectangles, wires, and point maximums" taken from real RTS teams, which the
 //! player fills in. A socket fixes whether it's a unit, a building or a
@@ -24,8 +27,9 @@
 //! Den), cut from the full examples with their wires and maximums.
 //!
 //! `tools templates` makes the files: the examples in
-//! `data/templates/examples/` (Brood War's Terran and Zerg from `data/`, Zerg
-//! with Lair, Hive and Greater Spire as upgrades as in Brood War, the others
+//! `data/templates/examples/` (Brood War's Terran and Zerg, from the test
+//! factions in `data/test_factions/`, Zerg with Lair, Hive and Greater Spire
+//! as upgrades as in Brood War, the others
 //! from hand-written outlines in `data/templates/outlines/`, and the openings
 //! cut from Terran and Zerg), and a base from each in `data/templates/`.
 
@@ -571,8 +575,8 @@ pub fn describe_research(f: &Faction, r: &Research, game: &str) -> String {
 }
 
 /// Brood War's Zerg, with Lair, Hive and Greater Spire as upgrades as they
-/// are in Brood War (the Zerg faction in `data/` has them as buildings of
-/// their own). An upgrade has the roles of what it comes from.
+/// are in Brood War (the test faction Zerg has them as buildings of their
+/// own). An upgrade has the roles of what it comes from.
 pub fn brood_war_zerg(zerg: &Faction) -> Faction {
     let mut f = zerg.clone();
     let lines = [("hatchery", "lair"), ("lair", "hive"), ("spire", "greater_spire")];
@@ -1078,7 +1082,8 @@ pub fn fixed_prices(f: &Faction) -> Vec<(Kind, String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{RULES_TOML, TERRAN_TOML, ZERG_TOML};
+    use crate::data::RULES_TOML;
+    use crate::test_factions::{TERRAN_TOML, ZERG_TOML};
 
     fn setup() -> (Levers, Rules) {
         (Levers::standard(), Rules::parse(RULES_TOML).unwrap())

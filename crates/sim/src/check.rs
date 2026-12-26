@@ -671,7 +671,8 @@ pub fn check_rules(r: &Rules) -> Vec<Problem> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{RULES_TOML, TERRAN_TOML, ZERG_TOML};
+    use crate::data::RULES_TOML;
+    use crate::test_factions::{TERRAN_TOML, ZERG_TOML};
 
     fn rules() -> Rules {
         Rules::parse(RULES_TOML).unwrap()

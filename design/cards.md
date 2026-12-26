@@ -52,7 +52,7 @@ Built (2026-12-19), all of it on the branch `cards` and none of it seen by Henry
 
 - the generator and its levers, the three workers and the fixed base;
 - the card's face, drawn by the game;
-- the test mode: the screen that explains a card, the worker choice, the twelve picks over the board of the deck's sockets, the deck laid out, and the battle.
+- the draft itself: the screen that explains a card, the worker choice, the twelve picks over the board of the deck's setup, the deck laid out, and the battle.
 
 Henry has been sent the first cards and the palettes on four creatures and hasn't yet said what he thinks of them ("once we get the cards looking right").
 
@@ -199,7 +199,7 @@ So the Hauler suits patches near the hall and is the hardest to kill, the Runner
 
 ## The base
 
-Every deck has a Hall (trains the worker) and a Depot (supply), and the buildings of the setup chosen for it, one of four ([`data/cards/setups.toml`](../data/cards/setups.toml); "S. Socket setups" below has them). One of the four, Workshops, has a building for research.
+Every deck has a Hall (trains the worker) and a Depot (supply), and the buildings of the setup chosen for it, one of four ([`data/cards/setups.toml`](../data/cards/setups.toml); "S. Setups" below has them). One of the four, Workshops, has a building for research.
 
 ## What it turned up
 
@@ -223,7 +223,7 @@ Not on the face: build time, sight, the cooldown, mana, what each ability's numb
 
 **A research card's** is the same card with no creature: the symbol of what it raises (or both symbols) in the window, and RESEARCH under it. The frame is its adjective's, grey for a family's and the team's for everyone's. The box says who it helps and what it raises; the bottom, by how much, how long it takes, and how many of the deck's unit cards it helps. `autorts --cards fiery:fury,dinosaurs:family_haste,everyone:war_drums` shows some. Its name is at most nine letters, so that it clears its price.
 
-## The test mode
+## The card draft
 
 *Claude's draft* of every screen. From the start screen, CARD DRAFT; or `autorts --draft`. (`autorts --draft-at anatomy|setup|worker|pick|pick:N|buildings|deck --seed N` is one of its screens by itself, saving nothing, for pictures, and `--setup two_paths` one on another setup.) The code is [`crates/client/src/draft.rs`](../crates/client/src/draft.rs).
 
@@ -232,7 +232,7 @@ Not on the face: build time, sight, the cooldown, mana, what each ability's numb
 3. **The worker**: the three, as cards framed in the team's colour.
 4. **Twelve picks**, a rare, two uncommons, three commons, twice: three cards each time, every one a different creature, none a card already in the deck. On Workshops the second round's rare, second uncommon and last common are research cards, three that do different things, each for something the deck has two cards of already.
 
-Under the cards, on the worker's screen and the picks', is **the board**: the deck's sockets. Each place hangs under the building that trains it (the worker's under the Hall; in One path the six commons' under the Den, the four uncommons' under the Lair, the two rares' under the Sanctum), and each building shows its price, with green wires to what it trains and grey ones to what needs it first, as the army-building screen draws them. A place shows its rarity's gems until it's filled. The building the pick goes to is edged in white, and the card under the pointer shows in the place it would fill; a filled place under the pointer shows its card whole. Henry asked for it ("what would it look like to put a representation of the sockets on the card selection screen? that info needs to be available somehow") and chose it of two mocks, the other a tech tree beside the cards (2026-12-20): "The board actually seems to work better, we'll need to watch how it generalizes to other shapes." In Two paths, whose seven buildings leave some as narrow as one place, a price is under its name, and a Sanctum is only that, west or east by where it is. In One hall the Hall is over the whole row, and the buildings that open its cards are in grey between, its green wires passing through them. In Workshops the Workshop is slate, the army-building screen's colour for research, and the wire from the Den it needs goes over the Lair and the Sanctum.
+Under the cards, on the worker's screen and the picks', is **the board**: the places the deck's setup has. Each place hangs under the building that trains it (the worker's under the Hall; in One path the six commons' under the Den, the four uncommons' under the Lair, the two rares' under the Sanctum), and each building shows its price, with green wires to what it trains and grey ones to what needs it first, as the army-building screen draws them. A place shows its rarity's gems until it's filled. The building the pick goes to is edged in white, and the card under the pointer shows in the place it would fill; a filled place under the pointer shows its card whole. Henry asked for it ("what would it look like to put a representation of the sockets on the card selection screen? that info needs to be available somehow") and chose it of two mocks, the other a tech tree beside the cards (2026-12-20): "The board actually seems to work better, we'll need to watch how it generalizes to other shapes." In Two paths, whose seven buildings leave some as narrow as one place, a price is under its name, and a Sanctum is only that, west or east by where it is. In One hall the Hall is over the whole row, and the buildings that open its cards are in grey between, its green wires passing through them. In Workshops the Workshop is slate, the army-building screen's colour for research, and the wire from the Den it needs goes over the Lair and the Sanctum.
 5. **What it looks like.** Henry, 2026-12-25: "There should perhaps just be a customization screen after the draft is done where you choose your buildings and team color." The deck's own buildings stand on a map at the size they'll be in the battle, each named; the pictures the one clicked can have are along the top, each over whose it is; and the eight team colours are along the bottom. It opens on the Hall, and every building already has a picture that goes with its units. A click or a number key chooses. The colour is kept for the next draft; the buildings start again, as they go by the deck's units. (The first version, the same day, had the five sets along the top, one for the whole base or for a building clicked first. Henry: "I think we should just let people select each building separately for now among buildings of that size.")
 6. **The deck**, laid out like a hand, the card under the pointer lifted out; BATTLE under it, BUILDINGS to go back and change its looks, and NEW DRAFT.
 7. **The battle**: an ordinary match on a map left to chance, against the bot with a deck drafted by chance (a worker and a setup by chance, and one of each pick's three by chance), in another team colour, its buildings in the pictures that go with its units. The player builds and trains; the tactical layer fights, as in every match. It comes back to the deck, which says WON or LOST, and can be fought again.
@@ -294,7 +294,7 @@ Each costs points like everything else, so a palette that adds one takes it out 
 
 - **Research.** In the game: a research is a line in a building, with levels, that raises stats or unlocks an ability. *Proposal:* research cards in research places inside the buildings, their points by rarity as a unit's are. What a research card does could be tied to the deck: "+2 damage for every Fiery card", or a creature's second ability unlocked early. That would make the palettes matter across cards.
 - **Transformations.** In the game, drawn as a change from one form to the other, with its time. *Proposal:* a transformation card fills a place wired TURNS INTO from a unit's place, and may only go there if it has that card's palette, or is its sprite's other form. The other forms the sprites name already are the flying ones (the beetles' and the 2x2 robot's `air_form`). The robot's buggy isn't linked to the robot in its manifest, only by its name, so it would need a link written in.
-- Both need the socket setups above, and the board will need a way to show places inside a building and places hanging off a unit. That's Henry's "watch how it generalizes".
+- Both need the setups above, and the board will need a way to show places inside a building and places hanging off a unit. That's Henry's "watch how it generalizes".
 
 ### Abilities to finish
 
@@ -319,7 +319,7 @@ What's drawn now: an attack's projectile, beam or flame where its sprite has one
 
 "we are also of course still missing buildings, which I will certainly handle in another session, but once I have them, we will want to prompt the player for which building skin set they want."
 
-Built 2026-12-25 as a screen of its own after the last pick (step 5 of the test mode, above), not along the top of the draft's screens as first proposed. The board is there only before it, so its buildings are still bars with a name and a price.
+Built 2026-12-25 as a screen of its own after the last pick (step 5 of the card draft, above), not along the top of the draft's screens as first proposed. The board is there only before it, so its buildings are still bars with a name and a price.
 
 **What a building can look like** (`cards::pictures`). Henry, 2026-12-25: "I think we should just let people select each building separately for now among buildings of that size. Maybe add a condition that one of the units related to it should match the building type?" So:
 
@@ -476,12 +476,12 @@ Henry: "Please break this new list down into a list of more specific design addi
 
   The traits were tuned again for it, rounded for the face: splash 0.44, poison 0.37, slow 50/25, regrow 3%; plate stays +25, in fives as defenses are, so Iron takes 16.7%. A Cursed melee card gets nothing for its range step, so it leans to damage over health. A trait's share comes out of the range and speed that grow, as well as health and damage, so a Lost card shoots a little shorter than a Wild one. The same 24 deck matches as before all end: player 1 won 15 and player 2 won 9, within chance; 11.3 minutes and 212 units lost a match, from 12.2 and 246. Shown four uncommon triceratops (Wild, Fiery, Iron, Frost), Henry, 2026-12-21: "looks right to me".
 
-**S. Socket setups**
+**S. Setups** (what a deck's cards go in: "the sockets", as Henry puts it. In the code a *socket* is only a template's, in the Sockets mode, and these are a deck's *setup* and its *places*)
 - S1. *(Built 2026-12-21.)* A setup in the data: its buildings, the places under each (by rarity and by kind: unit, research, transformation or supply), and the order of the picks. Today's base becomes the first setup.
 - S2. A supply setup: no Depot, and a supply place under the Hall.
 - S3. *(Built 2026-12-21: Workshops, with the places in a building of their own.)* A research setup: research places inside the buildings.
 - S4. *(Built 2026-12-21: Changers.)* A transformation setup: places that hang off unit places.
-- S5. *(Built 2026-12-21: chosen at the start.)* **Henry's call:** how a deck gets its setup: chosen at the start, drafted as a pick, or left to chance in the test mode.
+- S5. *(Built 2026-12-21: chosen at the start.)* **Henry's call:** how a deck gets its setup: chosen at the start, drafted as a pick, or left to chance.
 - S6. *(Built 2026-12-21 for the five there are.)* The board draws every setup: places inside buildings, places hanging off places by a TURNS INTO wire, and a second row when the first fills.
 - S7. *(Built 2026-12-21 for research and transformations.)* Only cards that fit a place are offered for it: supply cards for a supply place, and for a transformation place, cards some unit in the deck can turn into.
 - S8. *(Built 2026-12-21 for the decks.)* Every building's size matched to its picture. The decks' Depot went from 3x3 to 2x2 on 2026-12-21 (Henry: "the depots are 3x3 but they should be 2x2 (the art is 2x2)"), and the rest wait for this: "just the decks. the other buildings are weird too so we can fix them when we do the full socket-based draft rule set". What the pictures are drawn for: Hall 4x3, supply pod, extractor, roost and towers 2x2, warren 3x2, beast den 4x3, observatory 3x3. The decks' Den, Lair and Sanctum are 4x3 whichever of the warren, roost and beast den they're drawn as; fifteen of the older teams' supply buildings are 3x3, and Terran's is 3x2.
@@ -559,7 +559,7 @@ Rares are 21% of what One hall trains there, 9% of One path's and 11% of Two pat
 
 One hall also gets the most out of the tree: 13 to 14% of the units it trains are rares and about 30% uncommons, to 5 to 8% and 17 to 20% in the other two.
 
-In 24 matches of the test mode's own kind (two decks by chance, setups too), all ended, in 9 to 16 minutes, 12 on average, 14 won from one start and 10 from the other. The stand-in player that only presses buttons, on each setup at the draft's prices, loses to the newest bot as it did (17 of 18; one hadn't ended at 40 minutes).
+In 24 matches of the card draft's own kind (two decks by chance, setups too), all ended, in 9 to 16 minutes, 12 on average, 14 won from one start and 10 from the other. The stand-in player that only presses buttons, on each setup at the draft's prices, loses to the newest bot as it did (17 of 18; one hadn't ended at 40 minutes).
 
 *It turned up a problem with the rares*, since dealt with ("The rares", above). On today's base, in those 140 matches, 77% of the units trained were commons, 17% uncommons and 6% rares; in 25 of them that side never made a rare, and it made nine of its twelve cards on average. That's one of his signals that the rules need changing ("Some sockets never get reached or units/researches never get built"). The bot has reason to: for the same money a rare is no better. Each creature's Wild card against a mix of every common, 2,500 resources a side, scored from 0 to 1000 for what it kills and keeps: commons 332, uncommons 309, rares 282. For the same supply it's 381, 588 and 712, but supply is seldom what's short. The cause is in the price: the points rules ask 0.8 resources for each raw point however deep a unit is, so a rare costs as much more as it's stronger, and the 450 matter and 50 energy of buildings under it buy nothing. With the price as it is, a rare would need about 10% more health and damage to match commons for the same money (351), and 20% to be clearly worth the climb (417).
 
@@ -685,5 +685,5 @@ Built 2026-12-21, after Henry passed who gets which (N7): "Looks good. Just to c
 - Whether a deck should be able to hold the same creature several times over (it can now: only the very same card is kept out of the offers).
 - The battle's other screens still speak in the match's words: a unit selected shows its numbers as text, and the enemy's units seen are written up as text.
 - Big creatures at the lower rarities (above).
-- How the board shows other socket setups: transformations hanging off units, more places than fit in a row.
-- How a card is won from an opponent, and what a collection is, once this is more than a test mode.
+- How the board shows other setups: transformations hanging off units, more places than fit in a row.
+- How a card is won from an opponent, and what a collection is, once there's more to this than one draft and one battle.

@@ -1210,7 +1210,7 @@ mod tests {
 
     /// Henry, 2026-12-19: "every unit should have at least some points in some defense
     /// stat unless it's a conscious decision not to". Every unit of the campaign's and
-    /// of the two built-in factions has one, but for those named here with why. (The
+    /// of the two test factions has one, but for those named here with why. (The
     /// league teams aren't looked at, but for the two the campaign plays against.)
     #[test]
     fn no_unit_is_left_without_a_defense_except_on_purpose() {
@@ -1229,7 +1229,7 @@ mod tests {
             ("Titans", "serf", LEAGUE),
             ("Titans", "thrall", LEAGUE),
         ];
-        let mut all = vec![Faction::parse(crate::data::TERRAN_TOML).unwrap(), Faction::parse(crate::data::ZERG_TOML).unwrap(), base_team(), named("monsters").unwrap(), named("champions").unwrap()];
+        let mut all = vec![Faction::parse(crate::test_factions::TERRAN_TOML).unwrap(), Faction::parse(crate::test_factions::ZERG_TOML).unwrap(), base_team(), named("monsters").unwrap(), named("champions").unwrap()];
         all.extend(TEAMS.iter().map(|t| named(t.0).unwrap()));
         let mut bare: Vec<(String, String)> = Vec::new();
         let mut units = 0;

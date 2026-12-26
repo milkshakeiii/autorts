@@ -508,10 +508,13 @@ impl MatchArt {
         }
         let kinds = kinds.into_iter().zip(g.world.kinds.iter().zip(&g.combat_kinds)).map(|((sprite, skins), (wk, ck))| {
             let s = &set.units[sprite];
-            // As wide as its standing pictures, or its flying ones for a flier that never lands.
-            let w = if s.walks() { s.stand.iter().map(|f| f.w as f32).sum::<f32>() / 8.0 } else { s.fly.iter().filter_map(|f| f.first()).map(|f| f.w as f32).sum::<f32>() / 8.0 };
-            let rx = ((0.4 * w).round() as i32).max(wk.radius / SUB + 2);
-            KindArt { sprite, air: ck.flies, skins, table: [0; 2], ring: (rx, rx / 2 + 1) }
+            let width = if s.walks() {
+                s.stand.iter().map(|f| f.w as f32).sum::<f32>() / 8.0
+            } else {
+                s.fly.iter().filter_map(|f| f.first()).map(|f| f.w as f32).sum::<f32>() / 8.0
+            };
+            let ring = s.selection_ring(width, wk.radius / SUB, ck.flies);
+            KindArt { sprite, air: ck.flies, skins, table: [0; 2], ring }
         }).collect();
         let projectiles = projectiles(set);
         shadows::set_palette(&mut pal);

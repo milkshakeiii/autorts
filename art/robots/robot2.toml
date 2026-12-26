@@ -40,7 +40,7 @@ play = "once"
 fps = 10
 projectile = "pulse"
 launch = 3
-from = { S = [0, 17, 59], SE = [13, 13, 55], E = [29, 0, 49], NE = [26, -21, 50], N = [0, -25, 67] }
+from = { S = [-24, 14, 40], SE = [8, 10, 38], E = [39, 0, 44], NE = [47, -16, 47], N = [30, -24, 50] }
 
 [special]
 row = 20
@@ -59,3 +59,17 @@ row = 30
 frames = 8
 play = "once"
 fps = 10
+
+[shadow]
+sheet = "robot2.shadow.png"
+cell = [202, 142]
+point = [75, 56]
+
+[shadow.rows]
+stand = { S = 0, SE = 1, E = 2, NE = 3, N = 4, NW = 5, W = 6, SW = 7 }
+ranged = { S = 0, SE = 1, E = 2, NE = 3, N = 4, NW = 5, W = 6, SW = 7 }
+walk = { S = 8, SE = 9, E = 10, NE = 11, N = 12, NW = 13, W = 14, SW = 15 }
+melee = { S = 16, SE = 17, E = 18, NE = 19, N = 20, NW = 21, W = 22, SW = 23 }
+work = { S = 24, SE = 25, E = 26, NE = 27, N = 28, NW = 29, W = 30, SW = 31 }
+special = { S = 32, SE = 33, E = 34, NE = 35, N = 36, NW = 37, W = 38, SW = 39 }
+death = { S = 40, SE = 41, E = 42, NE = 43, N = 44, NW = 45, W = 46, SW = 47 }

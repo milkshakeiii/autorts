@@ -633,7 +633,8 @@ mod tests {
         let set = SpriteSet::shared();
         for name in [
             "triceratops", "sauropod", "salamander", "caecilian", "kentrosaurus",
-            "giraffe_beetle", "cube_worker", "oct_skirmisher", "ico_mage", "dod_guard", "megabeast", "beetle2", "robot3",
+            "giraffe_beetle", "cube_worker", "oct_skirmisher", "ico_mage", "dod_guard", "megabeast", "beetle2",
+            "robot2", "robot2_buggy", "robot3",
         ] {
             let s = set.units.iter().find(|u| u.name == name).unwrap();
             for (i, facing) in crate::sprites::FACINGS.iter().enumerate() {

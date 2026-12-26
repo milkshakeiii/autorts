@@ -109,10 +109,15 @@ A change of unit kind uses the game's team-coloured whirl. The walker's own take
 There are 11 landing frames facing E, NE and their mirrors, and 12 in every other direction.
 The hover sits 24 px above the ground point. The buggy has no separate jump clip.
 
-The walker advances by the measured stride of each facing. The buggy advances one drive pose per 6 px.
+The walker advances by the measured stride of each facing. The buggy advances one drive pose per 2.75 px.
+Its 16 poses cover 44 px, half a turn of the rear tyres and a full turn of the smaller front tyres.
 The walker's welding loop, buggy punch and flier swipe have seven frames each.
 All three forms fire the same energy bolt on frame 3, counting from zero.
+The [walker](../art-tests/nano-banana-sprites/previews/robot2-walker-ranged.gif) raises its forearm to fire.
+The [buggy](../art-tests/nano-banana-sprites/previews/robot2-buggy-ranged.gif) unfolds the arm beside its front wheel.
 Each form has its own launch point per facing. The bolt and impact use the team glow colours.
+Both ground forms have shadow maps for every pose in all eight directions, including the
+[drive loop](../art-tests/nano-banana-sprites/previews/robot2-buggy-drive.gif) and the loose wheels after death.
 The flier reaches down with its front discs to work. Its death ends on a fully transparent frame.
 
 The first skin colours the body panels and the second colours the frame, joints and hubs.
@@ -201,8 +206,9 @@ including ramps, cliffs and the death fade. They have no effect on the simulatio
 
 ### Ground contacts
 
-The buggy's rear wheels follow a sloping axle. Its manifest describes the ground
-under the vehicle in pixels, measured from the left edge of the moving feet band.
+For a vehicle with a sloping axle, a contact line can describe the ground under the
+wheels in pixels, measured from the left edge of the moving feet band. This example
+comes from the buggy before it switched to full shadow maps.
 
 ```toml
 [shadow.contacts]

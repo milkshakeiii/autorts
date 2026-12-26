@@ -225,7 +225,7 @@ Not on the face: build time, sight, the cooldown, mana, what each ability's numb
 
 ## The test mode
 
-*Claude's draft* of every screen. From the start screen, CARD DRAFT; or `autorts --draft`. (`autorts --draft-at anatomy|setup|worker|pick|pick:N|deck --seed N` is one of its screens by itself, saving nothing, for pictures, and `--setup two_paths` one on another setup.) The code is [`crates/client/src/draft.rs`](../crates/client/src/draft.rs).
+*Claude's draft* of every screen. From the start screen, CARD DRAFT; or `autorts --draft`. (`autorts --draft-at anatomy|setup|worker|pick|pick:N|buildings|deck --seed N` is one of its screens by itself, saving nothing, for pictures, and `--setup two_paths` one on another setup.) The code is [`crates/client/src/draft.rs`](../crates/client/src/draft.rs).
 
 1. **A card, explained.** One card with its parts named by a word or two each, and the numbers' symbols laid out as the numbers are. (What each palette gives and each kind of ability's symbol were listed on it until 2026-12-21; N8.) It shows the first time (a mark is kept in `cards/seen` beside the replays) and is behind `?` on every screen after.
 2. **The base**: the four setups, each a tree with the Hall at its top, every building over the places it trains, its price in it. A place for research has an arrow up over its gems. A click or the number keys choose, here and after.
@@ -233,12 +233,13 @@ Not on the face: build time, sight, the cooldown, mana, what each ability's numb
 4. **Twelve picks**, a rare, two uncommons, three commons, twice: three cards each time, every one a different creature, none a card already in the deck. On Workshops the second round's rare, second uncommon and last common are research cards, three that do different things, each for something the deck has two cards of already.
 
 Under the cards, on the worker's screen and the picks', is **the board**: the deck's sockets. Each place hangs under the building that trains it (the worker's under the Hall; in One path the six commons' under the Den, the four uncommons' under the Lair, the two rares' under the Sanctum), and each building shows its price, with green wires to what it trains and grey ones to what needs it first, as the army-building screen draws them. A place shows its rarity's gems until it's filled. The building the pick goes to is edged in white, and the card under the pointer shows in the place it would fill; a filled place under the pointer shows its card whole. Henry asked for it ("what would it look like to put a representation of the sockets on the card selection screen? that info needs to be available somehow") and chose it of two mocks, the other a tech tree beside the cards (2026-12-20): "The board actually seems to work better, we'll need to watch how it generalizes to other shapes." In Two paths, whose seven buildings leave some as narrow as one place, a price is under its name, and a Sanctum is only that, west or east by where it is. In One hall the Hall is over the whole row, and the buildings that open its cards are in grey between, its green wires passing through them. In Workshops the Workshop is slate, the army-building screen's colour for research, and the wire from the Den it needs goes over the Lair and the Sanctum.
-5. **The deck**, laid out like a hand, the card under the pointer lifted out; BATTLE under it, and NEW DRAFT.
-6. **The battle**: an ordinary match on a map left to chance, against the newest bot with a deck drafted by chance (a worker and a setup by chance, and one of each pick's three by chance), in another team colour. The player builds and trains; the tactical layer fights, as in every match. It comes back to the deck, which says WON or LOST, and can be fought again.
+5. **What it looks like.** Henry, 2026-12-25: "There should perhaps just be a customization screen after the draft is done where you choose your buildings and team color." The five sets of buildings are pictures along the top; under them the deck's own buildings stand on a map at the size they'll be in the battle, each named; and the eight team colours are along the bottom. A click on a set (or its number key) dresses the whole base. *Claude's addition:* with one of the buildings clicked first, the sets show theirs for it and a click dresses only that one. The set and the colour are kept for the next draft.
+6. **The deck**, laid out like a hand, the card under the pointer lifted out; BATTLE under it, BUILDINGS to go back and change its looks, and NEW DRAFT.
+7. **The battle**: an ordinary match on a map left to chance, against the newest bot with a deck drafted by chance (a worker and a setup by chance, and one of each pick's three by chance), in another team colour and another set of buildings. The player builds and trains; the tactical layer fights, as in every match. It comes back to the deck, which says WON or LOST, and can be fought again.
 
 **What a card does** is said on a strip while the pointer is on it: a line for its trait and each of its abilities (a worker's, how it gathers), with what using it takes at the right, its mana and range. It's under the cards to pick from and under the deck, over the card a filled place shows, and in the battle over the panel, for the card on the button that trains it or researches it. A research card's line says who it helps and by how much, and at the right the building it needs besides the Workshop. Each line is made from the ability's own numbers ([`describe.rs`](../crates/client/src/describe.rs)), so another version of an ability says its own. How long until an ability can be used again isn't said: mana holds every one of them back longer than that.
 
-The team colour's eight swatches are along the top of every screen but the first, and the cards wear it as it changes.
+The team colour's eight swatches were along the top of every screen but the first until 2026-12-25; now they're only on the screen where the deck's looks are chosen, and the cards before it wear the last colour chosen (blue at first).
 
 In the battle the buttons that train a card are the card small (its picture in its colours, its price), and the button of a building that trains or opens commons, uncommons or rares carries one, two or three gems. Before that they were the unit's name cut to ten letters a line, as in every match ("TRICERATOP").
 
@@ -318,7 +319,11 @@ What's drawn now: an attack's projectile, beam or flame where its sprite has one
 
 "we are also of course still missing buildings, which I will certainly handle in another session, but once I have them, we will want to prompt the player for which building skin set they want."
 
-*Proposal:* the building set is chosen beside the team colour, as pictures along the top of the draft's screens, and the board's buildings are drawn in it.
+Built 2026-12-25 as a screen of its own after the last pick (step 5 of the test mode, above), not along the top of the draft's screens as first proposed. The board is there only before it, so its buildings are still bars with a name and a price.
+
+A set has a picture for each thing a deck's building can be for (`BUILDING_SETS` in [`art.rs`](../crates/sim/src/art.rs)): the hall, supply, training, training only fliers, training a big walker, and training nothing. Which one a building gets is the rule that was there for the beetles'. The robots and the Holoplayers have three pictures each, so theirs double up: the hall is also what trains big walkers, supply is also what trains fliers, and research is also what trains the rest.
+
+A building takes the room its picture stands on, as before (Henry, 2026-12-21). The beetles, amphibians and dinosaurs have the same sizes, so between those a set is only looks. The robots and the Holoplayers have no picture for a 3x2 building, so what trains neither only fliers nor a big walker is 3x3 in theirs. In 25 matches between bots (five pairs of drafted decks, the first side's in each set), the first three sets' matches were the same to the second, and the other two's had the same winner each time, up to 64 seconds shorter or longer.
 
 ### Attacks and abilities that stand still
 
@@ -649,10 +654,10 @@ Built 2026-12-21, after Henry passed who gets which (N7): "Looks good. Just to c
 - E7. **Henry's call:** sound. There's no sound in the game at all. If "sfx" means sound, it needs a sound library and a set of sounds.
 
 **B. Buildings**
-- B1. Henry makes the building sets in another session. *(In the game 2026-12-22: amphibian and dinosaur sets beside the beetles', a sprite and two colours chosen for each building in the team designer. A deck's buildings are still the beetles'.)*
-- B2. The draft asks for a building set, as pictures beside the team colours.
-- B3. The board and the match draw the deck's buildings in its set.
-- B4. Every setup's buildings drawn in every set.
+- B1. Henry makes the building sets in another session. *(In the game 2026-12-22: amphibian and dinosaur sets beside the beetles', a sprite and two colours chosen for each building in the team designer. The robots' and the Holoplayers' three each came 2026-12-24.)*
+- B2 (built 2026-12-25). The draft asks for a building set, as pictures beside the team colours: after the last pick.
+- B3 (built 2026-12-25). The match draws the deck's buildings in its set. (The board comes before the set is chosen.)
+- B4 (built 2026-12-25). Every setup's buildings drawn in every set. The robots and the Holoplayers have three pictures each, so theirs double up.
 
 **W. To watch**
 - W1. How the board copes with each new setup (Henry: "watch how it generalizes").

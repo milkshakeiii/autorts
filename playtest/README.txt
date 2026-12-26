@@ -12,7 +12,7 @@ left to chance.
 
 You place buildings, queue units and research, and choose what workers gather.
 Units are drawn as the sprite their faction picked for them (fliers in their
-flying forms), in their side's team color; buildings are still blocks. A
+flying forms), in their side's team color, and buildings as pictures. A
 unit's circle, how much room it takes up, comes from its sprite.
 The maps are drawn on a moon or a prehistoric earth, each map with its own;
 the start screen's TERRAIN row puts every map on one, or back on plain tiles.
@@ -27,7 +27,8 @@ opponents, bot v4 is the newest and reference bot 0 the easiest.
 
 Keys: the arrow keys, W A S D, or the screen's edges scroll; click the minimap
 to jump. Every button has a letter key. Space pauses, - and + change speed, Tab
-shows the enemy units you've seen, F11 switches between fullscreen and a window.
+shows the enemy units you've seen, F11 switches between fullscreen and a window
+(on a Mac, Control-Cmd-F).
 Esc cancels; with nothing to cancel, Esc twice (or Leave twice) ends the match.
 
 Selecting: Shift-click adds or removes. A double click (or Ctrl-click) selects

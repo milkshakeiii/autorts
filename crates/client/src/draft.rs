@@ -11,30 +11,39 @@
 //! out of three each (units, and on a setup with places for it, research), and the deck laid
 //! out with BATTLE under it. The battle is an
 //! ordinary match against the newest bot with a deck drafted by chance, and comes back here.
-//! The team colour's swatches are along the top the whole way.
+//!
+//! Between the last pick and the deck is what it looks like. Henry, 2026-12-25: "There should
+//! perhaps just be a customization screen after the draft is done where you choose your
+//! buildings and team color." So: the sets of buildings as pictures, the deck's own buildings
+//! standing on a map as they will in the battle, and the team colours. A set clicked is the
+//! whole base's; with one of the buildings clicked first, only that building's.
 //!
 //! What the card under the pointer does is said on a strip by it (`describe`).
 //!
 //! *Claude's draft*: the layout of every screen here.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use autorts_bot::matches::Setup;
-use autorts_sim::cards::{self, Card, DRAFT, Deck, Group, OFFERED, Rarity, SocketSetup};
-use autorts_sim::data::{Building, Unit};
+use autorts_sim::art::BUILDING_SETS;
+use autorts_sim::cards::{self, Card, DRAFT, Deck, Group, Look, OFFERED, Rarity, SocketSetup};
+use autorts_sim::data::{Building, Faction, Unit};
 use autorts_sim::game::MAPS;
+use autorts_sim::map::TILE_PX;
 use autorts_sim::rng::Rng;
 
 use crate::card::{self, Art, CARD_H, CARD_W, Face, Held, MINI_H, MINI_W};
 use crate::colors;
 use crate::describe;
 use crate::font::{text, text_scaled, text_width};
+use crate::map_art::{MapArt, Theme};
 use crate::palette::{self, Index, Palette};
 use crate::play::{NEWEST_BOT, Play, Result_};
 use crate::present::{FB_H, FB_W, Framebuffer};
 use crate::screens::{button, clock_seed, inside};
-use crate::unit_art::{Colours, Shown};
+use crate::unit_art::{Colours, Shown, buildings};
 
 const W: i32 = FB_W as i32;
 const H: i32 = FB_H as i32;
@@ -48,6 +57,8 @@ pub enum Stage {
     Setup,
     Worker,
     Pick,
+    /// What the deck looks like: its buildings and team colour.
+    Look,
     /// The deck, whole: ready for a battle.
     Ready,
 }
@@ -59,7 +70,15 @@ pub enum DraftAction {
     Setup(usize),
     Worker(usize),
     Pick(usize),
+    /// A set of buildings, by its place in `BUILDING_SETS`, for the building chosen or, with
+    /// none, for all of them.
+    Set(usize),
+    /// One of the deck's buildings, by its place in the team's, to choose a set for by itself;
+    /// again, for none.
+    Building(usize),
     Team(usize),
+    /// What the deck looks like, again.
+    Look,
     /// The screen that explains a card, again.
     Explain,
     /// A new draft.
@@ -84,6 +103,11 @@ pub struct Draft {
     offers: Vec<Held>,
     /// The team colour, by its place in `colors::TEAM`.
     pub team: usize,
+    look: Look,
+    /// The building a set is being chosen for by itself, by its place in the team's.
+    alone: Option<usize>,
+    /// The deck's team as it looks now, while that's being chosen.
+    dressed: Option<Faction>,
     pointer: Option<(i32, i32)>,
     pub back: bool,
     /// Set when the battle is asked for.
@@ -119,10 +143,58 @@ fn spread_x(i: usize) -> i32 {
     (W - (n - 1) * SPREAD - CARD_W) / 2 + i as i32 * SPREAD
 }
 
-const SWATCH: i32 = 16;
+// ---- What the deck looks like ----
 
+/// The map its buildings stand on, and the tile at the top left of what's seen of it: flat
+/// ground all over.
+const LAND_MAP: (&str, Theme, (i32, i32)) = ("mesa", Theme::Prehistoric, (86, 43));
+const LAND: Rect = (24, 208, W - 48, 266);
+
+/// The team colours, under it.
 fn swatch(i: usize) -> Rect {
-    (W - 108 - (colors::TEAM.len() - i) as i32 * (SWATCH + 2), 11, SWATCH, SWATCH)
+    (LAND.0 + i as i32 * 44, 488, 36, 30)
+}
+
+/// The sets to choose from, over it: how high each one's picture stands.
+fn of_sets(i: usize) -> Rect {
+    const GAP: i32 = 8;
+    let w = (LAND.2 - (BUILDING_SETS.len() as i32 - 1) * GAP) / BUILDING_SETS.len() as i32;
+    (LAND.0 + i as i32 * (w + GAP), 40, w, 160)
+}
+
+/// A building of the deck where it stands: its place in the team's, its footprint, and the
+/// room around it that it's clicked in.
+struct Standing {
+    at: usize,
+    foot: Rect,
+    room: Rect,
+}
+
+/// The deck's buildings on the land: in a row, or where that's too wide, the hall and the
+/// depot behind the setup's.
+fn standing(f: &Faction) -> Vec<Standing> {
+    let size = |i: usize| (f.buildings[i].size[0] as i32 * TILE_PX, f.buildings[i].size[1] as i32 * TILE_PX);
+    let wide = |row: &[usize]| row.iter().map(|&i| size(i).0).sum::<i32>();
+    let all: Vec<usize> = (0..f.buildings.len()).collect();
+    let least = 14;
+    let fits = |row: &[usize]| wide(row) + (row.len() as i32 + 1) * least <= LAND.2;
+    let back = all.iter().take_while(|&&i| f.buildings[i].start_count > 0 || f.buildings[i].supply_provided > 0.0).count();
+    let rows: Vec<&[usize]> = if fits(&all) { vec![&all] } else { vec![&all[..back], &all[back..]] };
+    let deep = LAND.3 / rows.len() as i32;
+    let mut out = Vec::new();
+    for (r, row) in rows.iter().enumerate() {
+        let gap = ((LAND.2 - wide(row)) / (row.len() as i32 + 1)).clamp(0, 48);
+        let mut x = LAND.0 + (LAND.2 - wide(row) - (row.len() as i32 - 1) * gap) / 2;
+        let top = LAND.1 + r as i32 * deep;
+        // (The tallest hall is just inside the land from the back row.)
+        let base = if rows.len() == 1 { top + deep - 60 } else { LAND.1 + LAND.3 - 16 - (1 - r as i32) * 122 };
+        for &i in *row {
+            let (w, h) = size(i);
+            out.push(Standing { at: i, foot: (x, base - h, w, h), room: (x - gap / 2, top, w + gap, deep) });
+            x += w + gap;
+        }
+    }
+    out
 }
 
 /// The deck's places along the bottom (Henry chose this of three looks, 2026-12-20: "The
@@ -531,7 +603,9 @@ const MENU: Rect = (W - 72, 10, 58, 18);
 /// The strip that says what a card does, under the cards to choose from or the deck.
 const SAYS_Y: i32 = 334;
 const BATTLE: Rect = (W / 2 - 90, 404, 180, 40);
-const AGAIN: Rect = (W / 2 - 60, 452, 120, 22);
+const LOOK: Rect = (W / 2 - 124, 452, 120, 22);
+const AGAIN: Rect = (W / 2 + 4, 452, 120, 22);
+const DONE: Rect = (LAND.0 + LAND.2 - 180, 483, 180, 40);
 const OK: Rect = (W / 2 - 50, H - 46, 100, 26);
 
 impl Draft {
@@ -564,6 +638,9 @@ impl Draft {
             picked: Vec::new(),
             offers: Vec::new(),
             team: 1,
+            look: Look::default(),
+            alone: None,
+            dressed: None,
             pointer: None,
             back: false,
             go: false,
@@ -585,6 +662,21 @@ impl Draft {
             worker: self.worker.map_or(String::new(), |i| self.workers[i].id.clone()),
             cards: self.picked.iter().map(Held::card).collect(),
             team_color: Some(colors::TEAM[self.team].0.to_string()),
+            look: self.look.clone(),
+        }
+    }
+
+    /// Goes to choosing what the deck looks like, or shows what's been chosen.
+    fn dress(&mut self) {
+        match cards::faction(&self.deck()) {
+            Ok(f) => {
+                self.dressed = Some(f);
+                self.stage = Stage::Look;
+            }
+            Err(e) => {
+                self.note = Some(e.to_uppercase());
+                self.stage = Stage::Ready;
+            }
         }
     }
 
@@ -603,6 +695,10 @@ impl Draft {
                 }
                 self.stage = self.after;
             }
+            (DraftAction::Next, Stage::Look) => {
+                (self.alone, self.dressed) = (None, None);
+                self.stage = Stage::Ready;
+            }
             (DraftAction::Next, Stage::Ready) => self.go = true,
             (DraftAction::Setup(i), Stage::Setup) if i < cards::setups().len() => {
                 self.setup = Some(i);
@@ -618,18 +714,33 @@ impl Draft {
                 self.picked.push(pick);
                 self.deal();
                 if self.picked.len() >= DRAFT.len() {
-                    self.stage = Stage::Ready;
+                    self.dress();
                 }
             }
-            (DraftAction::Team(i), s) if s != Stage::Anatomy && i < colors::TEAM.len() => self.team = i,
+            (DraftAction::Set(i), Stage::Look) if i < BUILDING_SETS.len() => {
+                match self.alone.and_then(|b| self.dressed.as_ref()?.buildings.get(b)) {
+                    Some(b) if i == self.look.set => {
+                        self.look.own.remove(&b.id);
+                    }
+                    Some(b) => {
+                        self.look.own.insert(b.id.clone(), i);
+                    }
+                    None => self.look = Look { set: i, ..Look::default() },
+                }
+                self.dress();
+            }
+            (DraftAction::Building(i), Stage::Look) => self.alone = (self.alone != Some(i)).then_some(i),
+            (DraftAction::Team(i), Stage::Look) if i < colors::TEAM.len() => self.team = i,
+            (DraftAction::Look, Stage::Ready) => self.dress(),
             (DraftAction::Explain, s) if s != Stage::Anatomy => {
                 self.after = s;
                 self.stage = Stage::Anatomy;
             }
             (DraftAction::Again, Stage::Ready) => {
-                let (dir, team) = (self.dir.clone(), self.team);
+                let (dir, team, set) = (self.dir.clone(), self.team, self.look.set);
                 *self = Draft::fresh(&dir, if self.trial { self.rng.next_u64() } else { clock_seed() }, self.trial);
                 self.team = team;
+                self.look.set = set;
             }
             (DraftAction::Menu, _) => self.back = true,
             _ => {}
@@ -645,15 +756,19 @@ impl Draft {
         }
         out.push((DraftAction::Menu, MENU));
         out.push((DraftAction::Explain, EXPLAIN));
-        for i in 0..colors::TEAM.len() {
-            out.push((DraftAction::Team(i), swatch(i)));
-        }
         match self.stage {
             Stage::Setup => out.extend((0..cards::setups().len()).map(|i| (DraftAction::Setup(i), of_setups(i)))),
             Stage::Worker => out.extend((0..self.workers.len()).map(|i| (DraftAction::Worker(i), of_three(i)))),
             Stage::Pick => out.extend((0..self.offers.len()).map(|i| (DraftAction::Pick(i), of_three(i)))),
+            Stage::Look => {
+                out.extend((0..BUILDING_SETS.len()).map(|i| (DraftAction::Set(i), of_sets(i))));
+                out.extend(self.dressed.iter().flat_map(standing).map(|s| (DraftAction::Building(s.at), s.room)));
+                out.extend((0..colors::TEAM.len()).map(|i| (DraftAction::Team(i), swatch(i))));
+                out.push((DraftAction::Next, DONE));
+            }
             Stage::Ready => {
                 out.push((DraftAction::Next, BATTLE));
+                out.push((DraftAction::Look, LOOK));
                 out.push((DraftAction::Again, AGAIN));
             }
             Stage::Anatomy => {}
@@ -671,13 +786,14 @@ impl Draft {
         }
     }
 
-    /// A number key: the setup, worker or card in that place, from 1.
+    /// A number key: the setup, worker, card or set of buildings in that place, from 1.
     pub fn number(&mut self, n: usize) {
         let Some(i) = n.checked_sub(1) else { return };
         match self.stage {
             Stage::Setup => self.act(DraftAction::Setup(i)),
             Stage::Worker => self.act(DraftAction::Worker(i)),
             Stage::Pick => self.act(DraftAction::Pick(i)),
+            Stage::Look => self.act(DraftAction::Set(i)),
             Stage::Anatomy | Stage::Ready => {}
         }
     }
@@ -704,8 +820,11 @@ impl Draft {
         // (In another colour than the player's.)
         let their_color = (self.team + 1 + rng.below(colors::TEAM.len() as u64 - 1) as usize) % colors::TEAM.len();
         other.team_color = Some(colors::TEAM[their_color].0.to_string());
-        let theirs = cards::faction(&other)?;
         let map = MAPS[rng.below(MAPS.len() as u64) as usize].0;
+        // (And in another set of buildings.)
+        let sets = BUILDING_SETS.len();
+        other.look.set = (self.look.set + 1 + rng.below(sets as u64 - 1) as usize) % sets;
+        let theirs = cards::faction(&other)?;
         let mut setup: Setup = Play::on_map(Play::setup(0, me, 0, bot, seed), map);
         setup.custom[me as usize - 1] = Some(mine.to_toml());
         setup.custom[2 - me as usize] = Some(theirs.to_toml());
@@ -722,7 +841,11 @@ impl Draft {
     }
 
     pub fn palette(&self) -> Palette {
-        card::palette(self.team, &self.colours())
+        let mut pal = card::palette(self.team, &self.colours());
+        if self.stage == Stage::Look && let Some(land) = land() {
+            land.set_palette(&mut pal);
+        }
+        pal
     }
 
     /// The colours for the creatures on the screen: those offered and those picked, or the one
@@ -734,6 +857,9 @@ impl Draft {
                 f.show(&mut shown);
             }
             return Colours::of(&shown);
+        }
+        if self.stage == Stage::Look {
+            return sets_colours().0.clone();
         }
         let deck = Deck::default();
         let offered = if self.stage == Stage::Pick { &self.offers[..] } else { &[] };
@@ -787,9 +913,68 @@ impl Draft {
                 }
                 self.draw_places(fb);
             }
+            Stage::Look => self.draw_look(fb),
             Stage::Ready => self.draw_deck(fb),
             Stage::Anatomy => {}
         }
+    }
+
+    /// The sets of buildings, the deck's buildings on the land, and the team colours. With a
+    /// building chosen by itself, the sets show theirs for it.
+    fn draw_look(&self, fb: &mut Framebuffer) {
+        let Some(f) = &self.dressed else { return };
+        let ((_, tables), land) = (sets_colours(), land());
+        let alone = self.alone.and_then(|i| f.buildings.get(i));
+        let worn = alone.map_or_else(|| self.look.own.is_empty().then_some(self.look.set), |b| Some(self.look.set_of(&b.id)));
+        let from = (LAND_MAP.2.0 * TILE_PX, LAND_MAP.2.1 * TILE_PX);
+        let floor = |fb: &mut Framebuffer, (x, y, w, h): Rect| match &land {
+            Some(l) => l.draw_part(fb, (from.0 + x - LAND.0, from.1 + y - of_sets(0).1), (x, y, w, h)),
+            None => fb.fill_rect(x, y, w, h, palette::PANEL_DARK),
+        };
+        for (i, set) in BUILDING_SETS.iter().enumerate() {
+            let r @ (x, y, w, h) = of_sets(i);
+            floor(fb, r);
+            let p = alone.map_or(&set.hall, |b| cards::picture(f, b, set));
+            buildings::stand(fb, p.name, &tables[p.name], (x + w / 2, y + h - 18));
+            fb.fill_rect(x, y + h - 14, w, 14, palette::PANEL_DARK);
+            let (chosen, lit) = (worn == Some(i), self.over(r));
+            let name = set.name.to_uppercase();
+            text(fb, x + (w - text_width(&name)) / 2, y + h - 10, &name, if chosen || lit { palette::WHITE } else { palette::TEXT_DIM });
+            fb.rect_outline(x, y, w, h, if chosen || lit { palette::WHITE } else { palette::PANEL_LIGHT });
+            if chosen {
+                fb.rect_outline(x - 1, y - 1, w + 2, h + 2, palette::WHITE);
+                fb.rect_outline(x + 1, y + 1, w - 2, h - 2, palette::WHITE);
+            }
+        }
+        floor(fb, LAND);
+        let all = standing(f);
+        for s in &all {
+            let (b, (x, y, w, h)) = (&f.buildings[s.at], s.foot);
+            // (Two lines around the one chosen, one around the one under the pointer.)
+            for d in 1..=if self.alone == Some(s.at) { 2 } else { self.over(s.room) as i32 } {
+                fb.rect_outline(x - d, y - d, w + 2 * d, h + 2 * d, palette::WHITE);
+            }
+            let p = cards::picture(f, b, &BUILDING_SETS[self.look.set_of(&b.id)]);
+            buildings::stand(fb, p.name, &tables[p.name], (x + w / 2, y + h));
+        }
+        for s in &all {
+            let (x, y, w, h) = s.foot;
+            let name = f.buildings[s.at].name.to_uppercase();
+            let (tw, lit) = (text_width(&name), self.alone == Some(s.at) || self.over(s.room));
+            fb.fill_rect(x + (w - tw) / 2 - 3, y + h + 3, tw + 6, 11, palette::PANEL_DARK);
+            text(fb, x + (w - tw) / 2, y + h + 5, &name, if lit { palette::WHITE } else { palette::TEXT_DIM });
+        }
+        for i in 0..colors::TEAM.len() {
+            let (x, y, w, h) = swatch(i);
+            fb.fill_rect(x, y, w, h, colors::team_index(i));
+            let chosen = i == self.team;
+            fb.rect_outline(x, y, w, h, if chosen || self.over((x, y, w, h)) { palette::WHITE } else { palette::BLACK });
+            if chosen {
+                fb.rect_outline(x - 1, y - 1, w + 2, h + 2, palette::WHITE);
+                fb.rect_outline(x - 2, y - 2, w + 4, h + 4, palette::WHITE);
+            }
+        }
+        button(fb, DONE, "DONE", true, self.over(DONE));
     }
 
     /// Whether the pointer is in a rectangle.
@@ -797,7 +982,7 @@ impl Draft {
         self.pointer.is_some_and(|p| inside(r, p))
     }
 
-    /// The line along the top: what's being chosen, the team colours, `?` and MENU.
+    /// The line along the top: what's being chosen, `?` and MENU.
     fn draw_top(&self, fb: &mut Framebuffer) {
         match self.stage {
             Stage::Setup => {
@@ -833,19 +1018,13 @@ impl Draft {
                 }
                 text(fb, x + 12, 16, &format!("{} / {}", self.picked.len() + 1, DRAFT.len()), palette::TEXT_DIM);
             }
+            Stage::Look => {
+                text_scaled(fb, 24, 12, "BUILDINGS", palette::WHITE, 2);
+            }
             Stage::Ready => {
                 text_scaled(fb, 24, 12, "DECK", palette::WHITE, 2);
             }
             Stage::Anatomy => {}
-        }
-        for (i, _) in colors::TEAM.iter().enumerate() {
-            let (x, y, w, h) = swatch(i);
-            fb.fill_rect(x, y, w, h, colors::team_index(i));
-            let chosen = i == self.team;
-            fb.rect_outline(x, y, w, h, if chosen { palette::WHITE } else { palette::BLACK });
-            if chosen {
-                fb.rect_outline(x - 1, y - 1, w + 2, h + 2, palette::WHITE);
-            }
         }
         button(fb, EXPLAIN, "?", false, self.over(EXPLAIN));
         button(fb, MENU, "MENU", false, self.over(MENU));
@@ -978,6 +1157,7 @@ impl Draft {
         fb.rect_outline(x, y, w, h, palette::WHITE);
         let label = "BATTLE";
         text_scaled(fb, x + (w - 3 * text_width(label)) / 2, y + (h - 21) / 2, label, if lit { palette::BLACK } else { palette::WHITE }, 3);
+        button(fb, LOOK, "BUILDINGS", false, self.over(LOOK));
         button(fb, AGAIN, "NEW DRAFT", false, self.over(AGAIN));
         let said = match self.result {
             Some(Result_::Won) => Some(("WON", palette::HP_GOOD)),
@@ -1098,6 +1278,25 @@ impl Draft {
     }
 }
 
+/// The map the deck's buildings stand on while they're chosen.
+fn land() -> Option<Arc<MapArt>> {
+    MapArt::load(LAND_MAP.0, LAND_MAP.1)
+}
+
+/// Every set's pictures' colours, together (so a colour doesn't shift as another set is
+/// chosen), and what each picture is drawn with in them, by its name.
+fn sets_colours() -> &'static (Arc<Colours>, BTreeMap<&'static str, Vec<Index>>) {
+    static S: OnceLock<(Arc<Colours>, BTreeMap<&'static str, Vec<Index>>)> = OnceLock::new();
+    S.get_or_init(|| {
+        let mut shown = Shown::default();
+        let names: Vec<&'static str> = BUILDING_SETS.iter().flat_map(|s| s.pictures()).map(|p| p.name).collect();
+        names.iter().for_each(|n| buildings::show_picture(&mut shown, n));
+        let colours = Colours::of(&shown);
+        let tables = names.into_iter().map(|n| (n, buildings::table_of(&colours, n))).collect();
+        (colours, tables)
+    })
+}
+
 /// A white edge around a card, for the one under the pointer.
 fn edge(fb: &mut Framebuffer, x: i32, y: i32) {
     fb.fill_rect(x - 2, y + 2, CARD_W + 4, CARD_H - 4, palette::WHITE);
@@ -1135,13 +1334,17 @@ mod tests {
             assert!(d.offers.iter().all(|c| c.card().rarity() == rarity), "pick {k} is of one rarity");
             d.act(DraftAction::Pick(k % OFFERED));
         }
+        // What it looks like: its buildings and colour.
+        assert_eq!(d.stage, Stage::Look);
+        d.act(DraftAction::Team(4));
+        d.act(DraftAction::Set(2));
+        d.act(DraftAction::Next);
         assert_eq!(d.stage, Stage::Ready);
         let deck = d.deck();
         assert_eq!((deck.setup, &deck.worker), (2, &cards::workers()[1].id));
         assert_eq!(deck.cards.len(), DRAFT.len());
         assert_eq!(deck.cards.iter().map(|c| c.rarity()).collect::<Vec<_>>(), DRAFT);
         // The deck is a team, and the battle starts with it on the player's side.
-        d.act(DraftAction::Team(4));
         d.act(DraftAction::Next);
         assert!(d.go);
         let play = d.battle().expect("the battle starts");
@@ -1152,11 +1355,15 @@ mod tests {
         let theirs = &play.game.factions[play.game.players[2 - play.me as usize].faction];
         assert_eq!(theirs.units.len() + theirs.buildings.iter().map(|b| b.research.len()).sum::<usize>(), 1 + DRAFT.len());
         assert_ne!(theirs.faction.team_color, mine.faction.team_color);
+        // Each side's hall is its own set's.
+        let hall = |f: &Faction| f.buildings.iter().find(|b| b.id == "hall").unwrap().sprite.clone();
+        assert_eq!(hall(mine).as_deref(), Some("sun_gate"));
+        assert_ne!(hall(theirs), hall(mine));
         // Over, it's the deck again, saying how it went; a new draft starts from the setup.
         d.finished(Some(Result_::Won));
         assert_eq!((d.stage, d.result), (Stage::Ready, Some(Result_::Won)));
         d.act(DraftAction::Again);
-        assert_eq!((d.stage, d.result, d.team), (Stage::Setup, None, 4));
+        assert_eq!((d.stage, d.result, d.team, d.look.set), (Stage::Setup, None, 4, 2));
         assert!(d.deck().cards.is_empty());
     }
 
@@ -1179,7 +1386,9 @@ mod tests {
             }
             d.act(DraftAction::Pick(k % OFFERED));
         }
-        assert_eq!(d.stage, Stage::Ready);
+        assert_eq!(d.stage, Stage::Look);
+        d.draw(&mut fb);
+        d.act(DraftAction::Next);
         d.draw(&mut fb);
         let ids: Vec<String> = d.deck().cards.iter().filter(|c| c.unit().is_none()).map(|c| c.id()).collect();
         assert_eq!(ids.len(), 3);
@@ -1260,10 +1469,93 @@ mod tests {
         for _ in DRAFT {
             d.act(DraftAction::Pick(0));
         }
+        assert_eq!(d.stage, Stage::Look);
+        check(&d);
+        d.act(DraftAction::Next);
         check(&d);
         d.act(DraftAction::Explain);
         check(&d);
         assert!(spread_x(0) >= 0 && spread_x(DRAFT.len()) + CARD_W <= W);
+    }
+
+    /// A draft on a setup, with its cards picked: at choosing what it looks like.
+    fn picked(setup: usize, seed: u64) -> Draft {
+        let mut d = Draft::trial(&dir(), seed);
+        d.act(DraftAction::Setup(setup));
+        d.act(DraftAction::Worker(0));
+        for _ in DRAFT {
+            d.act(DraftAction::Pick(seed as usize % OFFERED));
+        }
+        assert_eq!(d.stage, Stage::Look);
+        d
+    }
+
+    /// The deck's buildings stand on the land in every setup and set, none over another, each
+    /// with its name's room under it and all of its picture on the land.
+    #[test]
+    fn the_decks_buildings_stand_on_the_land() {
+        let inside = |(x, y, w, h): Rect| x >= LAND.0 && y >= LAND.1 && x + w <= LAND.0 + LAND.2 && y + h <= LAND.1 + LAND.3;
+        for (setup, set, seed) in (0..cards::setups().len()).flat_map(|k| (0..BUILDING_SETS.len()).flat_map(move |s| (1..=6).map(move |i| (k, s, i)))) {
+            let mut d = picked(setup, seed);
+            d.act(DraftAction::Set(set));
+            let f = d.dressed.as_ref().unwrap();
+            let all = standing(f);
+            assert_eq!(all.len(), f.buildings.len());
+            let say = format!("{}, {}, seed {seed}", cards::setups()[setup].id, BUILDING_SETS[set].name);
+            for s in &all {
+                let (x, y, w, h) = s.foot;
+                let name = &f.buildings[s.at].name;
+                assert!(inside(s.foot) && inside(s.room), "{say}: {name}");
+                assert!(s.room.0 <= x && x + w <= s.room.0 + s.room.2, "{say}: {name}");
+                assert!(text_width(&name.to_uppercase()) + 6 <= s.room.2, "{say}: {name}");
+                // (Its picture's top.)
+                let tall = buildings::height(f.buildings[s.at].sprite.as_deref().unwrap_or(BUILDING_SETS[0].hall.name));
+                assert!(y + h - tall >= LAND.1, "{say}: {name} is {tall} high");
+            }
+            apart(&all.iter().map(|s| s.foot).collect::<Vec<_>>());
+            apart(&all.iter().map(|s| s.room).collect::<Vec<_>>());
+        }
+    }
+
+    /// A set is for the whole base, or for one building chosen first, and what's on the
+    /// screen is what the battle has.
+    #[test]
+    fn a_set_is_for_every_building_or_for_the_one_chosen() {
+        let mut d = picked(0, 3);
+        let click = |d: &mut Draft, a: DraftAction| {
+            let r = d.targets().into_iter().find(|t| t.0 == a).unwrap().1;
+            d.left_down((r.0 + r.2 / 2, r.1 + r.3 / 2));
+        };
+        let sets = |d: &Draft| d.dressed.as_ref().unwrap().buildings.iter().map(|b| {
+            let name = b.sprite.as_deref();
+            name.map_or(0, |n| BUILDING_SETS.iter().position(|s| s.pictures().iter().any(|p| p.name == n)).unwrap())
+        }).collect::<Vec<_>>();
+        assert_eq!(sets(&d), [0; 5]);
+        click(&mut d, DraftAction::Set(1));
+        assert_eq!(sets(&d), [1; 5]);
+        click(&mut d, DraftAction::Building(2));
+        click(&mut d, DraftAction::Set(4));
+        assert_eq!(sets(&d), [1, 1, 4, 1, 1]);
+        // Back in the base's set, and out again.
+        click(&mut d, DraftAction::Set(1));
+        assert!(d.look.own.is_empty());
+        click(&mut d, DraftAction::Set(2));
+        click(&mut d, DraftAction::Building(0));
+        click(&mut d, DraftAction::Set(3));
+        assert_eq!(sets(&d), [3, 1, 2, 1, 1]);
+        // It's as it was left when it's come back to, and the battle has it.
+        let left = d.deck().look;
+        click(&mut d, DraftAction::Next);
+        click(&mut d, DraftAction::Look);
+        assert_eq!((d.stage, d.alone, d.deck().look), (Stage::Look, None, left));
+        let shown: Vec<_> = d.dressed.as_ref().unwrap().buildings.iter().map(|b| (b.sprite.clone(), b.size)).collect();
+        let play = d.battle_as(5, 1).unwrap();
+        let mine = &play.game.factions[play.game.player(1).faction];
+        assert_eq!(mine.buildings.iter().map(|b| (b.sprite.clone(), b.size)).collect::<Vec<_>>(), shown);
+        // With none chosen by itself, a set is for all of them again.
+        click(&mut d, DraftAction::Set(0));
+        assert_eq!(sets(&d), [0; 5]);
+        assert!(d.look.own.is_empty());
     }
 
     fn apart(rects: &[Rect]) {
@@ -1401,6 +1693,7 @@ mod tests {
         while d.stage == Stage::Pick {
             d.act(DraftAction::Pick(0));
         }
+        d.act(DraftAction::Next);
         d.hover(None);
         assert_eq!(strip(&d, x, under), 0);
         for i in 0..=DRAFT.len() {

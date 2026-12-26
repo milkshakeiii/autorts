@@ -38,6 +38,7 @@ use std::sync::{Mutex, OnceLock};
 
 use serde::Deserialize;
 
+use crate::art::{BUILDING_SETS, BuildingPicture, BuildingSet};
 use crate::data::{
     Ability, Area, AreaShape, Attack, AttackType, Building, Cost, Defenses, Effect, Faction, MIN_SPEED, MOST_DEFENSE, MOST_RANGE, Mana, Movement, RULES_TOML, Research, ResearchEffect, Rules, Stat, Targets,
     Unit,
@@ -700,7 +701,7 @@ impl SocketSetup {
                 let place = |ps: Vec<usize>| ps.into_iter().map(|p| p - 1).collect();
                 groups.push(Group { at, research: g.research, needs: g.needs, picks: place(g.picks), from: place(g.from) });
             }
-            size_rooms(&mut base, &groups);
+            dress(&mut base, &Look::default())?;
             out.push(SocketSetup { id: w.id, name: w.name, base, groups });
         }
         Ok(out)
@@ -718,32 +719,57 @@ pub fn workers() -> &'static [Unit] {
     &setups()[0].base.units
 }
 
-/// The room a setup's building takes: the size of the picture it's drawn as (Henry,
-/// 2026-12-21: "the other buildings are weird too so we can fix them when we do the full
-/// socket-based draft rule set"). The picture is chosen by what the building trains (`role`
-/// in the client's `unit_art/buildings.rs`): the roost for one whose units all fly, the beast
-/// den for one that trains a big walker, the warren for the rest, and the observatory for one
-/// that trains nothing.
-fn room(f: &Faction, b: &Building) -> [u32; 2] {
-    let trained: Vec<&Unit> = b.trains.iter().filter_map(|t| f.units.iter().find(|u| u.id == *t)).collect();
-    let flies = |u: &Unit| u.movement.contains(&Movement::Fly);
-    if trained.is_empty() {
-        [3, 3]
-    } else if trained.iter().all(|u| flies(u)) {
-        [2, 2]
-    } else if trained.iter().any(|u| !flies(u) && crate::art::form(&u.sprite, false).radius as i32 >= crate::art::BIG_RADIUS) {
-        [4, 3]
-    } else {
-        [3, 2]
+/// How a deck's buildings are drawn: a set of pictures, by its place in `BUILDING_SETS`, and
+/// the buildings in another set than the rest, by their ids. (Henry, 2026-12-25: "a
+/// customization screen after the draft is done where you choose your buildings and team
+/// color".)
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Look {
+    pub set: usize,
+    pub own: BTreeMap<String, usize>,
+}
+
+impl Look {
+    /// The set a building is in.
+    pub fn set_of(&self, building: &str) -> usize {
+        self.own.get(building).copied().unwrap_or(self.set)
     }
 }
 
-/// Gives each of a setup's own buildings its room.
-fn size_rooms(f: &mut Faction, groups: &[Group]) {
-    let sizes: Vec<[u32; 2]> = f.buildings.iter().map(|b| if groups.iter().any(|g| g.opened_by() == b.id) { room(f, b) } else { b.size }).collect();
-    for (b, size) in f.buildings.iter_mut().zip(sizes) {
-        b.size = size;
+/// The picture a set has for a building of a deck's team, by what the building is for. (The
+/// client picks one for a building that's given none by the same rule, `role` in its
+/// `unit_art/buildings.rs`, in the first set.)
+pub fn picture(f: &Faction, b: &Building, set: &'static BuildingSet) -> &'static BuildingPicture {
+    let trained: Vec<&Unit> = b.trains.iter().filter_map(|t| f.units.iter().find(|u| u.id == *t)).collect();
+    let flies = |u: &Unit| u.movement.contains(&Movement::Fly);
+    if !b.dropoff.is_empty() {
+        &set.hall
+    } else if trained.is_empty() {
+        if b.supply_provided > 0.0 { &set.supply } else { &set.research }
+    } else if trained.iter().all(|u| flies(u)) {
+        &set.flying
+    } else if trained.iter().any(|u| !flies(u) && crate::art::form(&u.sprite, false).radius as i32 >= crate::art::BIG_RADIUS) {
+        &set.heavy
+    } else {
+        &set.training
     }
+}
+
+/// Gives each of a deck's buildings its picture, and the room it takes: the size of that
+/// picture (Henry, 2026-12-21: "the other buildings are weird too so we can fix them when we
+/// do the full socket-based draft rule set").
+fn dress(f: &mut Faction, look: &Look) -> Result<(), String> {
+    let mut pictures = Vec::new();
+    for b in &f.buildings {
+        let set = look.set_of(&b.id);
+        pictures.push(picture(f, b, BUILDING_SETS.get(set).ok_or_else(|| format!("no building set {set}"))?));
+    }
+    for (b, p) in f.buildings.iter_mut().zip(pictures) {
+        b.size = p.size;
+        // (Given none, it's drawn in the first set.)
+        b.sprite = (look.set_of(&b.id) > 0).then(|| p.name.to_string());
+    }
+    Ok(())
 }
 
 /// The rarity of the cards a building of a deck's team opens: those it trains, or, if it
@@ -1213,14 +1239,15 @@ pub fn offer_research(rng: &mut Rng, rarity: Rarity, n: usize, units: &[Card]) -
     out
 }
 
-/// A deck: its setup, by its place in `setups`, the worker chosen, by its id, and the cards,
-/// in the order they were picked.
+/// A deck: its setup, by its place in `setups`, the worker chosen, by its id, the cards, in
+/// the order they were picked, and how it looks.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Deck {
     pub setup: usize,
     pub worker: String,
     pub cards: Vec<Pick>,
     pub team_color: Option<String>,
+    pub look: Look,
 }
 
 impl Deck {
@@ -1350,7 +1377,7 @@ pub fn faction(deck: &Deck) -> Result<Faction, String> {
             }
         }
     }
-    size_rooms(&mut f, &setup.groups);
+    dress(&mut f, &deck.look)?;
     Ok(f)
 }
 
@@ -1851,6 +1878,33 @@ mod tests {
         }
     }
 
+    /// A deck's buildings are given its set's pictures and are their size, one in a set of its
+    /// own that set's; in the first set they're given none. Nothing else about the team is the
+    /// set's.
+    #[test]
+    fn a_deck_wears_its_buildings_set() {
+        for setup in 0..setups().len() {
+            let deck = Deck::drafted_on(setup, 7);
+            let plain = faction(&deck).unwrap();
+            assert!(plain.buildings.iter().all(|b| b.sprite.is_none()));
+            for set in 0..BUILDING_SETS.len() {
+                let (one, other) = (plain.buildings.last().unwrap().id.clone(), (set + 1) % BUILDING_SETS.len());
+                let look = Look { set, own: [(one.clone(), other)].into() };
+                let mut f = faction(&Deck { look, ..deck.clone() }).unwrap();
+                for (b, was) in f.buildings.iter().zip(&plain.buildings) {
+                    let wears = if b.id == one { other } else { set };
+                    let p = picture(&plain, was, &BUILDING_SETS[wears]);
+                    assert_eq!((b.size, b.sprite.as_deref()), (p.size, (wears > 0).then_some(p.name)), "{} in the {}'", b.id, BUILDING_SETS[wears].name);
+                }
+                for (b, was) in f.buildings.iter_mut().zip(&plain.buildings) {
+                    (b.size, b.sprite) = (was.size, None);
+                }
+                assert_eq!(f.to_toml(), plain.to_toml());
+            }
+        }
+        assert!(faction(&Deck { look: Look { set: BUILDING_SETS.len(), ..Look::default() }, ..Deck::drafted(1) }).is_err());
+    }
+
     /// Research is only offered for an adjective or a family there are two cards of, and
     /// range only where at least half of those it helps shoot; each offer does something
     /// else, and there are always three.
@@ -1898,7 +1952,7 @@ mod tests {
                 study("war_drums", ""), made("bullfrog", "swift", Uncommon), study("great_armor", ""),
                 made("treefrog_air", "wild", Common), made("salamander", "wild", Common), study("family_reach", "amphibians"),
             ],
-            team_color: None,
+            ..Deck::default()
         };
         let f = faction(&deck).unwrap();
         let b = f.buildings.iter().find(|b| b.id == "workshop").unwrap();

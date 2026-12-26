@@ -267,6 +267,16 @@ impl MapArt {
         self.mini[ty * (self.w / TILE_PX as usize) + tx]
     }
 
+    /// Draws a part of the map, from a world pixel, into a rectangle of the screen.
+    pub fn draw_part(&self, fb: &mut Framebuffer, from: (i32, i32), (x, y, w, h): (i32, i32, i32, i32)) {
+        for (dx, dy) in (0..h).flat_map(|dy| (0..w).map(move |dx| (dx, dy))) {
+            let (wx, wy) = (from.0 + dx, from.1 + dy);
+            if (0..self.w as i32).contains(&wx) && (0..self.h as i32).contains(&wy) {
+                fb.set_ground(x + dx, y + dy, self.at(wx as usize, wy as usize));
+            }
+        }
+    }
+
     /// Draws the camera's view of the map into the top of the framebuffer.
     pub fn draw(&self, fb: &mut Framebuffer, cam: Camera) {
         let x0 = cam.x.clamp(0, self.w as i32) as usize;

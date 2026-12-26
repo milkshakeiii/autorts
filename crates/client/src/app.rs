@@ -2,7 +2,8 @@
 //!
 //! It runs a scene (see `scene`): by default the start screen, then matches.
 //!
-//! Keys: the arrow keys scroll, F11 switches between fullscreen and a window. Esc
+//! Keys: the arrow keys scroll, F11 (or Control, Cmd and F, as on a Mac, where F11 is the
+//! system's) switches between fullscreen and a window. Esc
 //! quits from the start screen, a replay or a demo; in a match it cancels, or
 //! leaves the match.
 //! The pointer scrolls at the screen's edges, and a click or drag on the minimap moves
@@ -63,6 +64,8 @@ pub struct App {
     next_tick: Instant,
     tick: Duration,
     focused: bool,
+    /// Control and Cmd are both held.
+    ctrl_cmd: bool,
 }
 
 impl App {
@@ -79,6 +82,14 @@ impl App {
             next_tick: Instant::now(),
             tick: Duration::from_nanos(1_000_000_000 / TICKS_PER_SECOND as u64),
             focused: true,
+            ctrl_cmd: false,
+        }
+    }
+
+    fn switch_fullscreen(&self) {
+        if let Some(g) = &self.gfx {
+            let full = g.window.fullscreen().is_some();
+            g.window.set_fullscreen(if full { None } else { Some(Fullscreen::Borderless(None)) });
         }
     }
 
@@ -302,6 +313,7 @@ impl ApplicationHandler for App {
         match event {
             WindowEvent::ModifiersChanged(m) => {
                 let st = m.state();
+                self.ctrl_cmd = st.control_key() && st.super_key();
                 // Cmd counts as Ctrl on a Mac.
                 self.scene.set_modifiers(st.shift_key(), st.control_key() || st.super_key());
             }
@@ -325,6 +337,12 @@ impl ApplicationHandler for App {
                 let down = event.state == ElementState::Pressed;
                 if let PhysicalKey::Code(code) = event.physical_key {
                     use crate::play::Key;
+                    if code == KeyCode::KeyF && self.ctrl_cmd {
+                        if down && !event.repeat {
+                            self.switch_fullscreen();
+                        }
+                        return;
+                    }
                     // Typing: the notes after a match take what's typed, with
                     // Backspace and Enter, and repeats.
                     if down && self.scene.takes_text() {
@@ -389,12 +407,7 @@ impl ApplicationHandler for App {
                         KeyCode::ArrowUp | KeyCode::KeyW => self.input.up = down,
                         KeyCode::ArrowDown | KeyCode::KeyS => self.input.down = down,
                         KeyCode::Escape if down => el.exit(),
-                        KeyCode::F11 if down && !event.repeat => {
-                            if let Some(g) = &self.gfx {
-                                let full = g.window.fullscreen().is_some();
-                                g.window.set_fullscreen(if full { None } else { Some(Fullscreen::Borderless(None)) });
-                            }
-                        }
+                        KeyCode::F11 if down && !event.repeat => self.switch_fullscreen(),
                         _ => {}
                     }
                 }

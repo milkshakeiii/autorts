@@ -19,7 +19,7 @@
 //!   creatures, or cards by name, `creature:palette:rarity` with commas between
 //!   (`toad:wild:common,raptor:fiery:rare`).
 //! - `--draft`: the card draft: a worker, twelve cards, a battle. `--draft-at anatomy|worker|
-//!   pick|pick:N|deck` is one of its screens, saving nothing and the same every time for a
+//!   pick|pick:N|buildings|deck` is one of its screens, saving nothing and the same every time for a
 //!   `--seed`, with `--click X,Y` and `--hover X,Y` acting on it.
 //! - `--campaign`: the campaign, where it was left: the card of the level it's at.
 //! - `--level ID`: a level of the campaign by itself (`p`, `1` to `12`, `r`; level 4 is
@@ -200,7 +200,7 @@ fn main() -> ExitCode {
                 Err(_) => return fail("--ticks needs a whole number"),
             },
             "-h" | "--help" => {
-                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --draft | --draft-at anatomy|worker|pick|pick:N|deck [--seed N] [--click X,Y]... [--hover X,Y] | --cards palettes|CREATURE:PALETTE:RARITY,... | --campaign | --level ID [--click X,Y]... | --campaign-at ID [--team [--select ID]] [--click X,Y]... | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|cave|arena|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
+                println!("autorts [REPLAY_FILE | --replay FILE_OR_SETUP | --play terran|zerg | --draft | --draft-at anatomy|setup|worker|pick|pick:N|buildings|deck [--seed N] [--click X,Y]... [--hover X,Y] | --cards palettes|CREATURE:PALETTE:RARITY,... | --campaign | --level ID [--click X,Y]... | --campaign-at ID [--team [--select ID]] [--click X,Y]... | --factions last|new|terran|zerg|base-N|example-N|FILE [--select ID [--open-unit]] [--click X,Y]... [--hover X,Y] [--wheel N] | --watch [--seed N] | --economy | --movement | --sprites [--beetle | --beetle1 | --pair] | --sandbox | --showcase [--beetle] | --walks | --fight N | --dinosaurs | --map PATH] [--terrain own|moon|prehistoric|cave|arena|plain] [--fog] [--screenshot PATH | --frames DIR [--every N]] [--size WxH] [--camera X,Y] [--ticks N]");
                 return ExitCode::SUCCESS;
             }
             // A file on its own, as when one is dropped on the program: a replay.
@@ -278,9 +278,9 @@ fn main() -> ExitCode {
             let picks = match at.as_str() {
                 "anatomy" | "setup" | "worker" => 0,
                 "pick" => 1,
-                "deck" => autorts_sim::cards::DRAFT.len() + 1,
+                "buildings" | "deck" => autorts_sim::cards::DRAFT.len() + 1,
                 t if t.starts_with("pick:") => t[5..].parse().unwrap_or(1),
-                _ => return fail("--draft-at needs anatomy, setup, worker, pick, pick:N or deck"),
+                _ => return fail("--draft-at needs anatomy, setup, worker, pick, pick:N, buildings or deck"),
             };
             // The first setup, or the one `--setup` names.
             let all = autorts_sim::cards::setups();
@@ -297,6 +297,10 @@ fn main() -> ExitCode {
                 for _ in 1..picks {
                     d.act(DraftAction::Pick(0));
                 }
+            }
+            // (Past what it looks like.)
+            if at == "deck" {
+                d.act(DraftAction::Next);
             }
             for &p in &clicks {
                 d.hover(Some(p));

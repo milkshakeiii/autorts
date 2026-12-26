@@ -999,6 +999,8 @@ fn a_match_is_drawn_on_its_maps_art() {
     g.see_now();
     g.world.units.retain(|u| u.id != far);
     g.see_now();
+    let mut unfogged = Framebuffer::new();
+    crate::view::draw_match(&mut unfogged, &g, cam, None, &art, &[]);
     let mut fb = Framebuffer::new();
     crate::view::draw_match(&mut fb, &g, cam, Some(1), &art, &[]);
     let (mut clear, mut remembered, mut never) = (0, 0, 0);
@@ -1006,7 +1008,12 @@ fn a_match_is_drawn_on_its_maps_art() {
         for tx in 16..46 {
             let (sx, sy) = ((tx * TILE_PX - cam.x + 5) as usize, (ty * TILE_PX - cam.y + 5) as usize);
             let (p, c) = (fb.get(sx, sy), fb.ground[sy * FB_W + sx]);
-            let own = ground.at(cam.x as usize + sx, cam.y as usize + sy);
+            // A pad tints the ground before fog is applied, including on a dry node.
+            let own = if g.world.map.tile(tx as usize, ty as usize) == autorts_sim::map::Tile::Energy {
+                unfogged.ground[sy * FB_W + sx]
+            } else {
+                ground.at(cam.x as usize + sx, cam.y as usize + sy)
+            };
             if g.visible(1, tx, ty) {
                 clear += 1;
                 assert!(p != palette::GROUND || c == own);

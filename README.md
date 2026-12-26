@@ -16,7 +16,7 @@ Henry is designing this one himself, working together with Claude; it is not an 
 
 ## Playing it
 
-The Windows playtest build is on the [playtest release](https://github.com/milkshakeiii/autorts/releases/tag/playtest): download `autorts-playtest-windows.zip`, unzip it, and double-click `autorts.exe`. It's rebuilt by GitHub whenever the game's code or data changes on `main` ([`.github/workflows/playtest.yml`](.github/workflows/playtest.yml)). [`playtest/README.txt`](playtest/README.txt), which comes in the zip, says how to play.
+The Windows playtest build is on the [playtest release](https://github.com/milkshakeiii/autorts/releases/tag/playtest): download `autorts-playtest-windows.zip`, unzip it, and double-click `autorts.exe`. It can be older than `main`: GitHub rebuilds it only when someone starts [`.github/workflows/playtest.yml`](.github/workflows/playtest.yml), from the Actions page or with `gh workflow run playtest.yml`. [`playtest/README.txt`](playtest/README.txt), which comes in the zip, says how to play.
 
 Each match's replay and notes are saved in a `replays` folder beside the program: `match-001.replay` and `match-001.notes.txt`, and so on. Dropping a replay on `autorts.exe` plays it.
 

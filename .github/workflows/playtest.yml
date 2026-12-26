@@ -1,20 +1,11 @@
 # Builds the Windows playtest build and puts it on the "playtest" release, as
-# autorts-playtest-windows.zip, whenever the game's code or data changes on main.
+# autorts-playtest-windows.zip. It runs only when someone starts it: on GitHub's Actions
+# page ("Run workflow"), or with `gh workflow run playtest.yml`.
 # The test and build logs go on the release too, so they can be read without
 # signing in to GitHub.
 name: Windows playtest build
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "crates/**"
-      - "data/**"
-      - "maps/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "playtest/**"
-      - ".github/workflows/playtest.yml"
   workflow_dispatch:
 
 permissions:

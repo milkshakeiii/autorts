@@ -69,6 +69,10 @@ Shown Claude's draft of who has which ability, with a charge for the dinosaurs a
 
 > let's formalize the role distinctions and think about whether we can use things from one set as prerequesites for other sets.
 
+Shown five roles, with research held only by research buildings:
+
+> I think we want to leave it open that we might put research on town halls and productions
+
 ## Decided
 
 **The match**
@@ -242,17 +246,20 @@ Digging in needs no new rule: it's how the test faction's Siege Tank works, a ch
 
 ## Roles
 
-*Claude's draft*, 2026-12-27, not agreed. Every building has exactly one role, and each role is the only one that can do its thing:
+*Claude's draft*, 2026-12-27, not agreed but for one thing of Henry's: **research may go on town halls and production buildings too**. So a role isn't what a building is allowed to do. It's what the building counts as when something asks for it. Every building has exactly one, printed on its card, and nothing added to it later changes it:
 
-| Role | Only it can | What it counts for when something asks for it |
+| Role | What it's mainly for | What it counts for when something asks for it |
 |---|---|---|
-| Town hall | have levels, from upgrade cards | its level |
-| Production | train creatures: creature cards go on it | 1 |
-| Research | hold research: research cards go on it | 1 |
-| Tower | shoot | can't be asked for |
-| Support | none of the above: it's there for its supply, holo points or sight | can't be asked for |
+| Town hall | Paying the most holo points. The only role with levels, from upgrade cards | its level |
+| Production | Training creatures. The only role creature cards go on | 1 |
+| Research | Research, with nothing else to hold up | 1 |
+| Tower | Shooting | can't be asked for |
+| Support | None of the above: its supply, holo points or sight | can't be asked for |
 
-- Holo points, supply, sight, toughness and cost aren't roles. Any building can have them.
+- Holo points, supply, sight, toughness, cost and research aren't roles. Any building can have them.
+- **A Warren with a research on it is still a production building**, and doesn't count as research for a Beast Den.
+- **Why have research buildings at all, then:** a building that's researching can't train anything until it's done (the game's rule now), so research on a Warren holds up its creatures, and on a Great Nest its workers. A research building holds up nothing, and it's what deeper buildings ask for.
+- A research card would say which roles it can go on, as a creature card goes by its set.
 - **Being a base isn't a role either**: any building on a base spot is one.
 - **Each kind of building counts once**, however many of it stand, as each kind pays holo points once. (So a second Great Nest isn't a second level, which Claude had suggested before. The bot puts up four or five Halls by minute six, and whatever asked for levels would soon have them for nothing.)
 - **A building's depth is how much it asks for, added up**: 0 for one that asks for nothing, 3 for one that asks for two town hall levels and a research building. That's the number the depth rule prices creatures by.

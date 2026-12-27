@@ -31,6 +31,8 @@ Then, told that four copies of a Hall leave most first hands without one, and as
 
 > Well I think the assumption to remove here is that the town hall has to be the first building you build. You just need some way of having workers drop off resources. We could have any building built on an on-map town hall spot gain the ability to train a basic worker and be a resource dropoff. Then the only thing you need is to have a good number of buildings, which seems logical. We could even have it so you can spend an add-a-building card to build a building as a special rule on a town hall spot only. Then town halls can have upgrade cards and just be one of the buildings in your base. Or is that all too confusing? We could also go down to 50 cards or something since people won't have to have a bunch of basic lands in the deck.
 
+And of the size: "40 maybe so that it's a multiple of 4."
+
 ## Decided
 
 **The match**
@@ -49,7 +51,7 @@ Then, told that four copies of a Hall leave most first hands without one, and as
 
 **Decks**
 
-- Magic's numbers, to start with, but for the size: 50 cards "or something" (it was 60 until no deck needed basic lands), at most four copies of a card, a first hand of seven, and mulligans. Hands can be seeded later if mulligans aren't enough.
+- Magic's numbers, to start with, but for the size: 40 cards, ten sets of four (it was 60 until no deck needed basic lands), at most four copies of a card, a first hand of seven, and mulligans. Hands can be seeded later if mulligans aren't enough.
   - *Claude's reading of the rest of "MTG numbers":* you build a deck and keep it, a mulligan is seven new cards with one put back for each taken, you draw one card at each regular pause, and you hold seven at most.
 - Henry designs the cards. The creature cards are the ones there are, each as a one-time spawn or as something added to a building.
 
@@ -81,9 +83,9 @@ Then, told that four copies of a Hall leave most first hands without one, and as
 | 12 | 81%, 96% | 87%, 98% | 94%, 99.6% |
 | 16 | 90%, 99% | 95%, 99.7% | 98%, 100% |
 
-Only buildings that ask for nothing first count, so a deck of 50 wants 12 to 16 of those.
+Only buildings that ask for nothing first count, so a deck of 40 wants about 12 of those: three kinds, four of each, of its ten.
 
-**How much of a deck is seen.** Two of the bot with drafted decks take 13 minutes on average. With a pause a minute that's seven cards and about 13 more: 20 of 50. A card with one copy then turns up in 40% of matches, one with four in 88%.
+**How much of a deck is seen.** Two of the bot with drafted decks take 13 minutes on average. With a pause a minute that's seven cards and about 13 more: half the deck. A card with one copy then turns up in half of matches, one with four in 95%. The longest of those matches took 26 minutes, which is 33 cards, so a deck of 40 lasts unless cards draw more.
 
 **Bases don't get cheaper by the rule.** In the card draft a Hall costs 96 matter and a Den 100. Every building there is, at most 4×3, fits on a base spot.
 

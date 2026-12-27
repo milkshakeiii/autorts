@@ -27,6 +27,10 @@ The same day, answering Claude's list of what was missing (who plays the enemy's
 > 7. this is the wrong way of thinking about it. you have building cards and creature cards. there should be something like the depth rule from the free builder so that a fancy creature attached to a low tier building is very expensive. maybe buildings themselves can be separated by dependency groups where something needs 2 town hall levels and a research building, or 3 turn hall levels and a production building or something, but Den Lair and Sanctum are not any fixed part of this mode
 > 8. yes holo points are only for cards, and matter and energy are only for the RTS
 
+Then, told that four copies of a Hall leave most first hands without one, and asked what a town hall level should be:
+
+> Well I think the assumption to remove here is that the town hall has to be the first building you build. You just need some way of having workers drop off resources. We could have any building built on an on-map town hall spot gain the ability to train a basic worker and be a resource dropoff. Then the only thing you need is to have a good number of buildings, which seems logical. We could even have it so you can spend an add-a-building card to build a building as a special rule on a town hall spot only. Then town halls can have upgrade cards and just be one of the buildings in your base. Or is that all too confusing? We could also go down to 50 cards or something since people won't have to have a bunch of basic lands in the deck.
+
 ## Decided
 
 **The match**
@@ -45,7 +49,7 @@ The same day, answering Claude's list of what was missing (who plays the enemy's
 
 **Decks**
 
-- Magic's numbers, to start with: 60 cards, at most four copies of a card, a first hand of seven, and mulligans. Hands can be seeded later if mulligans aren't enough.
+- Magic's numbers, to start with, but for the size: 50 cards "or something" (it was 60 until no deck needed basic lands), at most four copies of a card, a first hand of seven, and mulligans. Hands can be seeded later if mulligans aren't enough.
   - *Claude's reading of the rest of "MTG numbers":* you build a deck and keep it, a mulligan is seven new cards with one put back for each taken, you draw one card at each regular pause, and you hold seven at most.
 - Henry designs the cards. The creature cards are the ones there are, each as a one-time spawn or as something added to a building.
 
@@ -53,6 +57,12 @@ The same day, answering Claude's list of what was missing (who plays the enemy's
 
 - Holo points are only for cards. Matter and energy are only for the match on the field.
 - You start with some holo points, and **buildings pay them at every regular pause** (2026-12-26). What you don't spend is kept. Each kind of building pays once, however many of it there are: the bot puts up four or five Halls and seven Dens by minute six (in the matches counted for [cards.md](cards.md)), and if each one paid, whoever was ahead on the field would soon be far ahead in cards too.
+
+**Bases**
+
+- **Any building on a base spot is a base**: it trains the basic worker, and workers drop matter and energy off at it. (Base spots are the maps' starts and expansions; Henry calls them town hall spots.) So no particular building has to come first.
+- **A card that adds a building to a worker can be spent instead to put that building on a base spot**, and only there. So either kind of building card starts a base.
+- A town hall is one building among the others, and gets its levels from upgrade cards.
 
 **Buildings and creatures**
 
@@ -62,19 +72,20 @@ The same day, answering Claude's list of what was missing (who plays the enemy's
 
 ## What the numbers say
 
-**Being stuck** (worked out, for a hand of seven from 60):
+**Being stuck** (worked out: a building that can go first, in a hand of seven):
 
-| Copies in the deck | In the first hand | With one mulligan | With two |
+| Such buildings in the deck | Of 60: first hand, with one mulligan | Of 50 | Of 40 |
 |---|---|---|---|
-| 4 | 40% | 64% | 78% |
-| 8 | 65% | 88% | 96% |
-| 12 | 81% | 96% | 99% |
-| 24 (about what Magic decks have in lands) | 98% | 100% | 100% |
-| 12 of one and 12 of another, both needed | 64% | 87% | 95% |
+| 4 | 40%, 64% | | |
+| 8 | 65%, 88% | 73%, 93% | 82%, 97% |
+| 12 | 81%, 96% | 87%, 98% | 94%, 99.6% |
+| 16 | 90%, 99% | 95%, 99.7% | 98%, 100% |
 
-So four copies of a Hall leave a player without one most of the time. Magic gets round it by letting a deck have any number of basic lands.
+Only buildings that ask for nothing first count, so a deck of 50 wants 12 to 16 of those.
 
-**How much of a deck is seen.** Two of the bot with drafted decks take 13 minutes on average. With a pause a minute that's seven cards and about 13 more, a third of the deck, much as in a game of Magic. A card with one copy turns up in a third of matches, one with four in 81%.
+**How much of a deck is seen.** Two of the bot with drafted decks take 13 minutes on average. With a pause a minute that's seven cards and about 13 more: 20 of 50. A card with one copy then turns up in 40% of matches, one with four in 88%.
+
+**Bases don't get cheaper by the rule.** In the card draft a Hall costs 96 matter and a Den 100. Every building there is, at most 4×3, fits on a base spot.
 
 **The depth rule as it is isn't steep.** The 17 Wild rares cost 241 on average, made for the third building deep. What the same creatures would have to cost to be worth the same points in a first building, and in a second:
 
@@ -89,16 +100,16 @@ So four copies of a Hall leave a player without one most of the time. Magic gets
 
 *Claude's list*, with Claude's suggestions. None of it is agreed.
 
-1. **What a town hall level is.** How many Hall cards you've played, an upgrade with a card of its own, or how many town halls are standing.
-   *Suggested:* how many you've played, with the plain Hall free of the four-copy limit, as basic lands are. Then a Hall is worth drawing all match, and a deck can have enough of them not to be stuck.
-2. **Whether a Hall brings its workers.** If a worker is a card of its own, a first hand needs both.
-   *Suggested:* it does, and the worker can always build a Depot.
-3. **Whether a higher level pays more holo points.** With each kind of building paying once, a second Hall card pays nothing.
-   *Suggested:* a town hall pays by its level. Levels come from cards, so being ahead on the field doesn't raise them.
+1. **Where supply comes from.** Now a Hall gives 10 and a Depot 8, and nothing else does. A base made of another building would give none, and couldn't train its first worker.
+   *Suggested:* every base gives 10, and the worker can always build a Depot.
+2. **The first workers.** A match starts with 50 matter and four workers; a worker costs 60. From an empty field the first base couldn't train one.
+   *Suggested:* start with more matter, about 300, enough for four workers and what's left over now.
+3. **What the rest of a base does.** Whether a creature building on a base spot trains its creatures and workers in turn, or has a place for the worker besides its own.
 4. **How steep the depth rule is**, and whether it raises the creature's price in matter and energy (as in the free builder, and as Claude reads it) or the card's in holo points.
-5. **How often the game pauses**, and how long a player has.
-6. **Aiming:** whether a spell can go into the fog, and where a one-time building can stand.
-7. **What the opponents do.** The dummy needs only a list of cards. The one that plays as a player would needs a sense of what a card is worth now, and a reason to call a pause.
+5. **Whether an upgraded town hall pays more holo points.**
+6. **How often the game pauses**, and how long a player has.
+7. **Aiming:** whether a spell can go into the fog, and where a one-time building can stand.
+8. **What the opponents do.** The dummy needs only a list of cards. The one that plays as a player would needs a sense of what a card is worth now, and a reason to call a pause.
 
 ## What it takes in the game
 
@@ -106,5 +117,6 @@ Read from the code on 2026-12-26, not tried:
 
 - What a building trains and what a worker builds are part of the team, fixed when a match starts. Here they change during it, and differently for each player.
 - The bot works out its plan once, at the start: its worker, its Hall, its supply building, its first army. It has to do so again after every pause with cards played, and to manage with a team that's missing something.
+- What trains workers and takes what they carry goes by the kind of building now, not by where it stands. And the bot takes it that one kind of building is its Hall: what it expands with, where it keeps workers, what it defends. Both have to go by the base spot.
 - Pausing, and orders given while paused, work already.
 - Between two computers, only the cards played and the pauses called have to be sent, since a match plays out the same way from the same start. Whether it does so between Windows and a Mac hasn't been checked for this.

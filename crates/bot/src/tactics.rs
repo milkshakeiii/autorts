@@ -715,7 +715,7 @@ pub struct Tactics {
     pub changes: bool,
     /// Whether what's a danger to nobody near it is shot last: where this side has units that
     /// change form and move in both, and so can be where they can't be hit. (Without it a team of
-    /// beetles that fly won 38% of 64 matches against the bot as it was, and with it 55% of 320.
+    /// beetles that fly won 38% of 64 matches against the bot as it was, and with it 59% of 192.
     /// Terran, which has no such units, won 35% of 128 with it and 49% of 192 without: its
     /// practice fights had it go for Battlecruisers against tanks, and it was beaten before they
     /// came. Counting how long they take to come didn't mend that. 2026-12-27.)

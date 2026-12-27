@@ -45,6 +45,7 @@ It was made in the round of 2026-12-22 to 24 for drafted teams. Most of this is 
 | Cliffs | `route.rs`, `tactics.rs` | Careful ways go over cliffs for units that climb. One that shoots doesn't step back between shots over a cliff: its weapon's ready again long before it's over and back. |
 | What it can't reach | `tactics/reach.rs` | Strikes something it can get at, instead of standing before what it can't. |
 | Unit choice | `planner/mixes.rs` | Tries whole mixes of its units against the enemy's army, all through the match. |
+| Forms | `tactics/shapes.rs` | A unit that switches between forms takes the one that suits, whatever it's called (below). |
 | Economy and build order | `build/economy.rs` | Keeps miners at work, makes lost workers again, sees supply coming, saves for one thing after another (below), puts up a better building only for an army that's clearly better. |
 | AUTOMATE | `build/economy/handed.rs` | A person's handed-over buildings are run by the bot's own build layer, unit choice included. |
 
@@ -74,6 +75,32 @@ No one of them is what mended Zerg. Taken out one at a time, over the same 64 ma
 | All four | 70% |
 
 The game itself changed too. Workers walk right up to what they gather from (they stopped 12 to 17 pixels short), and allow for the wait at a patch that's taken. One that a crowd keeps from its hall for a second unloads from where it stands. Units a tile wide and more that fight hand to hand can strike buildings: a lone Bullfrog couldn't at all. Units that take no supply can be made over the supply limit.
+
+### Which form a unit takes
+
+Henry, 2026-12-26: "adding AI for flying forms seems valuable. if we could even make it work generally on creatures with multiple forms that would be ideal". Before that the bot never changed a form but to dig a tank in: a beetle that can fly walked all match.
+
+- **In a fight** the units that stand together take the forms with which the fight around them would go best. Every way of putting their forms together is reckoned by pools of health that wear each other down, which takes no practice fight. Beetles go up over what only strikes the ground, and come down where they'd shoot further.
+- **On the way** they take the forms they're there soonest in all together, and nobody hurries ahead of the ones that can't. A transformer drives across the map and gets out to fight.
+- **A form that can't move** has the rule it had: dig in with something to shell and nobody too close, and pack up when there's been nothing to shoot for a while.
+- A unit in another form counts as what was made. A tank that's dug in used to be nobody's, and another was made in its place.
+- A side with units like that shoots last at what's no danger to anybody near it: beetles in the air go for what shoots up first.
+
+It goes by what the forms can do, so a new creature with two or five needs nothing written for it.
+
+It isn't for the bot alone: a person's units run on the same layer.
+
+The same team on both sides, one with all this and one without, on other seeds than its numbers were set on (2026-12-27):
+
+| Team | In even fights (50 is even) | Whole matches |
+|---|---|---|
+| Beetles that walk and fly | 65, give or take 2 | 113 of 192 won, 59%, give or take 4 |
+| Transformers: robot, buggy, flier | 50 | 101 of 128 won, 79%, give or take 4. By driving: without that they're even, 32 of 64 |
+| Terran, for the tanks | 50 | 71 won, 73 lost, 48 not over: even |
+| Bombard, whose guns dig in | 50 | 27 won, 27 lost, 10 not over: even |
+| Shades, whose lurks dig in | 50 | 90 of 192 won, 47%, give or take 4: even |
+
+In the game both sides' units go by the rule, a person's too, and what's left between two bots is which goes by it in its practice fights. Choosing the army by fights in which the forms are used won beetles 97 of 128 against choosing it as before (transformers 35 of 64), and deciding whether to attack by them won transformers 46 of 64 (beetles 64 of 128).
 
 ## How good it is
 
@@ -106,6 +133,8 @@ What the armies did with their time, in the 224 matches against v4:
 
 - `tools drafts --bots v5x,v5 --pairs 56 --seed N`: whole matches with drafted decks, each pair of decks played twice with the bots exchanged. It gives the score with its error and what each army did with its time. 56 pairs are good to about three points; under twice the error is nothing shown. Settle what you're choosing on some seeds and check it on others.
 - `tools armylab`: how good the armies it chooses are, against the best there are. `blind` makes one unit or pair far too strong and sees whether it's found out. `drafts --strong` does the same in whole matches.
+- The `microlab` example: even fights with one bot's small decisions on one side and another's on the other. It shows in minutes what a change to the micro is worth in a fight, and only there: beetles that fly score 65 in it and win 59% of matches.
+- The `moments` example: the same moments of real matches, each played on for a minute with the change and without. A thousand of them show a difference of a few hundredths of an army, where whole matches would take thousands. It doesn't see what a change does to the choice of army, which takes longer than that to come out.
 - `tools mirror --bots v5`: a match beside its image, for a side being favoured.
 - The `ticktime` example: how long the ticks take, and what the long ones were at.
 - `drafts --timeline --from N` follows one match. Follow some from beginning to end before believing a number: most of the faults mended in this round were found that way.
@@ -127,6 +156,11 @@ These cost days to find out. Each is written up where it would have gone.
 - **Leaving out of the army's worth what only gives supply** (Overlords), or having no building for research till a fighter can be made: with the rule about research above, both did worse than that alone.
 - **An energy building for a research alone**, in a team whose units cost none (two old templates): it goes up, and hardly any more research gets done. 47% of 32.
 - **Practice fights of 90 seconds in place of 35** for choosing the army. An army that's hard to kill and kills next to nothing looks good at 35, and it costs one old team, Bulwark, with its Walls: 46 of 47 against v4 with 90 seconds, where it's 35 of 48. But drafted decks do worse for it, 44% of 168, give or take 2.3. Going on to 90 only when neither side has lost half by 35 does as much for Bulwark (94 of 96), and leaves decks at 47.6% of 252, give or take 1.8: no gain, and leaning the wrong way, for one odd team.
+- **One rule for every form, dug-in ones too.** Digging in by the same reckoning as the rest beats the old rule in open fights (600 of them by chance: 64.5, where never digging in is 33 and always knowing best is 64.7), and did worse in matches: from the same 349 moments Terran was 124 resources behind after a minute, give or take 50. Why isn't known. Its tanks dug in less at home (205 times in six matches, where the old rule's did 505) and as often in attacks. Three ways of putting it right scored worse still.
+- **Getting into the right form before there's anybody to fight**, and **taking what's unseen of the enemy's army to be as big as one's own**: worse than going by what's seen.
+- **Changing form for a small gain.** It has to look a third of an army better. At an eighth of one it gained nothing.
+- **Shooting last at what's no danger, for every team.** Terran won 35% of 128. Its practice fights had it go for Battlecruisers, which tanks can't touch, and it was beaten while it waited for them.
+- **Counting how long a chain of buildings takes** when an army's chosen, to mend that. Counted in full, Terran hardly put anything up and won 5 of 128. Counted by half, it made no difference (39%).
 - **Holding an army to its attack for longer**, so that it turns round less: it turned as often (1.72 times a match for 1.77) and won no more.
 
 ## Known faults
@@ -142,6 +176,8 @@ These cost days to find out. Each is written up where it would have gone.
 - An army of many cheap units worth more than the enemy's but beaten by it in a tried fight stays home, rightly by the trial, and it looks timid.
 - When a hidden unit could first be here is reckoned too early if the building that makes it needs another first: Terran puts up its detection two minutes before it could be wanted. Put right it wins no more (47 and a half of 96), and no drafted deck is touched.
 - Units that detect, drain mana or blink earn little of their price.
+- It can want an army that's far better and too long in coming. That's what Terran's Battlecruisers were ("Tried", above), and a beetle deck with something dear that flies could do the same. Neither what the buildings cost nor how long they take explains it, so why isn't known.
+- Fights won better by changing form are worth less in matches than they should be. (Healers are the same.)
 - Trials count battles only, so units that are good at raiding aren't valued for it.
 - Several units sent to the same spot (where an enemy was last seen, a rally point) push each other off it and stand there still "moving", for as long as 20 to 48 seconds. That's the game's (`World::step` counts a unit as getting on before `separate` pushes it back), and walkers do it as climbers do.
 - A walking worker a tile wide or more can't gather at all. That's the game's, and none of the drafts' workers are.

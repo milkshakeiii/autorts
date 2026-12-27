@@ -753,6 +753,9 @@ def load(unit: str) -> dict:
             # Share the normal facing order, but use a separate canvas, anchor, mask and casts.
             extra = {key: m[key] for key in ("name", "form", "facings", "mirror_west")}
             sources.append((name, {**extra, **m["siege"]}, [(k, k) for k in SIEGE]))
+            missile = m["siege"]["siege_fire"]["projectile"]
+            pm = tomllib.loads((ART / SET / f"{missile}.toml").read_text(encoding="utf-8"))
+            projectile_effects(pm, masks, effects, "siege_")
     for name, m, index in sources:
         shadow_art(m, ART / SET, index, contacts, casts)
         sheet = np.asarray(Image.open(ART / SET / m["sheet"]).convert("RGBA"))
@@ -825,7 +828,17 @@ def load(unit: str) -> dict:
                     volleys=volleys, effects=effects, straight=None, apex=apex, air_fps=air_fps, icons=icons,
                     contacts=contacts, casts=casts, tools=tools)
     m = manifest(shot)
+    projectile_effects(m, masks, effects)
+    straight = (m["speed"], m["hit"]["ticks_per_frame"], m["strike_height"]) if m["flight"] == "straight" else None
+    return dict(frames=frames, masks=masks, strides=strides, launches=launches, others=others, burst=burst,
+                volleys=volleys, effects=effects, straight=straight, stream_frames=m["shot"].get("stream_frames", 0),
+                apex=apex, air_fps=air_fps, icons=icons, contacts=contacts, casts=casts, tools=tools)
+
+
+def projectile_effects(m: dict, masks: dict, effects: list, prefix: str = "") -> None:
+    """Projectiles can occupy several rows of directions, starting at the given row."""
     folder = ART / m["set"]
+    shot = m["name"]
     sheet = np.asarray(Image.open(folder / m["sheet"]).convert("RGBA"))
     W, H = m["cell"]
     PX, PY = m["point"]
@@ -833,19 +846,20 @@ def load(unit: str) -> dict:
     if mask is not None:
         assert mask.shape == sheet.shape[:2] and mask.max() < len(REGIONS), shot
         assert not mask[~opaque(sheet)].any(), shot
-    for anim in ("shot", "hit"):
-        r = m[anim]["row"]
+    cols = sheet.shape[1] // W
+    for anim in ("shot", "hit", "spark"):
+        if anim not in m:
+            assert anim == "spark", shot
+            continue
         for i in range(m[anim]["frames"]):
-            cell = np.s_[r * H:(r + 1) * H, i * W:(i + 1) * W]
+            r, c = divmod(i, cols)
+            r += m[anim]["row"]
+            cell = np.s_[r * H:(r + 1) * H, c * W:(c + 1) * W]
             f = sheet[cell].copy()
             assert f.shape == (H, W, 4) and opaque(f).any(), (shot, anim, i)
             if mask is not None:
                 masks[id(f)] = mask[cell].copy()
-            effects.append((anim, i, f, float(PX), float(PY)))
-    straight = (m["speed"], m["hit"]["ticks_per_frame"], m["strike_height"]) if m["flight"] == "straight" else None
-    return dict(frames=frames, masks=masks, strides=strides, launches=launches, others=others, burst=burst,
-                volleys=volleys, effects=effects, straight=straight, stream_frames=m["shot"].get("stream_frames", 0),
-                apex=apex, air_fps=air_fps, icons=icons, contacts=contacts, casts=casts, tools=tools)
+            effects.append((prefix + anim, i, f, float(PX), float(PY)))
 
 
 def _box(f: np.ndarray) -> tuple[int, int, int, int] | None:
@@ -1137,7 +1151,7 @@ def check(units: list[str] | None = None) -> None:
                     side = "west side" if facing in MIRROR else "drawn side"
                     launch[side] = max(launch.get(side, 0.0), d)
         eo = {(a, i): (f, ax, ay) for a, i, f, ax, ay in old["effects"]}
-        en = {(a, i): (f, ax, ay) for a, i, f, ax, ay in new["effects"]}
+        en = {(a, i): (f, ax, ay) for a, i, f, ax, ay in new["effects"] if not a.startswith("siege_")}
         assert eo.keys() == en.keys(), unit
         emoved = 0.0
         for key in eo:

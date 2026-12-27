@@ -1,0 +1,28 @@
+# The deployed Megabeast fires the centre spine. Mobile attacks still use crystal.toml.
+name = "spire_missile"
+set = "beetles"
+kind = "projectile"
+sheet = "spire_missile.png"
+mask = "spire_missile.mask.png"
+cell = [96, 96]
+point = [48, 48]
+flight = "lobbed"
+ticks = 22
+apex = 61
+# Foreshortening along the screen's vertical axis needs a little extra height.
+vertical_apex = 74
+
+[shot]
+# Clockwise from east. Two launch sizes, full flight and three end-on lengths.
+row = 0
+frames = 288
+angles = 48
+
+[hit]
+row = 6
+frames = 7
+fps = 10
+
+[spark]
+row = 7
+frames = 3

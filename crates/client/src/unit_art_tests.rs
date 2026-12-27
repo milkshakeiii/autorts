@@ -869,7 +869,7 @@ fn the_megabeast_digs_in_fires_and_limbers_up_on_the_sim_clock() {
     assert!(!art.kinds[mobile].dug_in && art.kinds[fixed].dug_in);
     let s = &art.set.units[art.kinds[mobile].sprite];
     for d in 0..8 {
-        for (clip, len) in [(&s.dig_in, 15), (&s.dug_in, 16), (&s.limber, 15), (&s.siege_fire, 3)] {
+        for (clip, len) in [(&s.dig_in, 15), (&s.dug_in, 16), (&s.limber, 15), (&s.siege_fire, 11)] {
             assert_eq!(clip[d].len(), len);
             for frame in &clip[d] {
                 assert!(art.set.casts.contains_key(&(frame.x, frame.y)));
@@ -898,18 +898,49 @@ fn the_megabeast_digs_in_fires_and_limbers_up_on_the_sim_clock() {
             let l = &art.looks[&id];
             assert!(s.dug_in[l.facing].iter().any(|f| std::ptr::eq(art.frame(l), f)));
         }
-        place(&mut g, 2, "pikeman", 1, (17, 10));
-        let mut fired = false;
+        let victim = place(&mut g, 2, "pikeman", 1, (17, 10))[0];
+        g.order_hold(&[victim]);
+        let hp = g.fighter(victim).unwrap().hp;
         for _ in 0..3 * TICKS_PER_SECOND {
             step(&mut g, &mut art);
-            let l = &art.looks[&id];
-            if l.act.as_ref().is_some_and(|a| a.at == art.clock()) {
-                assert!(std::ptr::eq(art.frame(l), &s.siege_fire[l.facing][1]));
-                fired = true;
-                break;
-            }
+            if !g.shots.is_empty() { break; }
         }
-        assert!(fired);
+        let l = &art.looks[&id];
+        let launch = s.siege_launch[l.facing];
+        assert!(std::ptr::eq(art.frame(l), &s.siege_fire[l.facing][launch.frame]));
+        let shot = art.shots.values().next().unwrap();
+        let (ground, lift, f) = art.place(shot, art.clock());
+        assert_eq!(ground, (l.pos.0 + launch.dx, l.pos.1 + launch.dy));
+        assert_eq!(lift, launch.lift);
+        assert!(s.siege_shot.iter().any(|p| std::ptr::eq(p, f)));
+        let at = shot.arrives;
+        let (_, top, _) = art.place(shot, shot.launched + (at - shot.launched) / 2);
+        assert!(top > lift);
+        // Check the same missile fired to the four axes and four diagonals. Even a
+        // long shot due south rises off the back and one due north drops onto its target.
+        for (dx, dy) in [(0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1)] {
+            let mut arc = shot.clone();
+            arc.aim = (arc.start.0 + (dx * 320) as f32, arc.start.1 + (dy * 320) as f32);
+            let screen = |tick| {
+                let ((x, y), lift, _) = art.place(&arc, tick);
+                (x, y - lift)
+            };
+            assert!(screen(arc.launched + 1).1 < screen(arc.launched).1);
+            assert!(screen(at - 1).1 < screen(at).1);
+            assert_eq!(screen(at), (arc.aim.0, arc.aim.1 - arc.rise));
+        }
+        while art.clock() < at {
+            assert_eq!(g.fighter(victim).unwrap().hp, hp);
+            assert!(art.hits.is_empty());
+            step(&mut g, &mut art);
+        }
+        assert!(g.fighter(victim).unwrap().hp < hp);
+        assert!(art.shots.is_empty());
+        let hit = &art.hits[0];
+        assert_eq!(hit.started, at);
+        let impact = art.projectiles[hit.projectile].impacts(s);
+        assert!(std::ptr::eq(&impact[0], &s.siege_hit[0]));
+        assert_eq!((hit.at.0 as i32, (hit.at.1 - hit.rise) as i32), art.body_pixel(&art.looks[&victim]));
     }
 }
 

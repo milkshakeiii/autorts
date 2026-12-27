@@ -926,7 +926,7 @@ def main() -> None:
     x = y = shelf = 0
     # Pack the optional siege clips and their casts last to keep existing atlas coordinates stable.
     places = [None] * len(crops)
-    for idx in sorted(range(len(crops)), key=lambda i: crops[i][2] in sheets.SIEGE):
+    for idx in sorted(range(len(crops)), key=lambda i: crops[i][2] in sheets.SIEGE or crops[i][2].startswith("siege_")):
         c = crops[idx]
         h, w = c[4].shape
         assert w <= W, ("oversized atlas entry", c[:4])

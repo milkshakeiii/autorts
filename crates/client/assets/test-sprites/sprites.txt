@@ -185,150 +185,149 @@ colour fixed f9f2a8 3.180 31.0
 colour fixed fcfbf2 3.377 54.3
 palette megabeast
 colour fixed 000004 0.009 19.0
-colour fixed 000106 0.026 90.3
-colour fixed 030202 0.047 48.0
-colour fixed 0e0201 0.113 17.9
-colour fixed 130415 0.215 6.0
-colour fixed 1b0307 0.219 17.0
-colour fixed 090821 0.230 502.8
-colour fixed 0a0922 0.251 77.6
-colour fixed 120813 0.253 3.3
-colour fixed 280004 0.256 21.9
-colour fixed 0e0925 0.282 158.9
-colour fixed 0a0b27 0.287 169.2
-colour fixed 161018 0.386 7.3
-colour fixed 39030d 0.419 18.6
-colour fixed 2a0b19 0.451 2.8
-colour fixed 230b2c 0.453 18.6
-colour fixed 1b132e 0.505 143.7
-colour fixed 280e32 0.534 8.1
-colour fixed 2b0f36 0.574 10.3
-colour fixed 311228 0.615 2.0
-colour fixed 211e28 0.661 11.4
-colour fixed 2d1c1f 0.690 37.2
-colour fixed 271e25 0.691 3.7
-colour fixed 590e12 0.761 8.7
-colour fixed 252528 0.771 22.4
-colour fixed 302027 0.776 125.3
-colour fixed 830305 0.857 9.3
-colour fixed 2c2a38 0.912 8.1
-colour fixed 4f2227 0.991 1.4
-colour fixed 2c3041 1.006 3.5
-colour fixed 442928 1.011 345.0
-colour fixed 2e2f54 1.051 42.1
-colour fixed 4b2a30 1.085 1.4
-colour fixed 363640 1.138 17.0
-colour fixed ce0002 1.276 6.5
-colour fixed 5a3429 1.282 270.0
-colour fixed 5e3040 1.312 9.4
-colour fixed af1212 1.340 12.4
-colour fixed 852935 1.442 9.1
-colour fixed 633478 1.523 2.4
-colour fixed f90301 1.575 20.8
-colour fixed f90401 1.587 18.7
-colour fixed fd0301 1.600 8.7
-colour fixed fa0604 1.625 67.1
-colour fixed 754731 1.698 365.2
-colour fixed dc191a 1.722 19.4
-colour fixed 6e4185 1.779 11.1
-colour fixed 436983 1.994 3.5
-colour fixed a44c53 2.128 8.1
-colour fixed 926039 2.198 220.3
-colour fixed 8b58a2 2.305 6.9
-colour fixed c05465 2.440 6.2
-colour fixed 9562af 2.519 13.3
-colour fixed ee4d41 2.555 8.9
-colour fixed ad7541 2.638 198.4
-colour fixed 6f8ab3 2.778 6.2
-colour fixed a979b7 2.940 1.4
-colour fixed b38371 2.958 4.4
-colour fixed c58e50 3.124 96.7
-colour fixed e17a71 3.133 8.3
-colour fixed 96a2cd 3.371 10.4
-colour fixed c499cc 3.543 17.0
-colour fixed f0a493 3.814 10.8
-colour fixed e4c3d8 4.278 10.5
-colour fixed f9eefa 5.008 8.4
-colour main 1a0f35 0.128 83.5
-colour main 271b3a 0.194 285.0
-colour main 34203d 0.234 57.8
-colour main 392446 0.262 374.6
-colour main 4a2765 0.321 134.1
-colour main 41324d 0.327 120.0
-colour main 4c4050 0.394 179.8
-colour main 59475a 0.446 183.4
-colour main 644e6c 0.500 123.0
-colour main 64565d 0.517 101.2
-colour main 746269 0.592 303.6
-colour main 7c6782 0.638 112.6
-colour main dd37cf 0.693 7.0
-colour main 8a7675 0.703 144.9
-colour main 9c6e9f 0.734 27.2
-colour main 9a887f 0.797 236.6
-colour main ab9a8d 0.895 225.9
-colour main ba94b4 0.926 75.3
-colour main b4a291 0.939 89.7
-colour main b9aa9c 0.982 77.9
-colour main beb19e 1.015 475.9
-colour main c3b1a5 1.028 59.4
-colour main c2b5a2 1.038 247.3
-colour main c7b4be 1.061 89.5
-colour main cabca7 1.078 97.4
-colour main d0beb7 1.105 92.7
-colour main d1c8b4 1.138 268.7
-colour main cfcdd8 1.175 71.4
-colour main d9d0be 1.185 158.3
-colour main dcd5c0 1.208 547.3
-colour main ded8c2 1.222 266.5
-colour main e1d8c8 1.231 11.4
-colour main e5dfcd 1.265 61.6
-colour main f7d6f3 1.290 26.7
-colour main ebe5cf 1.296 256.8
-colour main f0edda 1.339 289.2
-colour main f1eed9 1.343 615.5
-colour main f1eedc 1.345 284.5
-colour main f2f1de 1.358 103.9
-colour main fdfafa 1.425 85.4
-colour second 701383 0.415 13.5
-colour second 633777 0.526 154.7
-colour second ba06d8 0.584 23.5
-colour second 9425a0 0.587 14.1
-colour second 664776 0.597 48.2
-colour second 773d8c 0.609 5.1
-colour second de08de 0.672 33.7
-colour second 864899 0.696 162.7
-colour second 7b5288 0.700 153.9
-colour second f705ec 0.723 53.5
-colour second 6b6285 0.730 18.6
-colour second e611f1 0.741 49.7
-colour second d025d2 0.752 20.2
-colour second b936b9 0.754 12.9
-colour second a548aa 0.774 15.0
-colour second 8b6390 0.809 60.5
-colour second ab52b4 0.835 241.7
-colour second a55ca1 0.848 9.4
-colour second fb2efb 0.911 50.2
-colour second cb51cd 0.918 17.6
-colour second 9d729d 0.919 80.2
-colour second c06fc3 1.009 13.9
-colour second ee51e9 1.013 29.4
-colour second b28aaa 1.071 85.6
-colour second a394a9 1.080 1.4
-colour second d777db 1.109 236.4
-colour second fd5ffb 1.116 32.7
-colour second f56cf0 1.143 27.6
-colour second d58acc 1.171 6.9
-colour second c09aba 1.178 158.4
-colour second fc7ef8 1.238 34.2
-colour second fc88f8 1.279 21.8
-colour second ed98ed 1.304 193.7
-colour second f896f2 1.323 25.3
-colour second e1acd9 1.345 11.4
-colour second fca1f8 1.381 25.0
-colour second fbb1f9 1.445 22.4
-colour second f5bcf0 1.471 135.6
-colour second fbc4f9 1.523 26.9
-colour second ffe9fa 1.684 110.5
+colour fixed 000106 0.024 90.9
+colour fixed 030202 0.044 48.0
+colour fixed 0e0201 0.105 17.9
+colour fixed 1b0307 0.204 17.0
+colour fixed 090821 0.214 512.0
+colour fixed 0a0922 0.233 80.5
+colour fixed 280004 0.238 21.9
+colour fixed 0e0925 0.262 161.7
+colour fixed 0a0b26 0.264 171.4
+colour fixed 140a16 0.275 10.0
+colour fixed 130d2b 0.349 112.8
+colour fixed 39030d 0.389 18.6
+colour fixed 230b2c 0.421 18.3
+colour fixed 1c0f32 0.439 5.5
+colour fixed 1b132e 0.469 145.4
+colour fixed 280d30 0.480 7.4
+colour fixed 2d0e1f 0.483 3.5
+colour fixed 2b0f36 0.533 11.3
+colour fixed 221e27 0.618 11.7
+colour fixed 2d1c1f 0.641 37.2
+colour fixed 252428 0.705 22.5
+colour fixed 590e12 0.707 8.7
+colour fixed 302027 0.720 127.1
+colour fixed 2c2a38 0.847 8.1
+colour fixed 2c3041 0.934 3.5
+colour fixed 442928 0.939 376.4
+colour fixed 4d262c 0.965 2.0
+colour fixed 2e2f54 0.976 43.0
+colour fixed 930c0f 1.010 13.4
+colour fixed 363640 1.057 17.0
+colour fixed 6b2427 1.104 5.4
+colour fixed 5a3429 1.191 295.4
+colour fixed 5e3040 1.219 9.4
+colour fixed dc080a 1.373 16.1
+colour fixed 7b353f 1.439 8.8
+colour fixed f90301 1.463 20.8
+colour fixed f90401 1.474 18.7
+colour fixed fd0301 1.486 8.7
+colour fixed fa0604 1.509 67.1
+colour fixed c81e1e 1.550 15.7
+colour fixed 754731 1.577 400.3
+colour fixed 6d3f84 1.622 11.4
+colour fixed 436983 1.852 3.5
+colour fixed 925f39 2.030 239.4
+colour fixed aa4e55 2.038 10.0
+colour fixed 9360ab 2.297 15.0
+colour fixed c65474 2.334 2.0
+colour fixed ee4d41 2.373 8.9
+colour fixed ad7541 2.450 222.2
+colour fixed 6d8ab1 2.564 5.8
+colour fixed b38371 2.747 4.4
+colour fixed 8995c9 2.901 8.2
+colour fixed c58e50 2.902 112.9
+colour fixed e17a71 2.909 8.3
+colour fixed d38e4d 2.976 3.7
+colour fixed c499cc 3.291 17.0
+colour fixed a1abd0 3.302 6.6
+colour fixed e5a27f 3.413 11.6
+colour fixed f7a49c 3.602 7.2
+colour fixed debfdd 3.905 9.1
+colour fixed f9cdbb 4.143 6.2
+colour fixed f2ddf5 4.409 5.7
+colour fixed fffef5 4.855 84.1
+colour main 1b1035 0.133 86.6
+colour main 271b3a 0.193 289.7
+colour main 34203d 0.234 62.6
+colour main 392446 0.261 380.5
+colour main 4a2765 0.320 135.8
+colour main 41324d 0.326 122.2
+colour main 4c4050 0.393 182.7
+colour main 59475a 0.445 184.8
+colour main 634f6d 0.501 124.1
+colour main 65565d 0.517 103.9
+colour main 75616e 0.592 309.1
+colour main 867379 0.688 176.5
+colour main dd37cf 0.691 7.0
+colour main 9d6f9f 0.738 27.5
+colour main 9a887e 0.795 241.1
+colour main aa998d 0.888 226.5
+colour main b19f90 0.922 88.1
+colour main b798b1 0.930 79.9
+colour main b7a795 0.962 60.3
+colour main bdb09e 1.008 458.1
+colour main bdb2a0 1.015 159.8
+colour main c3b1a5 1.026 66.0
+colour main c2b5a2 1.035 249.5
+colour main c6b5c0 1.061 90.5
+colour main cabca7 1.075 104.4
+colour main d0bfb6 1.105 97.2
+colour main d2c8b4 1.137 273.8
+colour main d1ced9 1.179 72.5
+colour main d9d0be 1.182 163.0
+colour main dcd5c0 1.205 554.0
+colour main ded8c2 1.220 276.3
+colour main e0d8c8 1.227 11.4
+colour main e5dfcd 1.262 68.5
+colour main f8d6f3 1.289 26.6
+colour main ebe5cf 1.293 262.4
+colour main f0edda 1.336 295.1
+colour main f1eed9 1.340 627.0
+colour main f1eedc 1.342 296.8
+colour main f2f1de 1.355 113.5
+colour main fdfafa 1.421 85.4
+colour second 881393 0.458 14.0
+colour second 633378 0.489 168.5
+colour second 7a3690 0.565 58.1
+colour second 664676 0.568 48.4
+colour second c617d4 0.647 31.0
+colour second e10ae4 0.662 49.3
+colour second 87479a 0.665 168.6
+colour second 7b5288 0.671 155.2
+colour second f605ec 0.691 53.0
+colour second 6b6285 0.699 18.9
+colour second ba36bb 0.726 12.6
+colour second a844a4 0.727 9.5
+colour second a546ad 0.736 125.0
+colour second f11af7 0.772 51.3
+colour second 8b6390 0.776 62.1
+colour second ab52b4 0.800 261.7
+colour second aa5da6 0.831 10.8
+colour second d04dd2 0.877 19.2
+colour second 9d729d 0.880 81.0
+colour second fb36fb 0.904 33.4
+colour second f551f0 0.990 31.8
+colour second d469ce 0.992 102.9
+colour second b389ac 1.026 87.3
+colour second d777db 1.063 239.7
+colour second f868f5 1.090 38.7
+colour second c09aba 1.129 159.3
+colour second fc7ff8 1.190 36.6
+colour second fb8ff6 1.250 25.4
+colour second ee98ed 1.252 204.0
+colour second dea9d6 1.269 8.8
+colour second f799ec 1.273 164.8
+colour second fca1f8 1.324 25.2
+colour second ecbbe0 1.376 13.9
+colour second fbb2fa 1.390 22.2
+colour second f6bcf2 1.413 136.7
+colour second febef5 1.439 102.5
+colour second facaf7 1.480 18.5
+colour second fee1fb 1.581 124.6
+colour second ffe2fe 1.589 102.8
+colour second fffdf2 1.686 63.7
 palette beetle2
 colour fixed 000002 0.009 28.8
 colour fixed 020002 0.032 9.4
@@ -2213,6 +2212,14 @@ launch megabeast attack N 2 -0.4 0.0 76.0
 launch megabeast attack NW 2 -13.2 0.0 74.0
 launch megabeast attack W 2 -13.5 0.0 67.0
 launch megabeast attack SW 2 -10.4 0.0 81.0
+launch megabeast siege_fire S 4 0.0 0.0 54.0
+launch megabeast siege_fire SE 4 9.0 0.0 56.0
+launch megabeast siege_fire E 4 11.0 0.0 54.0
+launch megabeast siege_fire NE 4 8.0 0.0 57.0
+launch megabeast siege_fire N 4 0.0 0.0 54.0
+launch megabeast siege_fire NW 4 -8.0 0.0 57.0
+launch megabeast siege_fire W 4 -11.0 0.0 54.0
+launch megabeast siege_fire SW 4 -9.0 0.0 56.0
 launch beetle2 attack S 1 -10.0 10.0 10.0
 launch beetle2 attack SE 1 25.8 1.8 10.0
 launch beetle2 attack E 1 24.3 -4.9 10.5
@@ -3533,398 +3540,462 @@ frame megabeast SW death 4 234 5913 115 65 72.0 58.0 6.0 5.0 -71.0 13.0 cast 696
 frame megabeast SW death 5 350 5913 115 65 72.0 58.0 6.0 5.0 -71.0 13.0 cast 814 75671 117 36 71 18
 frame megabeast SW death 6 466 5913 115 65 72.0 58.0 6.0 5.0 -71.0 13.0 cast 0 75721 117 36 71 18
 frame megabeast SW death 7 582 5913 115 65 72.0 58.0 6.0 5.0 -71.0 13.0 cast 118 75721 117 36 71 18
-frame megabeast S dig_in 0 921 110730 86 75 43.0 74.0 0.0 0.0 -34.0 33.0 cast 102 114158 97 58 44 32
-frame megabeast S dig_in 1 0 110806 86 78 43.0 78.0 -1.0 -1.0 -32.0 32.0 cast 200 114158 98 59 44 32
-frame megabeast S dig_in 2 87 110806 88 79 44.0 79.0 -1.0 -1.0 -33.0 33.0 cast 299 114158 100 62 44 31
-frame megabeast S dig_in 3 176 110806 99 70 50.0 63.0 6.0 6.0 -42.0 40.0 cast 400 114158 93 57 45 30
-frame megabeast S dig_in 4 276 110806 101 74 51.0 65.0 8.0 8.0 -43.0 41.0 cast 494 114158 93 57 45 34
-frame megabeast S dig_in 5 378 110806 97 82 49.0 73.0 8.0 8.0 -40.0 38.0 cast 588 114158 98 62 45 31
-frame megabeast S dig_in 6 476 110806 97 89 49.0 80.0 8.0 8.0 -39.0 38.0 cast 687 114158 101 62 45 31
-frame megabeast S dig_in 7 574 110806 103 70 52.0 59.0 10.0 10.0 -45.0 43.0 cast 789 114158 101 58 50 33
-frame megabeast S dig_in 8 678 110806 105 66 53.0 54.0 10.0 11.0 -46.0 44.0 cast 891 114158 103 58 51 39
-frame megabeast S dig_in 9 784 110806 96 76 48.0 64.0 10.0 11.0 -40.0 41.0 cast 0 114241 101 58 50 39
-frame megabeast S dig_in 10 881 110806 97 64 48.0 52.0 11.0 11.0 -42.0 30.0 cast 102 114241 73 58 36 44
-frame megabeast S dig_in 11 0 110896 97 77 51.0 65.0 11.0 11.0 -31.0 30.0 cast 176 114241 81 58 36 44
-frame megabeast S dig_in 12 98 110896 100 89 49.0 77.0 11.0 11.0 -40.0 32.0 cast 258 114241 90 62 36 44
-frame megabeast S dig_in 13 199 110896 96 88 51.0 76.0 11.0 11.0 -32.0 32.0 cast 349 114241 90 62 36 44
-frame megabeast S dig_in 14 296 110896 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 440 114241 90 62 36 44
-frame megabeast SE dig_in 0 375 110896 95 79 45.0 78.0 -1.0 0.0 -30.0 33.0 cast 531 114241 94 48 37 31
-frame megabeast SE dig_in 1 471 110896 97 83 45.0 82.0 -1.0 0.0 -29.0 8.0 cast 626 114241 98 49 37 31
-frame megabeast SE dig_in 2 569 110896 103 85 46.0 84.0 -1.0 0.0 -30.0 9.0 cast 725 114241 104 50 37 31
-frame megabeast SE dig_in 3 673 110896 99 75 52.0 68.0 4.0 6.0 -35.0 45.0 cast 830 114241 95 48 38 31
-frame megabeast SE dig_in 4 773 110896 103 79 53.0 68.0 7.0 10.0 -30.0 45.0 cast 926 114241 89 46 38 33
-frame megabeast SE dig_in 5 877 110896 110 86 51.0 78.0 7.0 6.0 -37.0 45.0 cast 0 114304 104 51 38 32
-frame megabeast SE dig_in 6 0 110986 117 92 50.0 84.0 7.0 6.0 -38.0 66.0 cast 105 114304 104 51 38 32
-frame megabeast SE dig_in 7 118 110986 118 73 55.0 63.0 9.0 7.0 -33.0 62.0 cast 210 114304 103 46 53 33
-frame megabeast SE dig_in 8 237 110986 109 65 56.0 55.0 9.0 9.0 -38.0 41.0 cast 314 114304 102 46 54 35
-frame megabeast SE dig_in 9 347 110986 108 75 51.0 65.0 9.0 9.0 -39.0 42.0 cast 417 114304 102 46 53 35
-frame megabeast SE dig_in 10 456 110986 119 56 55.0 45.0 10.0 9.0 -31.0 35.0 cast 520 114304 95 52 46 41
-frame megabeast SE dig_in 11 576 110986 123 70 61.0 59.0 10.0 9.0 -34.0 42.0 cast 616 114304 97 52 46 41
-frame megabeast SE dig_in 12 700 110986 116 83 52.0 72.0 10.0 9.0 -37.0 43.0 cast 714 114304 108 57 46 41
-frame megabeast SE dig_in 13 817 110986 125 82 56.0 71.0 10.0 9.0 -37.0 43.0 cast 823 114304 108 57 46 41
-frame megabeast SE dig_in 14 0 111079 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 0 114362 108 57 46 41
-frame megabeast E dig_in 0 102 111079 95 74 43.0 73.0 0.0 -1.0 -35.0 27.0 cast 109 114362 99 47 34 30
-frame megabeast E dig_in 1 198 111079 98 76 47.0 75.0 0.0 0.0 -35.0 27.0 cast 209 114362 100 48 34 30
-frame megabeast E dig_in 2 297 111079 99 76 46.0 75.0 0.0 0.0 -36.0 28.0 cast 310 114362 103 48 33 30
-frame megabeast E dig_in 3 397 111079 100 74 44.0 68.0 5.0 3.0 -44.0 48.0 cast 414 114362 98 46 34 31
-frame megabeast E dig_in 4 498 111079 106 71 47.0 65.0 5.0 4.0 -45.0 45.0 cast 513 114362 98 45 37 32
-frame megabeast E dig_in 5 605 111079 113 77 48.0 72.0 4.0 4.0 -42.0 46.0 cast 612 114362 104 48 34 31
-frame megabeast E dig_in 6 719 111079 120 82 49.0 75.0 4.0 6.0 -41.0 46.0 cast 717 114362 103 49 34 31
-frame megabeast E dig_in 7 840 111079 123 67 52.0 60.0 6.0 6.0 -47.0 42.0 cast 821 114362 104 44 45 33
-frame megabeast E dig_in 8 0 111162 119 58 53.0 50.0 7.0 7.0 -48.0 44.0 cast 0 114420 103 44 47 34
-frame megabeast E dig_in 9 120 111162 115 65 50.0 57.0 7.0 7.0 -37.0 45.0 cast 104 114420 101 44 47 34
-frame megabeast E dig_in 10 236 111162 126 55 55.0 46.0 8.0 7.0 -36.0 44.0 cast 206 114420 101 46 49 35
-frame megabeast E dig_in 11 363 111162 128 66 61.0 57.0 8.0 7.0 -37.0 45.0 cast 308 114420 106 46 49 35
-frame megabeast E dig_in 12 492 111162 135 80 66.0 71.0 8.0 7.0 -38.0 45.0 cast 415 114420 118 50 49 35
-frame megabeast E dig_in 13 628 111162 129 79 59.0 70.0 8.0 7.0 -38.0 45.0 cast 534 114420 118 51 49 35
-frame megabeast E dig_in 14 758 111162 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 653 114420 118 51 49 35
-frame megabeast NE dig_in 0 865 111162 96 74 45.0 71.0 2.0 -2.0 -20.0 37.0 cast 772 114420 110 49 38 27
-frame megabeast NE dig_in 1 0 111243 99 74 47.0 72.0 1.0 -3.0 -20.0 39.0 cast 883 114420 110 48 35 24
-frame megabeast NE dig_in 2 100 111243 98 75 45.0 73.0 1.0 -3.0 -36.0 40.0 cast 0 114472 118 50 35 24
-frame megabeast NE dig_in 3 199 111243 94 76 41.0 70.0 5.0 2.0 -39.0 33.0 cast 119 114472 103 46 35 28
-frame megabeast NE dig_in 4 294 111243 108 71 47.0 65.0 5.0 4.0 -36.0 37.0 cast 223 114472 104 46 38 28
-frame megabeast NE dig_in 5 403 111243 121 75 51.0 70.0 4.0 4.0 -37.0 44.0 cast 328 114472 119 47 37 25
-frame megabeast NE dig_in 6 525 111243 123 79 52.0 73.0 5.0 4.0 -38.0 43.0 cast 448 114472 119 50 37 25
-frame megabeast NE dig_in 7 649 111243 116 71 49.0 62.0 6.0 8.0 -37.0 35.0 cast 568 114472 108 47 44 33
-frame megabeast NE dig_in 8 766 111243 113 64 52.0 55.0 8.0 8.0 -39.0 37.0 cast 677 114472 106 44 46 33
-frame megabeast NE dig_in 9 880 111243 120 66 50.0 57.0 8.0 8.0 -39.0 42.0 cast 784 114472 107 48 47 33
-frame megabeast NE dig_in 10 0 111323 126 70 54.0 60.0 9.0 9.0 -39.0 38.0 cast 892 114472 106 44 47 33
-frame megabeast NE dig_in 11 127 111323 125 69 60.0 59.0 9.0 9.0 -39.0 38.0 cast 0 114523 106 44 47 33
-frame megabeast NE dig_in 12 253 111323 113 82 51.0 72.0 9.0 9.0 -40.0 43.0 cast 107 114523 113 49 47 33
-frame megabeast NE dig_in 13 367 111323 121 81 53.0 71.0 9.0 9.0 -40.0 43.0 cast 221 114523 113 49 47 33
-frame megabeast NE dig_in 14 489 111323 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 335 114523 113 49 47 33
-frame megabeast N dig_in 0 591 111323 78 76 39.0 75.0 0.0 0.0 -31.0 30.0 cast 449 114523 88 81 40 50
-frame megabeast N dig_in 1 670 111323 78 77 39.0 76.0 0.0 0.0 -29.0 29.0 cast 538 114523 89 84 40 52
-frame megabeast N dig_in 2 749 111323 80 78 40.0 77.0 0.0 0.0 -30.0 30.0 cast 628 114523 91 85 40 53
-frame megabeast N dig_in 3 830 111323 91 81 46.0 76.0 4.0 4.0 -39.0 37.0 cast 720 114523 85 78 41 54
-frame megabeast N dig_in 4 922 111323 93 76 47.0 71.0 4.0 4.0 -40.0 38.0 cast 806 114523 84 79 41 54
-frame megabeast N dig_in 5 0 111406 89 80 45.0 76.0 3.0 3.0 -37.0 35.0 cast 891 114523 89 83 41 55
-frame megabeast N dig_in 6 90 111406 87 87 44.0 78.0 5.0 8.0 -36.0 34.0 cast 0 114609 92 85 41 54
-frame megabeast N dig_in 7 178 111406 95 78 48.0 69.0 8.0 8.0 -42.0 40.0 cast 93 114609 93 76 46 56
-frame megabeast N dig_in 8 274 111406 97 72 49.0 62.0 9.0 9.0 -43.0 41.0 cast 187 114609 95 75 47 54
-frame megabeast N dig_in 9 372 111406 87 80 44.0 70.0 9.0 9.0 -37.0 37.0 cast 283 114609 93 78 46 52
-frame megabeast N dig_in 10 460 111406 96 81 48.0 71.0 9.0 9.0 -36.0 34.0 cast 377 114609 73 66 36 50
-frame megabeast N dig_in 11 557 111406 101 71 46.0 61.0 9.0 9.0 -27.0 33.0 cast 451 114609 79 66 36 50
-frame megabeast N dig_in 12 659 111406 106 84 52.0 74.0 9.0 9.0 -36.0 34.0 cast 531 114609 87 67 36 50
-frame megabeast N dig_in 13 766 111406 102 83 51.0 73.0 9.0 9.0 -36.0 34.0 cast 619 114609 88 67 36 50
-frame megabeast N dig_in 14 869 111406 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 708 114609 88 67 36 50
-frame megabeast NW dig_in 0 0 111494 96 74 50.0 71.0 -2.0 2.0 -37.0 20.0 cast 797 114609 118 49 49 27
-frame megabeast NW dig_in 1 97 111494 99 74 51.0 72.0 -3.0 1.0 -39.0 20.0 cast 0 114695 117 48 47 24
-frame megabeast NW dig_in 2 197 111494 98 75 52.0 73.0 -3.0 1.0 -40.0 36.0 cast 118 114695 118 50 48 24
-frame megabeast NW dig_in 3 296 111494 94 76 52.0 70.0 2.0 5.0 -33.0 39.0 cast 237 114695 120 46 59 28
-frame megabeast NW dig_in 4 391 111494 108 71 60.0 65.0 4.0 5.0 -37.0 36.0 cast 358 114695 121 46 59 28
-frame megabeast NW dig_in 5 500 111494 121 75 69.0 70.0 4.0 4.0 -44.0 37.0 cast 480 114695 117 47 52 25
-frame megabeast NW dig_in 6 622 111494 123 79 70.0 73.0 4.0 5.0 -43.0 38.0 cast 598 114695 116 50 46 25
-frame megabeast NW dig_in 7 746 111494 116 71 66.0 62.0 8.0 6.0 -35.0 37.0 cast 715 114695 119 47 62 33
-frame megabeast NW dig_in 8 863 111494 113 64 60.0 55.0 8.0 8.0 -37.0 39.0 cast 835 114695 112 44 60 33
-frame megabeast NW dig_in 9 0 111574 120 66 69.0 57.0 8.0 8.0 -42.0 39.0 cast 0 114746 117 48 58 33
-frame megabeast NW dig_in 10 121 111574 126 70 71.0 60.0 9.0 9.0 -38.0 39.0 cast 118 114746 106 44 58 33
-frame megabeast NW dig_in 11 248 111574 125 69 64.0 59.0 9.0 9.0 -38.0 39.0 cast 225 114746 106 44 58 33
-frame megabeast NW dig_in 12 374 111574 113 82 61.0 72.0 9.0 9.0 -43.0 40.0 cast 332 114746 96 49 48 33
-frame megabeast NW dig_in 13 488 111574 121 81 67.0 71.0 9.0 9.0 -43.0 40.0 cast 429 114746 106 49 58 33
-frame megabeast NW dig_in 14 610 111574 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 536 114746 106 49 58 33
-frame megabeast W dig_in 0 712 111574 95 74 51.0 73.0 -1.0 0.0 -27.0 35.0 cast 643 114746 115 47 46 30
-frame megabeast W dig_in 1 808 111574 98 76 50.0 75.0 0.0 0.0 -27.0 35.0 cast 759 114746 118 48 46 30
-frame megabeast W dig_in 2 907 111574 99 76 52.0 75.0 0.0 0.0 -28.0 36.0 cast 878 114746 119 48 46 30
-frame megabeast W dig_in 3 0 111657 100 74 55.0 68.0 3.0 5.0 -48.0 44.0 cast 0 114796 113 46 53 31
-frame megabeast W dig_in 4 101 111657 106 71 58.0 65.0 4.0 5.0 -45.0 45.0 cast 114 114796 118 45 55 32
-frame megabeast W dig_in 5 208 111657 113 77 64.0 72.0 4.0 4.0 -46.0 42.0 cast 233 114796 117 48 50 31
-frame megabeast W dig_in 6 322 111657 120 82 70.0 75.0 6.0 4.0 -46.0 41.0 cast 351 114796 119 49 46 31
-frame megabeast W dig_in 7 443 111657 123 67 70.0 60.0 6.0 6.0 -42.0 47.0 cast 471 114796 114 44 58 33
-frame megabeast W dig_in 8 567 111657 119 58 65.0 50.0 7.0 7.0 -44.0 48.0 cast 586 114796 106 44 55 34
-frame megabeast W dig_in 9 687 111657 115 65 64.0 57.0 7.0 7.0 -45.0 37.0 cast 693 114796 113 44 53 34
-frame megabeast W dig_in 10 803 111657 126 55 70.0 46.0 7.0 8.0 -44.0 36.0 cast 807 114796 99 46 51 35
-frame megabeast W dig_in 11 0 111740 128 66 66.0 57.0 7.0 8.0 -45.0 37.0 cast 907 114796 99 46 51 35
-frame megabeast W dig_in 12 129 111740 135 80 68.0 71.0 7.0 8.0 -45.0 38.0 cast 0 114846 99 50 51 35
-frame megabeast W dig_in 13 265 111740 129 79 69.0 70.0 7.0 8.0 -45.0 38.0 cast 100 114846 99 51 51 35
-frame megabeast W dig_in 14 395 111740 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 200 114846 99 51 51 35
-frame megabeast SW dig_in 0 502 111740 95 79 49.0 78.0 0.0 -1.0 -33.0 30.0 cast 300 114846 102 48 38 31
-frame megabeast SW dig_in 1 598 111740 97 83 51.0 82.0 0.0 0.0 -8.0 29.0 cast 403 114846 104 49 39 31
-frame megabeast SW dig_in 2 696 111740 103 85 56.0 84.0 0.0 -1.0 -9.0 30.0 cast 508 114846 104 50 39 31
-frame megabeast SW dig_in 3 800 111740 99 75 46.0 68.0 6.0 4.0 -45.0 35.0 cast 613 114846 102 48 46 31
-frame megabeast SW dig_in 4 900 111740 103 79 49.0 68.0 10.0 7.0 -45.0 30.0 cast 716 114846 104 46 47 33
-frame megabeast SW dig_in 5 0 111826 110 86 58.0 78.0 6.0 7.0 -45.0 37.0 cast 821 114846 102 51 42 32
-frame megabeast SW dig_in 6 111 111826 117 92 66.0 84.0 6.0 7.0 -66.0 38.0 cast 0 114898 103 51 38 32
-frame megabeast SW dig_in 7 229 111826 118 73 62.0 63.0 7.0 9.0 -62.0 33.0 cast 104 114898 102 46 48 33
-frame megabeast SW dig_in 8 348 111826 109 65 52.0 55.0 9.0 9.0 -41.0 38.0 cast 207 114898 102 46 47 35
-frame megabeast SW dig_in 9 458 111826 108 75 56.0 65.0 9.0 9.0 -42.0 39.0 cast 310 114898 103 46 48 35
-frame megabeast SW dig_in 10 567 111826 119 56 63.0 45.0 9.0 10.0 -35.0 31.0 cast 414 114898 95 52 48 41
-frame megabeast SW dig_in 11 687 111826 123 70 61.0 59.0 9.0 10.0 -42.0 34.0 cast 510 114898 95 52 48 41
-frame megabeast SW dig_in 12 811 111826 116 83 63.0 72.0 9.0 10.0 -43.0 37.0 cast 606 114898 95 57 48 41
-frame megabeast SW dig_in 13 0 111919 125 82 68.0 71.0 9.0 10.0 -43.0 37.0 cast 702 114898 95 57 48 41
-frame megabeast SW dig_in 14 126 111919 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 798 114898 95 57 48 41
-frame megabeast S dug_in 0 228 111919 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 894 114898 90 62 36 44
-frame megabeast S dug_in 1 307 111919 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 0 114961 90 62 36 44
-frame megabeast S dug_in 2 386 111919 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 91 114961 90 62 36 44
-frame megabeast S dug_in 3 465 111919 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 182 114961 90 62 36 44
-frame megabeast S dug_in 4 544 111919 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 273 114961 90 62 36 44
-frame megabeast S dug_in 5 623 111919 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 364 114961 90 62 36 44
-frame megabeast S dug_in 6 702 111919 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 455 114961 90 62 36 44
-frame megabeast S dug_in 7 781 111919 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 546 114961 90 62 36 44
-frame megabeast S dug_in 8 860 111919 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 637 114961 90 62 36 44
-frame megabeast S dug_in 9 939 111919 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 728 114961 90 62 36 44
-frame megabeast S dug_in 10 0 112008 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 819 114961 90 62 36 44
-frame megabeast S dug_in 11 79 112008 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 910 114961 90 62 36 44
-frame megabeast S dug_in 12 158 112008 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 0 115024 90 62 36 44
-frame megabeast S dug_in 13 237 112008 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 91 115024 90 62 36 44
-frame megabeast S dug_in 14 316 112008 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 182 115024 90 62 36 44
-frame megabeast S dug_in 15 395 112008 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 273 115024 90 62 36 44
-frame megabeast SE dug_in 0 474 112008 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 364 115024 108 57 46 41
-frame megabeast SE dug_in 1 576 112008 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 473 115024 108 57 46 41
-frame megabeast SE dug_in 2 678 112008 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 582 115024 108 57 46 41
-frame megabeast SE dug_in 3 780 112008 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 691 115024 108 57 46 41
-frame megabeast SE dug_in 4 882 112008 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 800 115024 108 57 46 41
-frame megabeast SE dug_in 5 0 112097 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 909 115024 108 57 46 41
-frame megabeast SE dug_in 6 102 112097 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 0 115087 108 57 46 41
-frame megabeast SE dug_in 7 204 112097 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 109 115087 108 57 46 41
-frame megabeast SE dug_in 8 306 112097 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 218 115087 108 57 46 41
-frame megabeast SE dug_in 9 408 112097 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 327 115087 108 57 46 41
-frame megabeast SE dug_in 10 510 112097 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 436 115087 108 57 46 41
-frame megabeast SE dug_in 11 612 112097 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 545 115087 108 57 46 41
-frame megabeast SE dug_in 12 714 112097 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 654 115087 108 57 46 41
-frame megabeast SE dug_in 13 816 112097 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 763 115087 108 57 46 41
-frame megabeast SE dug_in 14 918 112097 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 872 115087 108 57 46 41
-frame megabeast SE dug_in 15 0 112180 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 0 115145 108 57 46 41
-frame megabeast E dug_in 0 102 112180 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 109 115145 118 51 49 35
-frame megabeast E dug_in 1 209 112180 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 228 115145 118 51 49 35
-frame megabeast E dug_in 2 316 112180 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 347 115145 118 51 49 35
-frame megabeast E dug_in 3 423 112180 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 466 115145 118 51 49 35
-frame megabeast E dug_in 4 530 112180 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 585 115145 118 51 49 35
-frame megabeast E dug_in 5 637 112180 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 704 115145 118 51 49 35
-frame megabeast E dug_in 6 744 112180 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 823 115145 118 51 49 35
-frame megabeast E dug_in 7 851 112180 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 0 115203 118 51 49 35
-frame megabeast E dug_in 8 0 112263 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 119 115203 118 51 49 35
-frame megabeast E dug_in 9 107 112263 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 238 115203 118 51 49 35
-frame megabeast E dug_in 10 214 112263 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 357 115203 118 51 49 35
-frame megabeast E dug_in 11 321 112263 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 476 115203 118 51 49 35
-frame megabeast E dug_in 12 428 112263 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 595 115203 118 51 49 35
-frame megabeast E dug_in 13 535 112263 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 714 115203 118 51 49 35
-frame megabeast E dug_in 14 642 112263 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 833 115203 118 51 49 35
-frame megabeast E dug_in 15 749 112263 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 0 115255 118 51 49 35
-frame megabeast NE dug_in 0 856 112263 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 119 115255 113 49 47 33
-frame megabeast NE dug_in 1 0 112345 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 233 115255 113 49 47 33
-frame megabeast NE dug_in 2 102 112345 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 347 115255 113 49 47 33
-frame megabeast NE dug_in 3 204 112345 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 461 115255 113 49 47 33
-frame megabeast NE dug_in 4 306 112345 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 575 115255 113 49 47 33
-frame megabeast NE dug_in 5 408 112345 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 689 115255 113 49 47 33
-frame megabeast NE dug_in 6 510 112345 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 803 115255 113 49 47 33
-frame megabeast NE dug_in 7 612 112345 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 0 115307 113 49 47 33
-frame megabeast NE dug_in 8 714 112345 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 114 115307 113 49 47 33
-frame megabeast NE dug_in 9 816 112345 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 228 115307 113 49 47 33
-frame megabeast NE dug_in 10 918 112345 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 342 115307 113 49 47 33
-frame megabeast NE dug_in 11 0 112427 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 456 115307 113 49 47 33
-frame megabeast NE dug_in 12 102 112427 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 570 115307 113 49 47 33
-frame megabeast NE dug_in 13 204 112427 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 684 115307 113 49 47 33
-frame megabeast NE dug_in 14 306 112427 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 798 115307 113 49 47 33
-frame megabeast NE dug_in 15 408 112427 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 0 115357 113 49 47 33
-frame megabeast N dug_in 0 510 112427 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 114 115357 88 67 36 50
-frame megabeast N dug_in 1 591 112427 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 203 115357 88 67 36 50
-frame megabeast N dug_in 2 672 112427 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 292 115357 88 67 36 50
-frame megabeast N dug_in 3 753 112427 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 381 115357 88 67 36 50
-frame megabeast N dug_in 4 834 112427 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 470 115357 88 67 36 50
-frame megabeast N dug_in 5 915 112427 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 559 115357 88 67 36 50
-frame megabeast N dug_in 6 0 112511 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 648 115357 88 67 36 50
-frame megabeast N dug_in 7 81 112511 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 737 115357 88 67 36 50
-frame megabeast N dug_in 8 162 112511 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 826 115357 88 67 36 50
-frame megabeast N dug_in 9 243 112511 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 915 115357 88 67 36 50
-frame megabeast N dug_in 10 324 112511 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 0 115425 88 67 36 50
-frame megabeast N dug_in 11 405 112511 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 89 115425 88 67 36 50
-frame megabeast N dug_in 12 486 112511 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 178 115425 88 67 36 50
-frame megabeast N dug_in 13 567 112511 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 267 115425 88 67 36 50
-frame megabeast N dug_in 14 648 112511 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 356 115425 88 67 36 50
-frame megabeast N dug_in 15 729 112511 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 445 115425 88 67 36 50
-frame megabeast NW dug_in 0 810 112511 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 534 115425 106 49 58 33
-frame megabeast NW dug_in 1 912 112511 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 641 115425 106 49 58 33
-frame megabeast NW dug_in 2 0 112595 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 748 115425 106 49 58 33
-frame megabeast NW dug_in 3 102 112595 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 855 115425 106 49 58 33
-frame megabeast NW dug_in 4 204 112595 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 0 115493 106 49 58 33
-frame megabeast NW dug_in 5 306 112595 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 107 115493 106 49 58 33
-frame megabeast NW dug_in 6 408 112595 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 214 115493 106 49 58 33
-frame megabeast NW dug_in 7 510 112595 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 321 115493 106 49 58 33
-frame megabeast NW dug_in 8 612 112595 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 428 115493 106 49 58 33
-frame megabeast NW dug_in 9 714 112595 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 535 115493 106 49 58 33
-frame megabeast NW dug_in 10 816 112595 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 642 115493 106 49 58 33
-frame megabeast NW dug_in 11 918 112595 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 749 115493 106 49 58 33
-frame megabeast NW dug_in 12 0 112677 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 856 115493 106 49 58 33
-frame megabeast NW dug_in 13 102 112677 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 0 115543 106 49 58 33
-frame megabeast NW dug_in 14 204 112677 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 107 115543 106 49 58 33
-frame megabeast NW dug_in 15 306 112677 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 214 115543 106 49 58 33
-frame megabeast W dug_in 0 408 112677 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 321 115543 99 51 51 35
-frame megabeast W dug_in 1 515 112677 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 421 115543 99 51 51 35
-frame megabeast W dug_in 2 622 112677 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 521 115543 99 51 51 35
-frame megabeast W dug_in 3 729 112677 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 621 115543 99 51 51 35
-frame megabeast W dug_in 4 836 112677 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 721 115543 99 51 51 35
-frame megabeast W dug_in 5 0 112759 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 821 115543 99 51 51 35
-frame megabeast W dug_in 6 107 112759 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 921 115543 99 51 51 35
-frame megabeast W dug_in 7 214 112759 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 0 115595 99 51 51 35
-frame megabeast W dug_in 8 321 112759 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 100 115595 99 51 51 35
-frame megabeast W dug_in 9 428 112759 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 200 115595 99 51 51 35
-frame megabeast W dug_in 10 535 112759 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 300 115595 99 51 51 35
-frame megabeast W dug_in 11 642 112759 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 400 115595 99 51 51 35
-frame megabeast W dug_in 12 749 112759 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 500 115595 99 51 51 35
-frame megabeast W dug_in 13 856 112759 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 600 115595 99 51 51 35
-frame megabeast W dug_in 14 0 112839 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 700 115595 99 51 51 35
-frame megabeast W dug_in 15 107 112839 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 800 115595 99 51 51 35
-frame megabeast SW dug_in 0 214 112839 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 900 115595 95 57 48 41
-frame megabeast SW dug_in 1 316 112839 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 0 115653 95 57 48 41
-frame megabeast SW dug_in 2 418 112839 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 96 115653 95 57 48 41
-frame megabeast SW dug_in 3 520 112839 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 192 115653 95 57 48 41
-frame megabeast SW dug_in 4 622 112839 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 288 115653 95 57 48 41
-frame megabeast SW dug_in 5 724 112839 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 384 115653 95 57 48 41
-frame megabeast SW dug_in 6 826 112839 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 480 115653 95 57 48 41
-frame megabeast SW dug_in 7 0 112922 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 576 115653 95 57 48 41
-frame megabeast SW dug_in 8 102 112922 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 672 115653 95 57 48 41
-frame megabeast SW dug_in 9 204 112922 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 768 115653 95 57 48 41
-frame megabeast SW dug_in 10 306 112922 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 864 115653 95 57 48 41
-frame megabeast SW dug_in 11 408 112922 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 0 115711 95 57 48 41
-frame megabeast SW dug_in 12 510 112922 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 96 115711 95 57 48 41
-frame megabeast SW dug_in 13 612 112922 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 192 115711 95 57 48 41
-frame megabeast SW dug_in 14 714 112922 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 288 115711 95 57 48 41
-frame megabeast SW dug_in 15 816 112922 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 384 115711 95 57 48 41
-frame megabeast S limber 0 918 112922 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 480 115711 90 62 36 44
-frame megabeast S limber 1 0 113011 78 87 40.0 75.0 11.0 11.0 -32.0 32.0 cast 571 115711 90 62 36 44
-frame megabeast S limber 2 79 113011 78 81 40.0 69.0 11.0 11.0 -32.0 30.0 cast 662 115711 85 59 36 44
-frame megabeast S limber 3 158 113011 78 75 40.0 63.0 11.0 11.0 -31.0 30.0 cast 748 115711 80 58 36 44
-frame megabeast S limber 4 237 113011 78 69 40.0 57.0 11.0 11.0 -28.0 30.0 cast 829 115711 75 58 36 44
-frame megabeast S limber 5 316 113011 78 64 40.0 52.0 11.0 11.0 -28.0 30.0 cast 905 115711 73 58 36 44
-frame megabeast S limber 6 395 113011 78 59 40.0 47.0 11.0 11.0 -28.0 30.0 cast 0 115774 73 58 36 44
-frame megabeast S limber 7 474 113011 82 60 41.0 48.0 11.0 11.0 -28.0 30.0 cast 74 115774 73 58 36 44
-frame megabeast S limber 8 557 113011 78 58 40.0 46.0 11.0 11.0 -28.0 30.0 cast 148 115774 73 58 36 44
-frame megabeast S limber 9 636 113011 82 63 41.0 51.0 11.0 11.0 -28.0 30.0 cast 222 115774 74 58 37 43
-frame megabeast S limber 10 719 113011 95 69 47.0 57.0 11.0 11.0 -39.0 38.0 cast 297 115774 81 58 40 40
-frame megabeast S limber 11 815 113011 92 75 45.0 64.0 10.0 10.0 -38.0 38.0 cast 379 115774 97 58 48 37
-frame megabeast S limber 12 908 113011 89 79 44.0 70.0 8.0 8.0 -35.0 35.0 cast 477 115774 97 58 47 34
-frame megabeast S limber 13 0 113099 88 75 44.0 72.0 2.0 2.0 -33.0 33.0 cast 575 115774 98 58 46 33
-frame megabeast S limber 14 89 113099 86 75 43.0 74.0 0.0 0.0 -34.0 33.0 cast 674 115774 97 58 44 32
-frame megabeast SE limber 0 176 113099 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 772 115774 108 57 46 41
-frame megabeast SE limber 1 278 113099 101 81 49.0 70.0 10.0 9.0 -37.0 43.0 cast 881 115774 107 57 46 41
-frame megabeast SE limber 2 380 113099 101 75 49.0 64.0 10.0 9.0 -35.0 42.0 cast 0 115833 102 54 46 41
-frame megabeast SE limber 3 482 113099 101 68 49.0 57.0 10.0 9.0 -34.0 42.0 cast 103 115833 96 52 46 41
-frame megabeast SE limber 4 584 113099 101 62 49.0 51.0 10.0 9.0 -32.0 37.0 cast 200 115833 95 52 46 41
-frame megabeast SE limber 5 686 113099 101 57 49.0 46.0 10.0 9.0 -31.0 35.0 cast 296 115833 95 52 46 41
-frame megabeast SE limber 6 788 113099 101 56 49.0 45.0 10.0 9.0 -31.0 35.0 cast 392 115833 95 52 46 41
-frame megabeast SE limber 7 890 113099 101 57 49.0 46.0 10.0 9.0 -31.0 35.0 cast 488 115833 95 51 46 40
-frame megabeast SE limber 8 0 113182 101 54 49.0 43.0 10.0 9.0 -31.0 35.0 cast 584 115833 95 52 46 41
-frame megabeast SE limber 9 102 113182 101 61 49.0 50.0 10.0 9.0 -32.0 37.0 cast 680 115833 95 49 46 38
-frame megabeast SE limber 10 204 113182 102 69 50.0 58.0 10.0 10.0 -33.0 39.0 cast 776 115833 95 46 46 35
-frame megabeast SE limber 11 307 113182 97 76 47.0 66.0 9.0 7.0 -33.0 40.0 cast 872 115833 99 45 50 34
-frame megabeast SE limber 12 405 113182 97 81 47.0 73.0 7.0 6.0 -37.0 42.0 cast 0 115888 102 48 48 33
-frame megabeast SE limber 13 503 113182 96 77 46.0 76.0 0.0 0.0 -40.0 42.0 cast 103 115888 102 48 46 32
-frame megabeast SE limber 14 600 113182 95 79 45.0 78.0 -1.0 0.0 -34.0 42.0 cast 206 115888 94 48 37 31
-frame megabeast E limber 0 696 113182 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 301 115888 118 51 49 35
-frame megabeast E limber 1 803 113182 106 78 50.0 69.0 8.0 7.0 -38.0 45.0 cast 420 115888 116 50 49 35
-frame megabeast E limber 2 910 113182 106 71 50.0 62.0 8.0 7.0 -37.0 45.0 cast 537 115888 110 48 49 35
-frame megabeast E limber 3 0 113264 106 64 50.0 55.0 8.0 7.0 -37.0 45.0 cast 648 115888 104 46 49 35
-frame megabeast E limber 4 107 113264 106 57 50.0 48.0 8.0 7.0 -36.0 44.0 cast 753 115888 101 46 49 35
-frame megabeast E limber 5 214 113264 106 50 50.0 41.0 8.0 7.0 -30.0 35.0 cast 855 115888 101 46 49 35
-frame megabeast E limber 6 321 113264 106 47 50.0 38.0 8.0 7.0 -30.0 35.0 cast 0 115940 101 46 49 35
-frame megabeast E limber 7 428 113264 106 48 50.0 39.0 8.0 7.0 -30.0 35.0 cast 102 115940 101 45 49 34
-frame megabeast E limber 8 535 113264 106 46 50.0 37.0 8.0 7.0 -30.0 35.0 cast 204 115940 101 46 49 35
-frame megabeast E limber 9 642 113264 106 52 50.0 43.0 8.0 7.0 -36.0 44.0 cast 306 115940 101 45 49 34
-frame megabeast E limber 10 749 113264 106 60 50.0 52.0 7.0 7.0 -36.0 44.0 cast 408 115940 103 44 48 34
-frame megabeast E limber 11 856 113264 103 67 48.0 60.0 6.0 6.0 -40.0 42.0 cast 512 115940 101 44 45 33
-frame megabeast E limber 12 0 113332 100 75 47.0 68.0 4.0 6.0 -37.0 42.0 cast 614 115940 101 47 39 32
-frame megabeast E limber 13 101 113332 95 72 43.0 71.0 0.0 0.0 -43.0 45.0 cast 716 115940 101 47 37 31
-frame megabeast E limber 14 197 113332 95 74 43.0 73.0 0.0 -1.0 -35.0 27.0 cast 818 115940 99 47 34 30
-frame megabeast NE limber 0 293 113332 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 0 115988 113 49 47 33
-frame megabeast NE limber 1 395 113332 101 80 51.0 70.0 9.0 9.0 -40.0 43.0 cast 114 115988 112 49 47 33
-frame megabeast NE limber 2 497 113332 101 74 51.0 64.0 9.0 9.0 -40.0 42.0 cast 227 115988 107 46 47 33
-frame megabeast NE limber 3 599 113332 101 67 51.0 57.0 9.0 9.0 -39.0 38.0 cast 335 115988 106 44 47 33
-frame megabeast NE limber 4 701 113332 101 60 51.0 50.0 9.0 9.0 -38.0 38.0 cast 442 115988 106 44 47 33
-frame megabeast NE limber 5 803 113332 101 55 51.0 45.0 9.0 9.0 -38.0 38.0 cast 549 115988 106 44 47 33
-frame megabeast NE limber 6 905 113332 101 50 51.0 40.0 9.0 9.0 -37.0 37.0 cast 656 115988 106 44 47 33
-frame megabeast NE limber 7 0 113414 101 47 51.0 37.0 9.0 9.0 -37.0 37.0 cast 763 115988 106 44 47 33
-frame megabeast NE limber 8 102 113414 101 47 51.0 37.0 9.0 9.0 -37.0 37.0 cast 870 115988 95 44 47 33
-frame megabeast NE limber 9 204 113414 101 51 51.0 41.0 9.0 9.0 -38.0 38.0 cast 0 116038 106 44 47 33
-frame megabeast NE limber 10 306 113414 101 60 50.0 50.0 8.0 9.0 -36.0 38.0 cast 107 116038 106 45 47 33
-frame megabeast NE limber 11 408 113414 99 67 48.0 58.0 6.0 8.0 -37.0 35.0 cast 214 116038 108 49 45 33
-frame megabeast NE limber 12 508 113414 98 72 47.0 66.0 5.0 4.0 -37.0 38.0 cast 323 116038 109 48 40 28
-frame megabeast NE limber 13 607 113414 96 71 45.0 69.0 1.0 -3.0 -36.0 44.0 cast 433 116038 110 49 39 28
-frame megabeast NE limber 14 704 113414 96 74 45.0 71.0 2.0 -2.0 -20.0 40.0 cast 544 116038 110 49 38 27
-frame megabeast N limber 0 801 113414 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 655 116038 88 67 36 50
-frame megabeast N limber 1 882 113414 80 82 39.0 72.0 9.0 9.0 -36.0 34.0 cast 744 116038 87 67 36 50
-frame megabeast N limber 2 0 113498 80 76 39.0 66.0 9.0 9.0 -32.0 34.0 cast 832 116038 83 66 36 50
-frame megabeast N limber 3 81 113498 80 69 39.0 59.0 9.0 9.0 -27.0 33.0 cast 916 116038 77 66 36 50
-frame megabeast N limber 4 162 113498 80 63 39.0 53.0 9.0 9.0 -26.0 27.0 cast 0 116106 73 66 36 50
-frame megabeast N limber 5 243 113498 80 58 39.0 48.0 9.0 9.0 -26.0 27.0 cast 74 116106 73 66 36 50
-frame megabeast N limber 6 324 113498 80 54 39.0 44.0 9.0 9.0 -21.0 24.0 cast 148 116106 73 66 36 50
-frame megabeast N limber 7 405 113498 80 55 39.0 45.0 9.0 9.0 -21.0 24.0 cast 222 116106 73 67 36 50
-frame megabeast N limber 8 486 113498 80 52 39.0 42.0 9.0 9.0 -21.0 24.0 cast 296 116106 73 65 36 50
-frame megabeast N limber 9 567 113498 80 59 39.0 49.0 9.0 9.0 -26.0 27.0 cast 370 116106 73 68 36 50
-frame megabeast N limber 10 648 113498 86 67 44.0 57.0 9.0 9.0 -37.0 37.0 cast 444 116106 73 75 36 53
-frame megabeast N limber 11 735 113498 83 73 42.0 64.0 8.0 8.0 -34.0 34.0 cast 518 116106 89 80 44 54
-frame megabeast N limber 12 819 113498 79 79 39.0 70.0 5.0 8.0 -31.0 31.0 cast 608 116106 87 81 42 52
-frame megabeast N limber 13 899 113498 80 74 40.0 73.0 0.0 0.0 -30.0 34.0 cast 696 116106 88 81 41 51
-frame megabeast N limber 14 0 113578 78 76 39.0 75.0 0.0 0.0 -32.0 32.0 cast 785 116106 88 81 40 50
-frame megabeast NW limber 0 79 113578 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 874 116106 106 49 58 33
-frame megabeast NW limber 1 181 113578 101 80 49.0 70.0 9.0 9.0 -43.0 40.0 cast 0 116188 106 49 58 33
-frame megabeast NW limber 2 283 113578 101 74 49.0 64.0 9.0 9.0 -42.0 40.0 cast 107 116188 106 46 58 33
-frame megabeast NW limber 3 385 113578 101 67 49.0 57.0 9.0 9.0 -38.0 39.0 cast 214 116188 106 44 58 33
-frame megabeast NW limber 4 487 113578 101 60 49.0 50.0 9.0 9.0 -38.0 38.0 cast 321 116188 106 44 58 33
-frame megabeast NW limber 5 589 113578 101 55 49.0 45.0 9.0 9.0 -38.0 38.0 cast 428 116188 106 44 58 33
-frame megabeast NW limber 6 691 113578 101 50 49.0 40.0 9.0 9.0 -37.0 37.0 cast 535 116188 106 44 58 33
-frame megabeast NW limber 7 793 113578 101 47 49.0 37.0 9.0 9.0 -37.0 37.0 cast 642 116188 106 44 58 33
-frame megabeast NW limber 8 895 113578 101 47 49.0 37.0 9.0 9.0 -37.0 37.0 cast 749 116188 96 44 48 33
-frame megabeast NW limber 9 0 113660 101 51 49.0 41.0 9.0 9.0 -38.0 38.0 cast 846 116188 107 44 59 33
-frame megabeast NW limber 10 102 113660 101 60 50.0 50.0 9.0 8.0 -38.0 36.0 cast 0 116238 114 45 59 33
-frame megabeast NW limber 11 204 113660 99 67 50.0 58.0 8.0 6.0 -35.0 37.0 cast 115 116238 118 49 58 33
-frame megabeast NW limber 12 304 113660 98 72 50.0 66.0 4.0 5.0 -38.0 37.0 cast 234 116238 118 48 52 28
-frame megabeast NW limber 13 403 113660 96 71 50.0 69.0 -3.0 1.0 -44.0 36.0 cast 353 116238 118 49 50 28
-frame megabeast NW limber 14 500 113660 96 74 50.0 71.0 -2.0 2.0 -40.0 20.0 cast 472 116238 118 49 49 27
-frame megabeast W limber 0 597 113660 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 591 116238 99 51 51 35
-frame megabeast W limber 1 704 113660 106 78 55.0 69.0 7.0 8.0 -45.0 38.0 cast 691 116238 99 50 51 35
-frame megabeast W limber 2 811 113660 106 71 55.0 62.0 7.0 8.0 -45.0 37.0 cast 791 116238 99 48 51 35
-frame megabeast W limber 3 918 113660 106 64 55.0 55.0 7.0 8.0 -45.0 37.0 cast 891 116238 99 46 51 35
-frame megabeast W limber 4 0 113740 106 57 55.0 48.0 7.0 8.0 -44.0 36.0 cast 0 116290 99 46 51 35
-frame megabeast W limber 5 107 113740 106 50 55.0 41.0 7.0 8.0 -35.0 30.0 cast 100 116290 99 46 51 35
-frame megabeast W limber 6 214 113740 106 47 55.0 38.0 7.0 8.0 -35.0 30.0 cast 200 116290 99 46 51 35
-frame megabeast W limber 7 321 113740 106 48 55.0 39.0 7.0 8.0 -35.0 30.0 cast 300 116290 99 45 51 34
-frame megabeast W limber 8 428 113740 106 46 55.0 37.0 7.0 8.0 -35.0 30.0 cast 400 116290 99 46 51 35
-frame megabeast W limber 9 535 113740 106 52 55.0 43.0 7.0 8.0 -44.0 36.0 cast 500 116290 99 45 51 34
-frame megabeast W limber 10 642 113740 106 60 55.0 52.0 7.0 7.0 -44.0 36.0 cast 600 116290 109 44 54 34
-frame megabeast W limber 11 749 113740 103 67 54.0 60.0 6.0 6.0 -42.0 40.0 cast 710 116290 114 44 54 33
-frame megabeast W limber 12 853 113740 100 75 52.0 68.0 6.0 4.0 -42.0 37.0 cast 825 116290 115 47 49 32
-frame megabeast W limber 13 0 113816 95 72 51.0 71.0 0.0 0.0 -45.0 43.0 cast 0 116338 115 47 47 31
-frame megabeast W limber 14 96 113816 95 74 51.0 73.0 -1.0 0.0 -27.0 35.0 cast 116 116338 115 47 46 30
-frame megabeast SW limber 0 192 113816 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 232 116338 95 57 48 41
-frame megabeast SW limber 1 294 113816 101 81 51.0 70.0 9.0 10.0 -43.0 37.0 cast 328 116338 95 57 48 41
-frame megabeast SW limber 2 396 113816 101 75 51.0 64.0 9.0 10.0 -42.0 35.0 cast 424 116338 95 54 48 41
-frame megabeast SW limber 3 498 113816 101 68 51.0 57.0 9.0 10.0 -42.0 34.0 cast 520 116338 95 52 48 41
-frame megabeast SW limber 4 600 113816 101 62 51.0 51.0 9.0 10.0 -37.0 32.0 cast 616 116338 95 52 48 41
-frame megabeast SW limber 5 702 113816 101 57 51.0 46.0 9.0 10.0 -35.0 31.0 cast 712 116338 95 52 48 41
-frame megabeast SW limber 6 804 113816 101 56 51.0 45.0 9.0 10.0 -35.0 31.0 cast 808 116338 95 52 48 41
-frame megabeast SW limber 7 906 113816 101 57 51.0 46.0 9.0 10.0 -35.0 31.0 cast 904 116338 95 51 48 40
-frame megabeast SW limber 8 0 113899 101 54 51.0 43.0 9.0 10.0 -35.0 31.0 cast 0 116396 95 52 48 41
-frame megabeast SW limber 9 102 113899 101 61 51.0 50.0 9.0 10.0 -37.0 32.0 cast 96 116396 95 49 48 38
-frame megabeast SW limber 10 204 113899 102 69 51.0 58.0 9.0 10.0 -39.0 33.0 cast 192 116396 98 46 48 35
-frame megabeast SW limber 11 307 113899 97 76 49.0 66.0 7.0 9.0 -40.0 33.0 cast 291 116396 102 45 46 34
-frame megabeast SW limber 12 405 113899 97 81 49.0 73.0 6.0 7.0 -42.0 37.0 cast 394 116396 102 48 41 33
-frame megabeast SW limber 13 503 113899 96 77 49.0 76.0 0.0 0.0 -42.0 40.0 cast 497 116396 102 48 39 32
-frame megabeast SW limber 14 600 113899 95 79 49.0 78.0 0.0 -1.0 -42.0 34.0 cast 600 116396 102 48 38 31
-frame megabeast S siege_fire 0 696 113899 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 703 116396 90 62 36 44
-frame megabeast S siege_fire 1 775 113899 78 89 40.0 77.0 11.0 11.0 -40.0 32.0 cast 794 116396 90 62 36 44
-frame megabeast S siege_fire 2 854 113899 78 88 40.0 76.0 11.0 11.0 -32.0 32.0 cast 885 116396 90 62 36 44
-frame megabeast SE siege_fire 0 0 113989 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 0 116459 108 57 46 41
-frame megabeast SE siege_fire 1 102 113989 101 83 49.0 72.0 10.0 9.0 -37.0 43.0 cast 109 116459 108 57 46 41
-frame megabeast SE siege_fire 2 204 113989 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 218 116459 108 57 46 41
-frame megabeast E siege_fire 0 306 113989 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 327 116459 118 51 49 35
-frame megabeast E siege_fire 1 413 113989 106 80 50.0 71.0 8.0 7.0 -38.0 45.0 cast 446 116459 118 50 49 35
-frame megabeast E siege_fire 2 520 113989 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 565 116459 118 51 49 35
-frame megabeast NE siege_fire 0 627 113989 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 684 116459 113 49 47 33
-frame megabeast NE siege_fire 1 729 113989 101 82 51.0 72.0 9.0 9.0 -40.0 43.0 cast 798 116459 113 49 47 33
-frame megabeast NE siege_fire 2 831 113989 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 0 116517 113 49 47 33
-frame megabeast N siege_fire 0 933 113989 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 114 116517 88 67 36 50
-frame megabeast N siege_fire 1 0 114073 80 84 39.0 74.0 9.0 9.0 -36.0 34.0 cast 203 116517 87 67 36 50
-frame megabeast N siege_fire 2 81 114073 80 83 39.0 73.0 9.0 9.0 -36.0 34.0 cast 291 116517 88 67 36 50
-frame megabeast NW siege_fire 0 162 114073 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 380 116517 106 49 58 33
-frame megabeast NW siege_fire 1 264 114073 101 82 49.0 72.0 9.0 9.0 -43.0 40.0 cast 487 116517 96 49 48 33
-frame megabeast NW siege_fire 2 366 114073 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 584 116517 106 49 58 33
-frame megabeast W siege_fire 0 468 114073 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 691 116517 99 51 51 35
-frame megabeast W siege_fire 1 575 114073 106 80 55.0 71.0 7.0 8.0 -45.0 38.0 cast 791 116517 99 50 51 35
-frame megabeast W siege_fire 2 682 114073 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 891 116517 99 51 51 35
-frame megabeast SW siege_fire 0 789 114073 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 0 116585 95 57 48 41
-frame megabeast SW siege_fire 1 891 114073 101 83 51.0 72.0 9.0 10.0 -43.0 37.0 cast 96 116585 95 57 48 41
-frame megabeast SW siege_fire 2 0 114158 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 192 116585 95 57 48 41
+frame megabeast S dig_in 0 921 110730 86 75 43.0 74.0 0.0 0.0 -34.0 33.0 cast 812 115301 97 58 44 32
+frame megabeast S dig_in 1 0 110806 86 78 43.0 78.0 -1.0 -1.0 -32.0 32.0 cast 910 115301 98 59 44 32
+frame megabeast S dig_in 2 87 110806 88 79 44.0 79.0 -1.0 -1.0 -33.0 33.0 cast 0 115367 100 62 44 31
+frame megabeast S dig_in 3 176 110806 99 70 50.0 63.0 6.0 6.0 -42.0 40.0 cast 101 115367 93 57 45 30
+frame megabeast S dig_in 4 276 110806 101 74 51.0 65.0 8.0 8.0 -43.0 41.0 cast 195 115367 93 57 45 34
+frame megabeast S dig_in 5 378 110806 97 82 49.0 73.0 8.0 8.0 -40.0 38.0 cast 289 115367 98 62 45 31
+frame megabeast S dig_in 6 476 110806 97 89 49.0 80.0 8.0 8.0 -39.0 38.0 cast 388 115367 101 62 45 31
+frame megabeast S dig_in 7 574 110806 103 70 52.0 59.0 10.0 10.0 -45.0 43.0 cast 490 115367 101 58 50 33
+frame megabeast S dig_in 8 678 110806 105 66 53.0 54.0 10.0 11.0 -46.0 44.0 cast 592 115367 103 58 51 39
+frame megabeast S dig_in 9 784 110806 96 77 48.0 65.0 10.0 11.0 -40.0 41.0 cast 696 115367 101 58 50 39
+frame megabeast S dig_in 10 881 110806 97 64 48.0 52.0 11.0 11.0 -42.0 30.0 cast 798 115367 73 58 36 44
+frame megabeast S dig_in 11 0 110896 97 79 51.0 67.0 11.0 11.0 -32.0 30.0 cast 872 115367 75 59 36 44
+frame megabeast S dig_in 12 98 110896 100 93 49.0 81.0 11.0 11.0 -40.0 33.0 cast 0 115430 81 63 36 44
+frame megabeast S dig_in 13 199 110896 96 92 51.0 80.0 11.0 11.0 -40.0 33.0 cast 82 115430 82 64 36 44
+frame megabeast S dig_in 14 296 110896 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 165 115430 82 64 36 44
+frame megabeast SE dig_in 0 375 110896 95 79 45.0 78.0 -1.0 0.0 -30.0 33.0 cast 248 115430 94 48 37 31
+frame megabeast SE dig_in 1 471 110896 97 83 45.0 82.0 -1.0 0.0 -29.0 8.0 cast 343 115430 98 49 37 31
+frame megabeast SE dig_in 2 569 110896 103 85 46.0 84.0 -1.0 0.0 -30.0 9.0 cast 442 115430 104 50 37 31
+frame megabeast SE dig_in 3 673 110896 99 75 52.0 68.0 4.0 6.0 -35.0 45.0 cast 547 115430 95 48 38 31
+frame megabeast SE dig_in 4 773 110896 103 79 53.0 68.0 7.0 10.0 -30.0 45.0 cast 643 115430 89 46 38 33
+frame megabeast SE dig_in 5 877 110896 110 86 51.0 78.0 7.0 6.0 -37.0 45.0 cast 733 115430 104 51 38 32
+frame megabeast SE dig_in 6 0 110990 117 92 50.0 84.0 7.0 6.0 -38.0 66.0 cast 838 115430 104 51 38 32
+frame megabeast SE dig_in 7 118 110990 118 73 55.0 63.0 9.0 7.0 -33.0 62.0 cast 0 115495 103 46 53 33
+frame megabeast SE dig_in 8 237 110990 109 65 56.0 55.0 9.0 9.0 -38.0 41.0 cast 104 115495 102 46 54 35
+frame megabeast SE dig_in 9 347 110990 108 75 51.0 65.0 9.0 9.0 -39.0 42.0 cast 207 115495 102 46 53 35
+frame megabeast SE dig_in 10 456 110990 119 56 55.0 45.0 10.0 9.0 -31.0 35.0 cast 310 115495 95 52 46 41
+frame megabeast SE dig_in 11 576 110990 123 70 61.0 59.0 10.0 9.0 -34.0 42.0 cast 406 115495 97 52 46 41
+frame megabeast SE dig_in 12 700 110990 116 83 52.0 72.0 10.0 9.0 -37.0 43.0 cast 504 115495 108 57 46 41
+frame megabeast SE dig_in 13 817 110990 125 82 56.0 71.0 10.0 9.0 -37.0 43.0 cast 613 115495 108 57 46 41
+frame megabeast SE dig_in 14 0 111083 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 722 115495 108 57 46 41
+frame megabeast E dig_in 0 102 111083 95 74 43.0 73.0 0.0 -1.0 -35.0 27.0 cast 831 115495 99 47 34 30
+frame megabeast E dig_in 1 198 111083 98 76 47.0 75.0 0.0 0.0 -35.0 27.0 cast 0 115553 100 48 34 30
+frame megabeast E dig_in 2 297 111083 99 76 46.0 75.0 0.0 0.0 -36.0 28.0 cast 101 115553 103 48 33 30
+frame megabeast E dig_in 3 397 111083 100 74 44.0 68.0 5.0 3.0 -44.0 48.0 cast 205 115553 98 46 34 31
+frame megabeast E dig_in 4 498 111083 106 71 47.0 65.0 5.0 4.0 -45.0 45.0 cast 304 115553 98 45 37 32
+frame megabeast E dig_in 5 605 111083 113 77 48.0 72.0 4.0 4.0 -42.0 46.0 cast 403 115553 104 48 34 31
+frame megabeast E dig_in 6 719 111083 120 82 49.0 75.0 4.0 6.0 -41.0 46.0 cast 508 115553 103 49 34 31
+frame megabeast E dig_in 7 840 111083 123 67 52.0 60.0 6.0 6.0 -47.0 42.0 cast 612 115553 104 44 45 33
+frame megabeast E dig_in 8 0 111166 119 58 53.0 50.0 7.0 7.0 -48.0 44.0 cast 717 115553 103 44 47 34
+frame megabeast E dig_in 9 120 111166 115 65 50.0 57.0 7.0 7.0 -37.0 45.0 cast 821 115553 101 44 47 34
+frame megabeast E dig_in 10 236 111166 126 55 55.0 46.0 8.0 7.0 -36.0 44.0 cast 923 115553 101 46 49 35
+frame megabeast E dig_in 11 363 111166 128 66 61.0 57.0 8.0 7.0 -37.0 45.0 cast 0 115603 106 46 49 35
+frame megabeast E dig_in 12 492 111166 135 80 66.0 71.0 8.0 7.0 -38.0 45.0 cast 107 115603 118 50 49 35
+frame megabeast E dig_in 13 628 111166 129 79 59.0 70.0 8.0 7.0 -38.0 45.0 cast 226 115603 118 51 49 35
+frame megabeast E dig_in 14 758 111166 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 345 115603 118 51 49 35
+frame megabeast NE dig_in 0 865 111166 96 74 45.0 71.0 2.0 -2.0 -20.0 37.0 cast 464 115603 110 49 38 27
+frame megabeast NE dig_in 1 0 111247 99 74 47.0 72.0 1.0 -3.0 -20.0 39.0 cast 575 115603 110 48 35 24
+frame megabeast NE dig_in 2 100 111247 98 75 45.0 73.0 1.0 -3.0 -36.0 40.0 cast 686 115603 118 50 35 24
+frame megabeast NE dig_in 3 199 111247 94 76 41.0 70.0 5.0 2.0 -39.0 33.0 cast 805 115603 103 46 35 28
+frame megabeast NE dig_in 4 294 111247 108 71 47.0 65.0 5.0 4.0 -36.0 37.0 cast 909 115603 104 46 38 28
+frame megabeast NE dig_in 5 403 111247 121 75 51.0 70.0 4.0 4.0 -37.0 44.0 cast 0 115655 119 47 37 25
+frame megabeast NE dig_in 6 525 111247 123 79 52.0 73.0 5.0 4.0 -38.0 43.0 cast 120 115655 119 50 37 25
+frame megabeast NE dig_in 7 649 111247 116 71 49.0 62.0 6.0 8.0 -37.0 35.0 cast 240 115655 108 47 44 33
+frame megabeast NE dig_in 8 766 111247 113 64 52.0 55.0 8.0 8.0 -39.0 37.0 cast 349 115655 106 44 46 33
+frame megabeast NE dig_in 9 880 111247 120 66 50.0 57.0 8.0 8.0 -39.0 42.0 cast 456 115655 107 48 47 33
+frame megabeast NE dig_in 10 0 111327 126 70 54.0 60.0 9.0 9.0 -39.0 38.0 cast 564 115655 106 44 47 33
+frame megabeast NE dig_in 11 127 111327 125 69 60.0 59.0 9.0 9.0 -39.0 38.0 cast 671 115655 106 44 47 33
+frame megabeast NE dig_in 12 253 111327 113 82 51.0 72.0 9.0 9.0 -40.0 43.0 cast 778 115655 113 49 47 33
+frame megabeast NE dig_in 13 367 111327 121 81 53.0 71.0 9.0 9.0 -40.0 43.0 cast 892 115655 113 49 47 33
+frame megabeast NE dig_in 14 489 111327 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 0 115706 113 49 47 33
+frame megabeast N dig_in 0 591 111327 78 76 39.0 75.0 0.0 0.0 -31.0 30.0 cast 114 115706 88 81 40 50
+frame megabeast N dig_in 1 670 111327 78 77 39.0 76.0 0.0 0.0 -29.0 29.0 cast 203 115706 89 84 40 52
+frame megabeast N dig_in 2 749 111327 80 78 40.0 77.0 0.0 0.0 -30.0 30.0 cast 293 115706 91 85 40 53
+frame megabeast N dig_in 3 830 111327 91 81 46.0 76.0 4.0 4.0 -39.0 37.0 cast 385 115706 85 78 41 54
+frame megabeast N dig_in 4 922 111327 93 76 47.0 71.0 4.0 4.0 -40.0 38.0 cast 471 115706 84 79 41 54
+frame megabeast N dig_in 5 0 111410 89 80 45.0 76.0 3.0 3.0 -37.0 35.0 cast 556 115706 89 83 41 55
+frame megabeast N dig_in 6 90 111410 87 87 44.0 78.0 5.0 8.0 -36.0 34.0 cast 646 115706 92 85 41 54
+frame megabeast N dig_in 7 178 111410 95 78 48.0 69.0 8.0 8.0 -42.0 40.0 cast 739 115706 93 76 46 56
+frame megabeast N dig_in 8 274 111410 97 72 49.0 62.0 9.0 9.0 -43.0 41.0 cast 833 115706 95 75 47 54
+frame megabeast N dig_in 9 372 111410 87 80 44.0 70.0 9.0 9.0 -37.0 37.0 cast 929 115706 93 78 46 52
+frame megabeast N dig_in 10 460 111410 96 81 48.0 71.0 9.0 9.0 -36.0 34.0 cast 0 115792 73 66 36 50
+frame megabeast N dig_in 11 557 111410 101 74 46.0 64.0 9.0 9.0 -32.0 34.0 cast 74 115792 73 66 36 50
+frame megabeast N dig_in 12 659 111410 106 89 52.0 79.0 9.0 9.0 -37.0 34.0 cast 148 115792 80 68 36 50
+frame megabeast N dig_in 13 766 111410 102 88 51.0 78.0 9.0 9.0 -37.0 34.0 cast 229 115792 81 69 36 50
+frame megabeast N dig_in 14 869 111410 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 311 115792 81 69 36 50
+frame megabeast NW dig_in 0 0 111500 96 74 50.0 71.0 -2.0 2.0 -37.0 20.0 cast 393 115792 118 49 49 27
+frame megabeast NW dig_in 1 97 111500 99 74 51.0 72.0 -3.0 1.0 -39.0 20.0 cast 512 115792 117 48 47 24
+frame megabeast NW dig_in 2 197 111500 98 75 52.0 73.0 -3.0 1.0 -40.0 36.0 cast 630 115792 118 50 48 24
+frame megabeast NW dig_in 3 296 111500 94 76 52.0 70.0 2.0 5.0 -33.0 39.0 cast 749 115792 120 46 59 28
+frame megabeast NW dig_in 4 391 111500 108 71 60.0 65.0 4.0 5.0 -37.0 36.0 cast 870 115792 121 46 59 28
+frame megabeast NW dig_in 5 500 111500 121 75 69.0 70.0 4.0 4.0 -44.0 37.0 cast 0 115862 117 47 52 25
+frame megabeast NW dig_in 6 622 111500 123 79 70.0 73.0 4.0 5.0 -43.0 38.0 cast 118 115862 116 50 46 25
+frame megabeast NW dig_in 7 746 111500 116 71 66.0 62.0 8.0 6.0 -35.0 37.0 cast 235 115862 119 47 62 33
+frame megabeast NW dig_in 8 863 111500 113 64 60.0 55.0 8.0 8.0 -37.0 39.0 cast 355 115862 112 44 60 33
+frame megabeast NW dig_in 9 0 111580 120 66 69.0 57.0 8.0 8.0 -42.0 39.0 cast 468 115862 117 48 58 33
+frame megabeast NW dig_in 10 121 111580 126 70 71.0 60.0 9.0 9.0 -38.0 39.0 cast 586 115862 106 44 58 33
+frame megabeast NW dig_in 11 248 111580 125 69 64.0 59.0 9.0 9.0 -38.0 39.0 cast 693 115862 106 44 58 33
+frame megabeast NW dig_in 12 374 111580 113 82 61.0 72.0 9.0 9.0 -43.0 40.0 cast 800 115862 96 49 48 33
+frame megabeast NW dig_in 13 488 111580 121 81 67.0 71.0 9.0 9.0 -43.0 40.0 cast 897 115862 106 49 58 33
+frame megabeast NW dig_in 14 610 111580 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 0 115913 106 49 58 33
+frame megabeast W dig_in 0 712 111580 95 74 51.0 73.0 -1.0 0.0 -27.0 35.0 cast 107 115913 115 47 46 30
+frame megabeast W dig_in 1 808 111580 98 76 50.0 75.0 0.0 0.0 -27.0 35.0 cast 223 115913 118 48 46 30
+frame megabeast W dig_in 2 907 111580 99 76 52.0 75.0 0.0 0.0 -28.0 36.0 cast 342 115913 119 48 46 30
+frame megabeast W dig_in 3 0 111663 100 74 55.0 68.0 3.0 5.0 -48.0 44.0 cast 462 115913 113 46 53 31
+frame megabeast W dig_in 4 101 111663 106 71 58.0 65.0 4.0 5.0 -45.0 45.0 cast 576 115913 118 45 55 32
+frame megabeast W dig_in 5 208 111663 113 77 64.0 72.0 4.0 4.0 -46.0 42.0 cast 695 115913 117 48 50 31
+frame megabeast W dig_in 6 322 111663 120 82 70.0 75.0 6.0 4.0 -46.0 41.0 cast 813 115913 119 49 46 31
+frame megabeast W dig_in 7 443 111663 123 67 70.0 60.0 6.0 6.0 -42.0 47.0 cast 0 115963 114 44 58 33
+frame megabeast W dig_in 8 567 111663 119 58 65.0 50.0 7.0 7.0 -44.0 48.0 cast 115 115963 106 44 55 34
+frame megabeast W dig_in 9 687 111663 115 65 64.0 57.0 7.0 7.0 -45.0 37.0 cast 222 115963 113 44 53 34
+frame megabeast W dig_in 10 803 111663 126 55 70.0 46.0 7.0 8.0 -44.0 36.0 cast 336 115963 99 46 51 35
+frame megabeast W dig_in 11 0 111746 128 66 66.0 57.0 7.0 8.0 -45.0 37.0 cast 436 115963 99 46 51 35
+frame megabeast W dig_in 12 129 111746 135 80 68.0 71.0 7.0 8.0 -45.0 38.0 cast 536 115963 99 50 51 35
+frame megabeast W dig_in 13 265 111746 129 79 69.0 70.0 7.0 8.0 -45.0 38.0 cast 636 115963 99 51 51 35
+frame megabeast W dig_in 14 395 111746 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 736 115963 99 51 51 35
+frame megabeast SW dig_in 0 502 111746 95 79 49.0 78.0 0.0 -1.0 -33.0 30.0 cast 836 115963 102 48 38 31
+frame megabeast SW dig_in 1 598 111746 97 83 51.0 82.0 0.0 0.0 -8.0 29.0 cast 0 116015 104 49 39 31
+frame megabeast SW dig_in 2 696 111746 103 85 56.0 84.0 0.0 -1.0 -9.0 30.0 cast 105 116015 104 50 39 31
+frame megabeast SW dig_in 3 800 111746 99 75 46.0 68.0 6.0 4.0 -45.0 35.0 cast 210 116015 102 48 46 31
+frame megabeast SW dig_in 4 900 111746 103 79 49.0 68.0 10.0 7.0 -45.0 30.0 cast 313 116015 104 46 47 33
+frame megabeast SW dig_in 5 0 111832 110 86 58.0 78.0 6.0 7.0 -45.0 37.0 cast 418 116015 102 51 42 32
+frame megabeast SW dig_in 6 111 111832 117 92 66.0 84.0 6.0 7.0 -66.0 38.0 cast 521 116015 103 51 38 32
+frame megabeast SW dig_in 7 229 111832 118 73 62.0 63.0 7.0 9.0 -62.0 33.0 cast 625 116015 102 46 48 33
+frame megabeast SW dig_in 8 348 111832 109 65 52.0 55.0 9.0 9.0 -41.0 38.0 cast 728 116015 102 46 47 35
+frame megabeast SW dig_in 9 458 111832 108 75 56.0 65.0 9.0 9.0 -42.0 39.0 cast 831 116015 103 46 48 35
+frame megabeast SW dig_in 10 567 111832 119 56 63.0 45.0 9.0 10.0 -35.0 31.0 cast 0 116067 95 52 48 41
+frame megabeast SW dig_in 11 687 111832 123 70 61.0 59.0 9.0 10.0 -42.0 34.0 cast 96 116067 95 52 48 41
+frame megabeast SW dig_in 12 811 111832 116 83 63.0 72.0 9.0 10.0 -43.0 37.0 cast 192 116067 95 57 48 41
+frame megabeast SW dig_in 13 0 111925 125 82 68.0 71.0 9.0 10.0 -43.0 37.0 cast 288 116067 95 57 48 41
+frame megabeast SW dig_in 14 126 111925 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 384 116067 95 57 48 41
+frame megabeast S dug_in 0 228 111925 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 480 116067 82 64 36 44
+frame megabeast S dug_in 1 307 111925 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 563 116067 82 64 36 44
+frame megabeast S dug_in 2 386 111925 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 646 116067 82 64 36 44
+frame megabeast S dug_in 3 465 111925 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 729 116067 82 64 36 44
+frame megabeast S dug_in 4 544 111925 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 812 116067 82 64 36 44
+frame megabeast S dug_in 5 623 111925 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 895 116067 82 64 36 44
+frame megabeast S dug_in 6 702 111925 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 0 116132 82 64 36 44
+frame megabeast S dug_in 7 781 111925 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 83 116132 82 64 36 44
+frame megabeast S dug_in 8 860 111925 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 166 116132 82 64 36 44
+frame megabeast S dug_in 9 939 111925 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 249 116132 82 64 36 44
+frame megabeast S dug_in 10 0 112018 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 332 116132 82 64 36 44
+frame megabeast S dug_in 11 79 112018 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 415 116132 82 64 36 44
+frame megabeast S dug_in 12 158 112018 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 498 116132 82 64 36 44
+frame megabeast S dug_in 13 237 112018 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 581 116132 82 64 36 44
+frame megabeast S dug_in 14 316 112018 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 664 116132 82 64 36 44
+frame megabeast S dug_in 15 395 112018 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 747 116132 82 64 36 44
+frame megabeast SE dug_in 0 474 112018 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 830 116132 108 57 46 41
+frame megabeast SE dug_in 1 576 112018 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 0 116197 108 57 46 41
+frame megabeast SE dug_in 2 678 112018 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 109 116197 108 57 46 41
+frame megabeast SE dug_in 3 780 112018 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 218 116197 108 57 46 41
+frame megabeast SE dug_in 4 882 112018 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 327 116197 108 57 46 41
+frame megabeast SE dug_in 5 0 112111 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 436 116197 108 57 46 41
+frame megabeast SE dug_in 6 102 112111 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 545 116197 108 57 46 41
+frame megabeast SE dug_in 7 204 112111 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 654 116197 108 57 46 41
+frame megabeast SE dug_in 8 306 112111 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 763 116197 108 57 46 41
+frame megabeast SE dug_in 9 408 112111 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 872 116197 108 57 46 41
+frame megabeast SE dug_in 10 510 112111 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 0 116255 108 57 46 41
+frame megabeast SE dug_in 11 612 112111 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 109 116255 108 57 46 41
+frame megabeast SE dug_in 12 714 112111 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 218 116255 108 57 46 41
+frame megabeast SE dug_in 13 816 112111 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 327 116255 108 57 46 41
+frame megabeast SE dug_in 14 918 112111 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 436 116255 108 57 46 41
+frame megabeast SE dug_in 15 0 112194 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 545 116255 108 57 46 41
+frame megabeast E dug_in 0 102 112194 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 654 116255 118 51 49 35
+frame megabeast E dug_in 1 209 112194 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 773 116255 118 51 49 35
+frame megabeast E dug_in 2 316 112194 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 892 116255 118 51 49 35
+frame megabeast E dug_in 3 423 112194 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 0 116313 118 51 49 35
+frame megabeast E dug_in 4 530 112194 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 119 116313 118 51 49 35
+frame megabeast E dug_in 5 637 112194 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 238 116313 118 51 49 35
+frame megabeast E dug_in 6 744 112194 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 357 116313 118 51 49 35
+frame megabeast E dug_in 7 851 112194 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 476 116313 118 51 49 35
+frame megabeast E dug_in 8 0 112277 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 595 116313 118 51 49 35
+frame megabeast E dug_in 9 107 112277 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 714 116313 118 51 49 35
+frame megabeast E dug_in 10 214 112277 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 833 116313 118 51 49 35
+frame megabeast E dug_in 11 321 112277 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 0 116365 118 51 49 35
+frame megabeast E dug_in 12 428 112277 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 119 116365 118 51 49 35
+frame megabeast E dug_in 13 535 112277 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 238 116365 118 51 49 35
+frame megabeast E dug_in 14 642 112277 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 357 116365 118 51 49 35
+frame megabeast E dug_in 15 749 112277 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 476 116365 118 51 49 35
+frame megabeast NE dug_in 0 856 112277 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 595 116365 113 49 47 33
+frame megabeast NE dug_in 1 0 112359 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 709 116365 113 49 47 33
+frame megabeast NE dug_in 2 102 112359 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 823 116365 113 49 47 33
+frame megabeast NE dug_in 3 204 112359 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 0 116417 113 49 47 33
+frame megabeast NE dug_in 4 306 112359 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 114 116417 113 49 47 33
+frame megabeast NE dug_in 5 408 112359 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 228 116417 113 49 47 33
+frame megabeast NE dug_in 6 510 112359 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 342 116417 113 49 47 33
+frame megabeast NE dug_in 7 612 112359 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 456 116417 113 49 47 33
+frame megabeast NE dug_in 8 714 112359 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 570 116417 113 49 47 33
+frame megabeast NE dug_in 9 816 112359 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 684 116417 113 49 47 33
+frame megabeast NE dug_in 10 918 112359 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 798 116417 113 49 47 33
+frame megabeast NE dug_in 11 0 112441 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 0 116467 113 49 47 33
+frame megabeast NE dug_in 12 102 112441 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 114 116467 113 49 47 33
+frame megabeast NE dug_in 13 204 112441 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 228 116467 113 49 47 33
+frame megabeast NE dug_in 14 306 112441 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 342 116467 113 49 47 33
+frame megabeast NE dug_in 15 408 112441 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 456 116467 113 49 47 33
+frame megabeast N dug_in 0 510 112441 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 570 116467 81 69 36 50
+frame megabeast N dug_in 1 591 112441 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 652 116467 81 69 36 50
+frame megabeast N dug_in 2 672 112441 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 734 116467 81 69 36 50
+frame megabeast N dug_in 3 753 112441 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 816 116467 81 69 36 50
+frame megabeast N dug_in 4 834 112441 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 898 116467 81 69 36 50
+frame megabeast N dug_in 5 915 112441 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 0 116537 81 69 36 50
+frame megabeast N dug_in 6 0 112530 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 82 116537 81 69 36 50
+frame megabeast N dug_in 7 81 112530 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 164 116537 81 69 36 50
+frame megabeast N dug_in 8 162 112530 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 246 116537 81 69 36 50
+frame megabeast N dug_in 9 243 112530 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 328 116537 81 69 36 50
+frame megabeast N dug_in 10 324 112530 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 410 116537 81 69 36 50
+frame megabeast N dug_in 11 405 112530 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 492 116537 81 69 36 50
+frame megabeast N dug_in 12 486 112530 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 574 116537 81 69 36 50
+frame megabeast N dug_in 13 567 112530 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 656 116537 81 69 36 50
+frame megabeast N dug_in 14 648 112530 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 738 116537 81 69 36 50
+frame megabeast N dug_in 15 729 112530 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 820 116537 81 69 36 50
+frame megabeast NW dug_in 0 810 112530 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 902 116537 106 49 58 33
+frame megabeast NW dug_in 1 912 112530 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 0 116607 106 49 58 33
+frame megabeast NW dug_in 2 0 112619 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 107 116607 106 49 58 33
+frame megabeast NW dug_in 3 102 112619 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 214 116607 106 49 58 33
+frame megabeast NW dug_in 4 204 112619 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 321 116607 106 49 58 33
+frame megabeast NW dug_in 5 306 112619 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 428 116607 106 49 58 33
+frame megabeast NW dug_in 6 408 112619 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 535 116607 106 49 58 33
+frame megabeast NW dug_in 7 510 112619 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 642 116607 106 49 58 33
+frame megabeast NW dug_in 8 612 112619 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 749 116607 106 49 58 33
+frame megabeast NW dug_in 9 714 112619 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 856 116607 106 49 58 33
+frame megabeast NW dug_in 10 816 112619 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 0 116657 106 49 58 33
+frame megabeast NW dug_in 11 918 112619 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 107 116657 106 49 58 33
+frame megabeast NW dug_in 12 0 112701 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 214 116657 106 49 58 33
+frame megabeast NW dug_in 13 102 112701 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 321 116657 106 49 58 33
+frame megabeast NW dug_in 14 204 112701 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 428 116657 106 49 58 33
+frame megabeast NW dug_in 15 306 112701 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 535 116657 106 49 58 33
+frame megabeast W dug_in 0 408 112701 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 642 116657 99 51 51 35
+frame megabeast W dug_in 1 515 112701 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 742 116657 99 51 51 35
+frame megabeast W dug_in 2 622 112701 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 842 116657 99 51 51 35
+frame megabeast W dug_in 3 729 112701 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 0 116709 99 51 51 35
+frame megabeast W dug_in 4 836 112701 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 100 116709 99 51 51 35
+frame megabeast W dug_in 5 0 112783 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 200 116709 99 51 51 35
+frame megabeast W dug_in 6 107 112783 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 300 116709 99 51 51 35
+frame megabeast W dug_in 7 214 112783 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 400 116709 99 51 51 35
+frame megabeast W dug_in 8 321 112783 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 500 116709 99 51 51 35
+frame megabeast W dug_in 9 428 112783 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 600 116709 99 51 51 35
+frame megabeast W dug_in 10 535 112783 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 700 116709 99 51 51 35
+frame megabeast W dug_in 11 642 112783 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 800 116709 99 51 51 35
+frame megabeast W dug_in 12 749 112783 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 900 116709 99 51 51 35
+frame megabeast W dug_in 13 856 112783 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 0 116761 99 51 51 35
+frame megabeast W dug_in 14 0 112863 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 100 116761 99 51 51 35
+frame megabeast W dug_in 15 107 112863 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 200 116761 99 51 51 35
+frame megabeast SW dug_in 0 214 112863 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 300 116761 95 57 48 41
+frame megabeast SW dug_in 1 316 112863 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 396 116761 95 57 48 41
+frame megabeast SW dug_in 2 418 112863 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 492 116761 95 57 48 41
+frame megabeast SW dug_in 3 520 112863 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 588 116761 95 57 48 41
+frame megabeast SW dug_in 4 622 112863 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 684 116761 95 57 48 41
+frame megabeast SW dug_in 5 724 112863 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 780 116761 95 57 48 41
+frame megabeast SW dug_in 6 826 112863 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 876 116761 95 57 48 41
+frame megabeast SW dug_in 7 0 112946 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 0 116819 95 57 48 41
+frame megabeast SW dug_in 8 102 112946 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 96 116819 95 57 48 41
+frame megabeast SW dug_in 9 204 112946 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 192 116819 95 57 48 41
+frame megabeast SW dug_in 10 306 112946 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 288 116819 95 57 48 41
+frame megabeast SW dug_in 11 408 112946 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 384 116819 95 57 48 41
+frame megabeast SW dug_in 12 510 112946 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 480 116819 95 57 48 41
+frame megabeast SW dug_in 13 612 112946 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 576 116819 95 57 48 41
+frame megabeast SW dug_in 14 714 112946 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 672 116819 95 57 48 41
+frame megabeast SW dug_in 15 816 112946 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 768 116819 95 57 48 41
+frame megabeast S limber 0 918 112946 78 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 864 116819 82 64 36 44
+frame megabeast S limber 1 0 113039 78 91 40.0 79.0 11.0 11.0 -40.0 33.0 cast 0 116884 81 63 36 44
+frame megabeast S limber 2 79 113039 78 84 40.0 72.0 11.0 11.0 -32.0 30.0 cast 82 116884 78 61 36 44
+frame megabeast S limber 3 158 113039 78 76 40.0 64.0 11.0 11.0 -31.0 30.0 cast 161 116884 73 58 36 44
+frame megabeast S limber 4 237 113039 78 69 40.0 57.0 11.0 11.0 -28.0 30.0 cast 235 116884 73 58 36 44
+frame megabeast S limber 5 316 113039 78 64 40.0 52.0 11.0 11.0 -28.0 30.0 cast 309 116884 73 58 36 44
+frame megabeast S limber 6 395 113039 78 64 40.0 52.0 11.0 11.0 -28.0 30.0 cast 383 116884 73 58 36 44
+frame megabeast S limber 7 474 113039 82 60 41.0 48.0 11.0 11.0 -28.0 30.0 cast 457 116884 73 58 36 44
+frame megabeast S limber 8 557 113039 78 58 40.0 46.0 11.0 11.0 -28.0 30.0 cast 531 116884 73 58 36 44
+frame megabeast S limber 9 636 113039 82 63 41.0 51.0 11.0 11.0 -28.0 30.0 cast 605 116884 74 58 37 43
+frame megabeast S limber 10 719 113039 95 69 47.0 57.0 11.0 11.0 -39.0 38.0 cast 680 116884 81 58 40 40
+frame megabeast S limber 11 815 113039 92 75 45.0 64.0 10.0 10.0 -38.0 38.0 cast 762 116884 97 58 48 37
+frame megabeast S limber 12 908 113039 89 79 44.0 70.0 8.0 8.0 -35.0 35.0 cast 860 116884 97 58 47 34
+frame megabeast S limber 13 0 113131 88 75 44.0 72.0 2.0 2.0 -33.0 33.0 cast 0 116948 98 58 46 33
+frame megabeast S limber 14 89 113131 86 75 43.0 74.0 0.0 0.0 -34.0 33.0 cast 99 116948 97 58 44 32
+frame megabeast SE limber 0 176 113131 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 197 116948 108 57 46 41
+frame megabeast SE limber 1 278 113131 101 81 49.0 70.0 10.0 9.0 -37.0 43.0 cast 306 116948 107 57 46 41
+frame megabeast SE limber 2 380 113131 101 75 49.0 64.0 10.0 9.0 -35.0 42.0 cast 414 116948 102 54 46 41
+frame megabeast SE limber 3 482 113131 101 68 49.0 57.0 10.0 9.0 -34.0 42.0 cast 517 116948 96 52 46 41
+frame megabeast SE limber 4 584 113131 101 62 49.0 51.0 10.0 9.0 -32.0 37.0 cast 614 116948 95 52 46 41
+frame megabeast SE limber 5 686 113131 101 57 49.0 46.0 10.0 9.0 -31.0 35.0 cast 710 116948 95 52 46 41
+frame megabeast SE limber 6 788 113131 101 56 49.0 45.0 10.0 9.0 -31.0 35.0 cast 806 116948 95 52 46 41
+frame megabeast SE limber 7 890 113131 101 57 49.0 46.0 10.0 9.0 -31.0 35.0 cast 902 116948 95 51 46 40
+frame megabeast SE limber 8 0 113214 101 54 49.0 43.0 10.0 9.0 -31.0 35.0 cast 0 117007 95 52 46 41
+frame megabeast SE limber 9 102 113214 101 61 49.0 50.0 10.0 9.0 -32.0 37.0 cast 96 117007 95 49 46 38
+frame megabeast SE limber 10 204 113214 102 69 50.0 58.0 10.0 10.0 -33.0 39.0 cast 192 117007 95 46 46 35
+frame megabeast SE limber 11 307 113214 97 76 47.0 66.0 9.0 7.0 -33.0 40.0 cast 288 117007 99 45 50 34
+frame megabeast SE limber 12 405 113214 97 81 47.0 73.0 7.0 6.0 -37.0 42.0 cast 388 117007 102 48 48 33
+frame megabeast SE limber 13 503 113214 96 77 46.0 76.0 0.0 0.0 -40.0 42.0 cast 491 117007 102 48 46 32
+frame megabeast SE limber 14 600 113214 95 79 45.0 78.0 -1.0 0.0 -34.0 42.0 cast 594 117007 94 48 37 31
+frame megabeast E limber 0 696 113214 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 689 117007 118 51 49 35
+frame megabeast E limber 1 803 113214 106 78 50.0 69.0 8.0 7.0 -38.0 45.0 cast 808 117007 116 50 49 35
+frame megabeast E limber 2 910 113214 106 71 50.0 62.0 8.0 7.0 -37.0 45.0 cast 0 117060 110 48 49 35
+frame megabeast E limber 3 0 113296 106 64 50.0 55.0 8.0 7.0 -37.0 45.0 cast 111 117060 104 46 49 35
+frame megabeast E limber 4 107 113296 106 57 50.0 48.0 8.0 7.0 -36.0 44.0 cast 216 117060 101 46 49 35
+frame megabeast E limber 5 214 113296 106 50 50.0 41.0 8.0 7.0 -30.0 35.0 cast 318 117060 101 46 49 35
+frame megabeast E limber 6 321 113296 106 47 50.0 38.0 8.0 7.0 -30.0 35.0 cast 420 117060 101 46 49 35
+frame megabeast E limber 7 428 113296 106 48 50.0 39.0 8.0 7.0 -30.0 35.0 cast 522 117060 101 45 49 34
+frame megabeast E limber 8 535 113296 106 46 50.0 37.0 8.0 7.0 -30.0 35.0 cast 624 117060 101 46 49 35
+frame megabeast E limber 9 642 113296 106 52 50.0 43.0 8.0 7.0 -36.0 44.0 cast 726 117060 101 45 49 34
+frame megabeast E limber 10 749 113296 106 60 50.0 52.0 7.0 7.0 -36.0 44.0 cast 828 117060 103 44 48 34
+frame megabeast E limber 11 856 113296 103 67 48.0 60.0 6.0 6.0 -40.0 42.0 cast 0 117109 101 44 45 33
+frame megabeast E limber 12 0 113364 100 75 47.0 68.0 4.0 6.0 -37.0 42.0 cast 102 117109 101 47 39 32
+frame megabeast E limber 13 101 113364 95 72 43.0 71.0 0.0 0.0 -43.0 45.0 cast 204 117109 101 47 37 31
+frame megabeast E limber 14 197 113364 95 74 43.0 73.0 0.0 -1.0 -35.0 27.0 cast 306 117109 99 47 34 30
+frame megabeast NE limber 0 293 113364 101 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 406 117109 113 49 47 33
+frame megabeast NE limber 1 395 113364 101 80 51.0 70.0 9.0 9.0 -40.0 43.0 cast 520 117109 112 49 47 33
+frame megabeast NE limber 2 497 113364 101 74 51.0 64.0 9.0 9.0 -40.0 42.0 cast 633 117109 107 46 47 33
+frame megabeast NE limber 3 599 113364 101 67 51.0 57.0 9.0 9.0 -39.0 38.0 cast 741 117109 106 44 47 33
+frame megabeast NE limber 4 701 113364 101 60 51.0 50.0 9.0 9.0 -38.0 38.0 cast 848 117109 106 44 47 33
+frame megabeast NE limber 5 803 113364 101 55 51.0 45.0 9.0 9.0 -38.0 38.0 cast 0 117159 106 44 47 33
+frame megabeast NE limber 6 905 113364 101 50 51.0 40.0 9.0 9.0 -37.0 37.0 cast 107 117159 106 44 47 33
+frame megabeast NE limber 7 0 113446 101 47 51.0 37.0 9.0 9.0 -37.0 37.0 cast 214 117159 106 44 47 33
+frame megabeast NE limber 8 102 113446 101 47 51.0 37.0 9.0 9.0 -37.0 37.0 cast 321 117159 95 44 47 33
+frame megabeast NE limber 9 204 113446 101 51 51.0 41.0 9.0 9.0 -38.0 38.0 cast 417 117159 106 44 47 33
+frame megabeast NE limber 10 306 113446 101 60 50.0 50.0 8.0 9.0 -36.0 38.0 cast 524 117159 106 45 47 33
+frame megabeast NE limber 11 408 113446 99 67 48.0 58.0 6.0 8.0 -37.0 35.0 cast 631 117159 108 49 45 33
+frame megabeast NE limber 12 508 113446 98 72 47.0 66.0 5.0 4.0 -37.0 38.0 cast 740 117159 109 48 40 28
+frame megabeast NE limber 13 607 113446 96 71 45.0 69.0 1.0 -3.0 -36.0 44.0 cast 850 117159 110 49 39 28
+frame megabeast NE limber 14 704 113446 96 74 45.0 71.0 2.0 -2.0 -20.0 40.0 cast 0 117209 110 49 38 27
+frame megabeast N limber 0 801 113446 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 111 117209 81 69 36 50
+frame megabeast N limber 1 882 113446 80 87 39.0 77.0 9.0 9.0 -37.0 34.0 cast 193 117209 80 68 36 50
+frame megabeast N limber 2 0 113535 80 80 39.0 70.0 9.0 9.0 -36.0 34.0 cast 274 117209 76 66 36 50
+frame megabeast N limber 3 81 113535 80 72 39.0 62.0 9.0 9.0 -32.0 34.0 cast 351 117209 73 66 36 50
+frame megabeast N limber 4 162 113535 80 65 39.0 55.0 9.0 9.0 -27.0 33.0 cast 425 117209 73 66 36 50
+frame megabeast N limber 5 243 113535 80 61 39.0 51.0 9.0 9.0 -26.0 27.0 cast 499 117209 73 66 36 50
+frame megabeast N limber 6 324 113535 80 59 39.0 49.0 9.0 9.0 -26.0 27.0 cast 573 117209 73 66 36 50
+frame megabeast N limber 7 405 113535 80 55 39.0 45.0 9.0 9.0 -21.0 24.0 cast 647 117209 73 67 36 50
+frame megabeast N limber 8 486 113535 80 52 39.0 42.0 9.0 9.0 -21.0 24.0 cast 721 117209 73 65 36 50
+frame megabeast N limber 9 567 113535 80 59 39.0 49.0 9.0 9.0 -26.0 27.0 cast 795 117209 73 68 36 50
+frame megabeast N limber 10 648 113535 86 67 44.0 57.0 9.0 9.0 -37.0 37.0 cast 869 117209 73 75 36 53
+frame megabeast N limber 11 735 113535 83 73 42.0 64.0 8.0 8.0 -34.0 34.0 cast 0 117285 89 80 44 54
+frame megabeast N limber 12 819 113535 79 79 39.0 70.0 5.0 8.0 -31.0 31.0 cast 90 117285 87 81 42 52
+frame megabeast N limber 13 899 113535 80 74 40.0 73.0 0.0 0.0 -30.0 34.0 cast 178 117285 88 81 41 51
+frame megabeast N limber 14 0 113616 78 76 39.0 75.0 0.0 0.0 -32.0 32.0 cast 267 117285 88 81 40 50
+frame megabeast NW limber 0 79 113616 101 81 49.0 71.0 9.0 9.0 -43.0 40.0 cast 356 117285 106 49 58 33
+frame megabeast NW limber 1 181 113616 101 80 49.0 70.0 9.0 9.0 -43.0 40.0 cast 463 117285 106 49 58 33
+frame megabeast NW limber 2 283 113616 101 74 49.0 64.0 9.0 9.0 -42.0 40.0 cast 570 117285 106 46 58 33
+frame megabeast NW limber 3 385 113616 101 67 49.0 57.0 9.0 9.0 -38.0 39.0 cast 677 117285 106 44 58 33
+frame megabeast NW limber 4 487 113616 101 60 49.0 50.0 9.0 9.0 -38.0 38.0 cast 784 117285 106 44 58 33
+frame megabeast NW limber 5 589 113616 101 55 49.0 45.0 9.0 9.0 -38.0 38.0 cast 891 117285 106 44 58 33
+frame megabeast NW limber 6 691 113616 101 50 49.0 40.0 9.0 9.0 -37.0 37.0 cast 0 117367 106 44 58 33
+frame megabeast NW limber 7 793 113616 101 47 49.0 37.0 9.0 9.0 -37.0 37.0 cast 107 117367 106 44 58 33
+frame megabeast NW limber 8 895 113616 101 47 49.0 37.0 9.0 9.0 -37.0 37.0 cast 214 117367 96 44 48 33
+frame megabeast NW limber 9 0 113698 101 51 49.0 41.0 9.0 9.0 -38.0 38.0 cast 311 117367 107 44 59 33
+frame megabeast NW limber 10 102 113698 101 60 50.0 50.0 9.0 8.0 -38.0 36.0 cast 419 117367 114 45 59 33
+frame megabeast NW limber 11 204 113698 99 67 50.0 58.0 8.0 6.0 -35.0 37.0 cast 534 117367 118 49 58 33
+frame megabeast NW limber 12 304 113698 98 72 50.0 66.0 4.0 5.0 -38.0 37.0 cast 653 117367 118 48 52 28
+frame megabeast NW limber 13 403 113698 96 71 50.0 69.0 -3.0 1.0 -44.0 36.0 cast 772 117367 118 49 50 28
+frame megabeast NW limber 14 500 113698 96 74 50.0 71.0 -2.0 2.0 -40.0 20.0 cast 891 117367 118 49 49 27
+frame megabeast W limber 0 597 113698 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 0 117417 99 51 51 35
+frame megabeast W limber 1 704 113698 106 78 55.0 69.0 7.0 8.0 -45.0 38.0 cast 100 117417 99 50 51 35
+frame megabeast W limber 2 811 113698 106 71 55.0 62.0 7.0 8.0 -45.0 37.0 cast 200 117417 99 48 51 35
+frame megabeast W limber 3 918 113698 106 64 55.0 55.0 7.0 8.0 -45.0 37.0 cast 300 117417 99 46 51 35
+frame megabeast W limber 4 0 113778 106 57 55.0 48.0 7.0 8.0 -44.0 36.0 cast 400 117417 99 46 51 35
+frame megabeast W limber 5 107 113778 106 50 55.0 41.0 7.0 8.0 -35.0 30.0 cast 500 117417 99 46 51 35
+frame megabeast W limber 6 214 113778 106 47 55.0 38.0 7.0 8.0 -35.0 30.0 cast 600 117417 99 46 51 35
+frame megabeast W limber 7 321 113778 106 48 55.0 39.0 7.0 8.0 -35.0 30.0 cast 700 117417 99 45 51 34
+frame megabeast W limber 8 428 113778 106 46 55.0 37.0 7.0 8.0 -35.0 30.0 cast 800 117417 99 46 51 35
+frame megabeast W limber 9 535 113778 106 52 55.0 43.0 7.0 8.0 -44.0 36.0 cast 900 117417 99 45 51 34
+frame megabeast W limber 10 642 113778 106 60 55.0 52.0 7.0 7.0 -44.0 36.0 cast 0 117469 109 44 54 34
+frame megabeast W limber 11 749 113778 103 67 54.0 60.0 6.0 6.0 -42.0 40.0 cast 110 117469 114 44 54 33
+frame megabeast W limber 12 853 113778 100 75 52.0 68.0 6.0 4.0 -42.0 37.0 cast 225 117469 115 47 49 32
+frame megabeast W limber 13 0 113854 95 72 51.0 71.0 0.0 0.0 -45.0 43.0 cast 341 117469 115 47 47 31
+frame megabeast W limber 14 96 113854 95 74 51.0 73.0 -1.0 0.0 -27.0 35.0 cast 457 117469 115 47 46 30
+frame megabeast SW limber 0 192 113854 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 573 117469 95 57 48 41
+frame megabeast SW limber 1 294 113854 101 81 51.0 70.0 9.0 10.0 -43.0 37.0 cast 669 117469 95 57 48 41
+frame megabeast SW limber 2 396 113854 101 75 51.0 64.0 9.0 10.0 -42.0 35.0 cast 765 117469 95 54 48 41
+frame megabeast SW limber 3 498 113854 101 68 51.0 57.0 9.0 10.0 -42.0 34.0 cast 861 117469 95 52 48 41
+frame megabeast SW limber 4 600 113854 101 62 51.0 51.0 9.0 10.0 -37.0 32.0 cast 0 117527 95 52 48 41
+frame megabeast SW limber 5 702 113854 101 57 51.0 46.0 9.0 10.0 -35.0 31.0 cast 96 117527 95 52 48 41
+frame megabeast SW limber 6 804 113854 101 56 51.0 45.0 9.0 10.0 -35.0 31.0 cast 192 117527 95 52 48 41
+frame megabeast SW limber 7 906 113854 101 57 51.0 46.0 9.0 10.0 -35.0 31.0 cast 288 117527 95 51 48 40
+frame megabeast SW limber 8 0 113937 101 54 51.0 43.0 9.0 10.0 -35.0 31.0 cast 384 117527 95 52 48 41
+frame megabeast SW limber 9 102 113937 101 61 51.0 50.0 9.0 10.0 -37.0 32.0 cast 480 117527 95 49 48 38
+frame megabeast SW limber 10 204 113937 102 69 51.0 58.0 9.0 10.0 -39.0 33.0 cast 576 117527 98 46 48 35
+frame megabeast SW limber 11 307 113937 97 76 49.0 66.0 7.0 9.0 -40.0 33.0 cast 675 117527 102 45 46 34
+frame megabeast SW limber 12 405 113937 97 81 49.0 73.0 6.0 7.0 -42.0 37.0 cast 778 117527 102 48 41 33
+frame megabeast SW limber 13 503 113937 96 77 49.0 76.0 0.0 0.0 -42.0 40.0 cast 881 117527 102 48 39 32
+frame megabeast SW limber 14 600 113937 95 79 49.0 78.0 0.0 -1.0 -42.0 34.0 cast 0 117580 102 48 38 31
+frame megabeast S siege_fire 0 696 113937 78 91 40.0 79.0 11.0 11.0 -40.0 33.0 cast 103 117580 81 63 36 44
+frame megabeast S siege_fire 1 775 113937 78 104 40.0 92.0 11.0 11.0 -40.0 33.0 cast 185 117580 82 64 36 44
+frame megabeast S siege_fire 2 854 113937 78 100 40.0 88.0 11.0 11.0 -40.0 33.0 cast 268 117580 82 64 36 44
+frame megabeast S siege_fire 3 933 113937 78 96 40.0 84.0 11.0 11.0 -40.0 33.0 cast 351 117580 84 64 36 43
+frame megabeast S siege_fire 4 0 114042 78 72 40.0 60.0 11.0 11.0 -31.0 30.0 cast 436 117580 73 58 36 44
+frame megabeast S siege_fire 5 79 114042 78 73 40.0 61.0 11.0 11.0 -31.0 30.0 cast 510 117580 73 58 36 44
+frame megabeast S siege_fire 6 158 114042 80 80 40.0 68.0 11.0 11.0 -32.0 30.0 cast 584 117580 73 58 36 44
+frame megabeast S siege_fire 7 239 114042 78 87 40.0 75.0 11.0 11.0 -32.0 32.0 cast 658 117580 73 58 36 44
+frame megabeast S siege_fire 8 318 114042 78 96 40.0 84.0 11.0 11.0 -40.0 33.0 cast 732 117580 78 61 36 44
+frame megabeast S siege_fire 9 397 114042 78 90 40.0 78.0 11.0 11.0 -32.0 32.0 cast 811 117580 81 63 36 44
+frame megabeast S siege_fire 10 476 114042 80 92 40.0 80.0 11.0 11.0 -40.0 33.0 cast 893 117580 82 64 36 44
+frame megabeast SE siege_fire 0 557 114042 101 81 49.0 70.0 10.0 9.0 -37.0 43.0 cast 0 117645 108 57 46 41
+frame megabeast SE siege_fire 1 659 114042 101 101 49.0 90.0 10.0 9.0 -45.0 45.0 cast 109 117645 106 57 46 41
+frame megabeast SE siege_fire 2 761 114042 101 97 49.0 86.0 10.0 9.0 -45.0 44.0 cast 216 117645 111 57 46 40
+frame megabeast SE siege_fire 3 863 114042 101 93 49.0 82.0 10.0 9.0 -45.0 44.0 cast 328 117645 107 56 46 39
+frame megabeast SE siege_fire 4 0 114144 101 69 49.0 58.0 10.0 9.0 -34.0 42.0 cast 436 117645 100 52 46 41
+frame megabeast SE siege_fire 5 102 114144 101 71 49.0 60.0 10.0 9.0 -34.0 42.0 cast 537 117645 104 52 46 41
+frame megabeast SE siege_fire 6 204 114144 101 79 49.0 68.0 10.0 9.0 -37.0 43.0 cast 642 117645 111 53 46 40
+frame megabeast SE siege_fire 7 306 114144 101 86 49.0 75.0 10.0 9.0 -44.0 43.0 cast 754 117645 106 53 46 41
+frame megabeast SE siege_fire 8 408 114144 102 95 49.0 84.0 10.0 9.0 -45.0 44.0 cast 861 117645 108 54 46 41
+frame megabeast SE siege_fire 9 511 114144 101 80 49.0 69.0 10.0 9.0 -37.0 43.0 cast 0 117703 108 56 46 41
+frame megabeast SE siege_fire 10 613 114144 101 82 49.0 71.0 10.0 9.0 -37.0 43.0 cast 109 117703 108 57 46 41
+frame megabeast E siege_fire 0 715 114144 106 78 50.0 69.0 8.0 7.0 -38.0 45.0 cast 218 117703 118 50 49 35
+frame megabeast E siege_fire 1 822 114144 106 95 50.0 86.0 8.0 7.0 -43.0 45.0 cast 337 117703 116 50 50 35
+frame megabeast E siege_fire 2 0 114240 106 91 50.0 82.0 8.0 7.0 -43.0 45.0 cast 454 117703 120 50 48 34
+frame megabeast E siege_fire 3 107 114240 106 87 50.0 78.0 8.0 7.0 -38.0 45.0 cast 575 117703 117 51 50 34
+frame megabeast E siege_fire 4 214 114240 106 61 50.0 52.0 8.0 7.0 -37.0 45.0 cast 693 117703 111 46 53 35
+frame megabeast E siege_fire 5 321 114240 106 65 50.0 56.0 8.0 7.0 -37.0 45.0 cast 805 117703 114 46 51 35
+frame megabeast E siege_fire 6 428 114240 106 73 50.0 64.0 8.0 7.0 -38.0 45.0 cast 0 117761 121 45 48 34
+frame megabeast E siege_fire 7 535 114240 106 80 50.0 71.0 8.0 7.0 -38.0 45.0 cast 122 117761 117 46 50 35
+frame megabeast E siege_fire 8 642 114240 106 89 50.0 80.0 8.0 7.0 -38.0 45.0 cast 240 117761 118 48 49 35
+frame megabeast E siege_fire 9 749 114240 106 77 50.0 68.0 8.0 7.0 -38.0 45.0 cast 359 117761 118 50 49 35
+frame megabeast E siege_fire 10 856 114240 106 79 50.0 70.0 8.0 7.0 -38.0 45.0 cast 478 117761 118 51 49 35
+frame megabeast NE siege_fire 0 0 114332 101 80 51.0 70.0 9.0 9.0 -40.0 43.0 cast 597 117761 113 49 47 33
+frame megabeast NE siege_fire 1 102 114332 101 101 51.0 91.0 9.0 9.0 -45.0 43.0 cast 711 117761 110 49 47 33
+frame megabeast NE siege_fire 2 204 114332 103 97 51.0 87.0 9.0 9.0 -40.0 51.0 cast 822 117761 116 50 47 33
+frame megabeast NE siege_fire 3 308 114332 101 93 51.0 83.0 9.0 9.0 -40.0 43.0 cast 0 117813 112 50 47 33
+frame megabeast NE siege_fire 4 410 114332 101 63 51.0 53.0 9.0 9.0 -38.0 38.0 cast 113 117813 106 44 49 33
+frame megabeast NE siege_fire 5 512 114332 101 70 51.0 60.0 9.0 9.0 -39.0 38.0 cast 220 117813 108 44 47 33
+frame megabeast NE siege_fire 6 614 114332 103 78 51.0 68.0 9.0 9.0 -40.0 51.0 cast 329 117813 116 46 47 33
+frame megabeast NE siege_fire 7 718 114332 101 85 51.0 75.0 9.0 9.0 -40.0 43.0 cast 446 117813 111 44 47 33
+frame megabeast NE siege_fire 8 820 114332 101 94 51.0 84.0 9.0 9.0 -40.0 43.0 cast 558 117813 113 46 47 33
+frame megabeast NE siege_fire 9 0 114434 103 79 51.0 69.0 9.0 9.0 -40.0 43.0 cast 672 117813 113 48 47 33
+frame megabeast NE siege_fire 10 104 114434 102 81 51.0 71.0 9.0 9.0 -40.0 43.0 cast 786 117813 113 49 47 33
+frame megabeast N siege_fire 0 207 114434 80 87 39.0 77.0 9.0 9.0 -37.0 34.0 cast 900 117813 80 68 36 50
+frame megabeast N siege_fire 1 288 114434 80 102 39.0 92.0 9.0 9.0 -37.0 37.0 cast 0 117882 80 68 36 50
+frame megabeast N siege_fire 2 369 114434 80 98 39.0 88.0 9.0 9.0 -37.0 37.0 cast 81 117882 82 70 36 50
+frame megabeast N siege_fire 3 450 114434 80 94 39.0 84.0 9.0 9.0 -37.0 34.0 cast 164 117882 82 70 36 50
+frame megabeast N siege_fire 4 531 114434 80 71 39.0 61.0 9.0 9.0 -27.0 33.0 cast 247 117882 73 65 36 50
+frame megabeast N siege_fire 5 612 114434 80 74 39.0 64.0 9.0 9.0 -32.0 34.0 cast 321 117882 73 65 36 50
+frame megabeast N siege_fire 6 693 114434 80 81 39.0 71.0 9.0 9.0 -36.0 34.0 cast 395 117882 77 68 36 50
+frame megabeast N siege_fire 7 774 114434 80 86 39.0 76.0 9.0 9.0 -37.0 34.0 cast 473 117882 74 65 36 50
+frame megabeast N siege_fire 8 855 114434 80 95 39.0 85.0 9.0 9.0 -37.0 34.0 cast 548 117882 76 66 36 50
+frame megabeast N siege_fire 9 936 114434 80 86 39.0 76.0 9.0 9.0 -37.0 34.0 cast 625 117882 80 68 36 50
+frame megabeast N siege_fire 10 0 114537 80 88 39.0 78.0 9.0 9.0 -37.0 34.0 cast 706 117882 81 69 36 50
+frame megabeast NW siege_fire 0 81 114537 101 80 49.0 70.0 9.0 9.0 -43.0 40.0 cast 788 117882 106 49 58 33
+frame megabeast NW siege_fire 1 183 114537 101 101 49.0 91.0 9.0 9.0 -43.0 45.0 cast 895 117882 105 49 57 33
+frame megabeast NW siege_fire 2 285 114537 103 97 51.0 87.0 9.0 9.0 -51.0 40.0 cast 0 117953 106 50 58 33
+frame megabeast NW siege_fire 3 389 114537 101 93 49.0 83.0 9.0 9.0 -43.0 40.0 cast 107 117953 105 50 57 33
+frame megabeast NW siege_fire 4 491 114537 101 63 49.0 53.0 9.0 9.0 -38.0 38.0 cast 213 117953 104 44 56 33
+frame megabeast NW siege_fire 5 593 114537 101 70 49.0 60.0 9.0 9.0 -38.0 39.0 cast 318 117953 105 44 57 33
+frame megabeast NW siege_fire 6 695 114537 103 78 51.0 68.0 9.0 9.0 -51.0 40.0 cast 424 117953 106 46 58 33
+frame megabeast NW siege_fire 7 799 114537 101 85 49.0 75.0 9.0 9.0 -43.0 40.0 cast 531 117953 105 44 57 33
+frame megabeast NW siege_fire 8 901 114537 101 94 49.0 84.0 9.0 9.0 -43.0 40.0 cast 637 117953 106 46 58 33
+frame megabeast NW siege_fire 9 0 114639 103 79 51.0 69.0 9.0 9.0 -43.0 40.0 cast 744 117953 106 48 58 33
+frame megabeast NW siege_fire 10 104 114639 102 81 50.0 71.0 9.0 9.0 -43.0 40.0 cast 851 117953 106 49 58 33
+frame megabeast W siege_fire 0 207 114639 106 78 55.0 69.0 7.0 8.0 -45.0 38.0 cast 0 118004 99 50 51 35
+frame megabeast W siege_fire 1 314 114639 106 95 55.0 86.0 7.0 8.0 -45.0 43.0 cast 100 118004 99 50 51 35
+frame megabeast W siege_fire 2 421 114639 106 91 55.0 82.0 7.0 8.0 -45.0 43.0 cast 200 118004 99 50 51 34
+frame megabeast W siege_fire 3 528 114639 106 87 55.0 78.0 7.0 8.0 -45.0 38.0 cast 300 118004 99 51 51 34
+frame megabeast W siege_fire 4 635 114639 106 61 55.0 52.0 7.0 8.0 -45.0 37.0 cast 400 118004 102 46 51 35
+frame megabeast W siege_fire 5 742 114639 106 65 55.0 56.0 7.0 8.0 -45.0 37.0 cast 503 118004 100 46 51 35
+frame megabeast W siege_fire 6 849 114639 106 73 55.0 64.0 7.0 8.0 -45.0 38.0 cast 604 118004 99 45 51 34
+frame megabeast W siege_fire 7 0 114735 106 80 55.0 71.0 7.0 8.0 -45.0 38.0 cast 704 118004 99 46 51 35
+frame megabeast W siege_fire 8 107 114735 106 89 55.0 80.0 7.0 8.0 -45.0 38.0 cast 804 118004 99 48 51 35
+frame megabeast W siege_fire 9 214 114735 106 77 55.0 68.0 7.0 8.0 -45.0 38.0 cast 904 118004 99 50 51 35
+frame megabeast W siege_fire 10 321 114735 106 79 55.0 70.0 7.0 8.0 -45.0 38.0 cast 0 118056 99 51 51 35
+frame megabeast SW siege_fire 0 428 114735 101 81 51.0 70.0 9.0 10.0 -43.0 37.0 cast 100 118056 95 57 48 41
+frame megabeast SW siege_fire 1 530 114735 101 101 51.0 90.0 9.0 10.0 -45.0 45.0 cast 196 118056 95 57 48 41
+frame megabeast SW siege_fire 2 632 114735 101 97 51.0 86.0 9.0 10.0 -44.0 45.0 cast 292 118056 95 57 48 40
+frame megabeast SW siege_fire 3 734 114735 101 93 51.0 82.0 9.0 10.0 -44.0 45.0 cast 388 118056 95 56 48 39
+frame megabeast SW siege_fire 4 836 114735 101 69 51.0 58.0 9.0 10.0 -42.0 34.0 cast 484 118056 95 52 48 41
+frame megabeast SW siege_fire 5 0 114837 101 71 51.0 60.0 9.0 10.0 -42.0 34.0 cast 580 118056 95 52 48 41
+frame megabeast SW siege_fire 6 102 114837 101 79 51.0 68.0 9.0 10.0 -43.0 37.0 cast 676 118056 95 53 48 40
+frame megabeast SW siege_fire 7 204 114837 101 86 51.0 75.0 9.0 10.0 -43.0 44.0 cast 772 118056 95 53 48 41
+frame megabeast SW siege_fire 8 306 114837 102 95 52.0 84.0 9.0 10.0 -44.0 45.0 cast 868 118056 95 54 48 41
+frame megabeast SW siege_fire 9 409 114837 101 80 51.0 69.0 9.0 10.0 -43.0 37.0 cast 0 118114 95 56 48 41
+frame megabeast SW siege_fire 10 511 114837 101 82 51.0 71.0 9.0 10.0 -43.0 37.0 cast 96 118114 95 57 48 41
 effect megabeast shot 0 698 5913 8 18 4.0 9.0
 effect megabeast shot 1 707 5913 14 14 7.0 7.0
 effect megabeast shot 2 722 5913 18 8 9.0 4.0
@@ -17383,6 +17454,304 @@ prop patch 0 72535 30 30 15.0 31.0
 prop patch_two 31 72535 30 24 15.0 25.0
 prop patch_one 62 72535 30 18 15.0 19.0
 prop patch_dry 93 72535 30 17 15.0 18.0
+effect megabeast siege_shot 0 613 114837 57 15 36.0 7.0
+effect megabeast siege_shot 1 671 114837 57 18 36.0 10.0
+effect megabeast siege_shot 2 729 114837 56 20 35.0 13.0
+effect megabeast siege_shot 3 786 114837 53 25 33.0 16.0
+effect megabeast siege_shot 4 840 114837 50 30 31.0 19.0
+effect megabeast siege_shot 5 891 114837 46 35 29.0 22.0
+effect megabeast siege_shot 6 938 114837 40 40 25.0 25.0
+effect megabeast siege_shot 7 979 114837 35 46 22.0 29.0
+effect megabeast siege_shot 8 0 114933 30 50 19.0 31.0
+effect megabeast siege_shot 9 31 114933 25 53 16.0 33.0
+effect megabeast siege_shot 10 57 114933 20 56 13.0 35.0
+effect megabeast siege_shot 11 78 114933 18 57 10.0 36.0
+effect megabeast siege_shot 12 97 114933 15 57 7.0 36.0
+effect megabeast siege_shot 13 113 114933 18 57 7.0 36.0
+effect megabeast siege_shot 14 132 114933 20 56 6.0 35.0
+effect megabeast siege_shot 15 153 114933 25 53 8.0 33.0
+effect megabeast siege_shot 16 179 114933 30 50 10.0 31.0
+effect megabeast siege_shot 17 210 114933 35 46 12.0 29.0
+effect megabeast siege_shot 18 246 114933 40 40 14.0 25.0
+effect megabeast siege_shot 19 287 114933 46 35 16.0 22.0
+effect megabeast siege_shot 20 334 114933 50 30 18.0 19.0
+effect megabeast siege_shot 21 385 114933 53 25 19.0 16.0
+effect megabeast siege_shot 22 439 114933 56 20 20.0 13.0
+effect megabeast siege_shot 23 496 114933 57 18 20.0 10.0
+effect megabeast siege_shot 24 554 114933 57 15 20.0 7.0
+effect megabeast siege_shot 25 612 114933 57 18 20.0 7.0
+effect megabeast siege_shot 26 670 114933 56 20 20.0 6.0
+effect megabeast siege_shot 27 727 114933 53 25 19.0 8.0
+effect megabeast siege_shot 28 781 114933 50 30 18.0 10.0
+effect megabeast siege_shot 29 832 114933 46 35 16.0 12.0
+effect megabeast siege_shot 30 879 114933 40 40 14.0 14.0
+effect megabeast siege_shot 31 920 114933 35 46 12.0 16.0
+effect megabeast siege_shot 32 956 114933 30 50 10.0 18.0
+effect megabeast siege_shot 33 987 114933 25 53 8.0 19.0
+effect megabeast siege_shot 34 0 114991 20 56 6.0 20.0
+effect megabeast siege_shot 35 21 114991 18 57 7.0 20.0
+effect megabeast siege_shot 36 40 114991 15 57 7.0 20.0
+effect megabeast siege_shot 37 56 114991 18 57 10.0 20.0
+effect megabeast siege_shot 38 75 114991 20 56 13.0 20.0
+effect megabeast siege_shot 39 96 114991 25 53 16.0 19.0
+effect megabeast siege_shot 40 122 114991 30 50 19.0 18.0
+effect megabeast siege_shot 41 153 114991 35 46 22.0 16.0
+effect megabeast siege_shot 42 189 114991 40 40 25.0 14.0
+effect megabeast siege_shot 43 230 114991 46 35 29.0 12.0
+effect megabeast siege_shot 44 277 114991 50 30 31.0 10.0
+effect megabeast siege_shot 45 328 114991 53 25 33.0 8.0
+effect megabeast siege_shot 46 382 114991 56 20 35.0 6.0
+effect megabeast siege_shot 47 439 114991 57 18 36.0 7.0
+effect megabeast siege_shot 48 497 114991 52 15 33.0 7.0
+effect megabeast siege_shot 49 550 114991 50 17 32.0 10.0
+effect megabeast siege_shot 50 601 114991 49 19 31.0 13.0
+effect megabeast siege_shot 51 651 114991 47 23 30.0 15.0
+effect megabeast siege_shot 52 699 114991 44 28 28.0 18.0
+effect megabeast siege_shot 53 744 114991 41 32 26.0 20.0
+effect megabeast siege_shot 54 786 114991 36 36 23.0 23.0
+effect megabeast siege_shot 55 823 114991 32 41 20.0 26.0
+effect megabeast siege_shot 56 856 114991 28 44 18.0 28.0
+effect megabeast siege_shot 57 885 114991 23 47 15.0 30.0
+effect megabeast siege_shot 58 909 114991 19 49 13.0 31.0
+effect megabeast siege_shot 59 929 114991 17 50 10.0 32.0
+effect megabeast siege_shot 60 947 114991 15 52 7.0 33.0
+effect megabeast siege_shot 61 963 114991 17 50 6.0 32.0
+effect megabeast siege_shot 62 981 114991 19 49 5.0 31.0
+effect megabeast siege_shot 63 1001 114991 23 47 7.0 30.0
+effect megabeast siege_shot 64 0 115049 28 44 9.0 28.0
+effect megabeast siege_shot 65 29 115049 32 41 11.0 26.0
+effect megabeast siege_shot 66 62 115049 36 36 12.0 23.0
+effect megabeast siege_shot 67 99 115049 41 32 14.0 20.0
+effect megabeast siege_shot 68 141 115049 44 28 15.0 18.0
+effect megabeast siege_shot 69 186 115049 47 23 16.0 15.0
+effect megabeast siege_shot 70 234 115049 49 19 17.0 13.0
+effect megabeast siege_shot 71 284 115049 50 17 17.0 10.0
+effect megabeast siege_shot 72 335 115049 52 15 18.0 7.0
+effect megabeast siege_shot 73 388 115049 50 17 17.0 6.0
+effect megabeast siege_shot 74 439 115049 49 19 17.0 5.0
+effect megabeast siege_shot 75 489 115049 47 23 16.0 7.0
+effect megabeast siege_shot 76 537 115049 44 28 15.0 9.0
+effect megabeast siege_shot 77 582 115049 41 32 14.0 11.0
+effect megabeast siege_shot 78 624 115049 36 36 12.0 12.0
+effect megabeast siege_shot 79 661 115049 32 41 11.0 14.0
+effect megabeast siege_shot 80 694 115049 28 44 9.0 15.0
+effect megabeast siege_shot 81 723 115049 23 47 7.0 16.0
+effect megabeast siege_shot 82 747 115049 19 49 5.0 17.0
+effect megabeast siege_shot 83 767 115049 17 50 6.0 17.0
+effect megabeast siege_shot 84 785 115049 15 52 7.0 18.0
+effect megabeast siege_shot 85 801 115049 17 50 10.0 17.0
+effect megabeast siege_shot 86 819 115049 19 49 13.0 17.0
+effect megabeast siege_shot 87 839 115049 23 47 15.0 16.0
+effect megabeast siege_shot 88 863 115049 28 44 18.0 15.0
+effect megabeast siege_shot 89 892 115049 32 41 20.0 14.0
+effect megabeast siege_shot 90 925 115049 36 36 23.0 12.0
+effect megabeast siege_shot 91 962 115049 41 32 26.0 11.0
+effect megabeast siege_shot 92 0 115102 44 28 28.0 9.0
+effect megabeast siege_shot 93 45 115102 47 23 30.0 7.0
+effect megabeast siege_shot 94 93 115102 49 19 31.0 5.0
+effect megabeast siege_shot 95 143 115102 50 17 32.0 6.0
+effect megabeast siege_shot 96 194 115102 53 15 36.0 7.0
+effect megabeast siege_shot 97 248 115102 53 17 36.0 10.0
+effect megabeast siege_shot 98 302 115102 51 18 35.0 12.0
+effect megabeast siege_shot 99 354 115102 49 22 33.0 15.0
+effect megabeast siege_shot 100 404 115102 46 27 31.0 18.0
+effect megabeast siege_shot 101 451 115102 43 33 29.0 22.0
+effect megabeast siege_shot 102 495 115102 37 37 25.0 25.0
+effect megabeast siege_shot 103 533 115102 33 43 22.0 29.0
+effect megabeast siege_shot 104 567 115102 27 46 18.0 31.0
+effect megabeast siege_shot 105 595 115102 22 49 15.0 33.0
+effect megabeast siege_shot 106 618 115102 18 51 12.0 35.0
+effect megabeast siege_shot 107 637 115102 17 53 10.0 36.0
+effect megabeast siege_shot 108 655 115102 15 53 7.0 36.0
+effect megabeast siege_shot 109 671 115102 17 53 6.0 36.0
+effect megabeast siege_shot 110 689 115102 18 51 5.0 35.0
+effect megabeast siege_shot 111 708 115102 22 49 6.0 33.0
+effect megabeast siege_shot 112 731 115102 27 46 8.0 31.0
+effect megabeast siege_shot 113 759 115102 33 43 10.0 29.0
+effect megabeast siege_shot 114 793 115102 37 37 11.0 25.0
+effect megabeast siege_shot 115 831 115102 43 33 13.0 22.0
+effect megabeast siege_shot 116 875 115102 46 27 14.0 18.0
+effect megabeast siege_shot 117 922 115102 49 22 15.0 15.0
+effect megabeast siege_shot 118 972 115102 51 18 15.0 12.0
+effect megabeast siege_shot 119 0 115156 53 17 16.0 10.0
+effect megabeast siege_shot 120 54 115156 53 15 16.0 7.0
+effect megabeast siege_shot 121 108 115156 53 17 16.0 6.0
+effect megabeast siege_shot 122 162 115156 51 18 15.0 5.0
+effect megabeast siege_shot 123 214 115156 49 22 15.0 6.0
+effect megabeast siege_shot 124 264 115156 46 27 14.0 8.0
+effect megabeast siege_shot 125 311 115156 43 33 13.0 10.0
+effect megabeast siege_shot 126 355 115156 37 37 11.0 11.0
+effect megabeast siege_shot 127 393 115156 33 43 10.0 13.0
+effect megabeast siege_shot 128 427 115156 27 46 8.0 14.0
+effect megabeast siege_shot 129 455 115156 22 49 6.0 15.0
+effect megabeast siege_shot 130 478 115156 18 51 5.0 15.0
+effect megabeast siege_shot 131 497 115156 17 53 6.0 16.0
+effect megabeast siege_shot 132 515 115156 15 53 7.0 16.0
+effect megabeast siege_shot 133 531 115156 17 53 10.0 16.0
+effect megabeast siege_shot 134 549 115156 18 51 12.0 15.0
+effect megabeast siege_shot 135 568 115156 22 49 15.0 15.0
+effect megabeast siege_shot 136 591 115156 27 46 18.0 14.0
+effect megabeast siege_shot 137 619 115156 33 43 22.0 13.0
+effect megabeast siege_shot 138 653 115156 37 37 25.0 11.0
+effect megabeast siege_shot 139 691 115156 43 33 29.0 10.0
+effect megabeast siege_shot 140 735 115156 46 27 31.0 8.0
+effect megabeast siege_shot 141 782 115156 49 22 33.0 6.0
+effect megabeast siege_shot 142 832 115156 51 18 35.0 5.0
+effect megabeast siege_shot 143 884 115156 53 17 36.0 6.0
+effect megabeast siege_shot 144 938 115156 33 15 20.0 7.0
+effect megabeast siege_shot 145 972 115156 32 16 20.0 9.0
+effect megabeast siege_shot 146 0 115210 32 18 20.0 12.0
+effect megabeast siege_shot 147 33 115210 32 20 20.0 14.0
+effect megabeast siege_shot 148 66 115210 31 23 20.0 16.0
+effect megabeast siege_shot 149 98 115210 29 25 19.0 17.0
+effect megabeast siege_shot 150 128 115210 27 27 18.0 18.0
+effect megabeast siege_shot 151 156 115210 25 29 17.0 19.0
+effect megabeast siege_shot 152 182 115210 23 31 16.0 20.0
+effect megabeast siege_shot 153 206 115210 20 32 14.0 20.0
+effect megabeast siege_shot 154 227 115210 18 32 12.0 20.0
+effect megabeast siege_shot 155 246 115210 16 32 9.0 20.0
+effect megabeast siege_shot 156 263 115210 15 33 7.0 20.0
+effect megabeast siege_shot 157 279 115210 16 32 6.0 20.0
+effect megabeast siege_shot 158 296 115210 18 32 5.0 20.0
+effect megabeast siege_shot 159 315 115210 20 32 5.0 20.0
+effect megabeast siege_shot 160 336 115210 23 31 6.0 20.0
+effect megabeast siege_shot 161 360 115210 25 29 7.0 19.0
+effect megabeast siege_shot 162 386 115210 27 27 8.0 18.0
+effect megabeast siege_shot 163 414 115210 29 25 9.0 17.0
+effect megabeast siege_shot 164 444 115210 31 23 10.0 16.0
+effect megabeast siege_shot 165 476 115210 32 20 11.0 14.0
+effect megabeast siege_shot 166 509 115210 32 18 11.0 12.0
+effect megabeast siege_shot 167 542 115210 32 16 11.0 9.0
+effect megabeast siege_shot 168 575 115210 33 15 12.0 7.0
+effect megabeast siege_shot 169 609 115210 32 16 11.0 6.0
+effect megabeast siege_shot 170 642 115210 32 18 11.0 5.0
+effect megabeast siege_shot 171 675 115210 32 20 11.0 5.0
+effect megabeast siege_shot 172 708 115210 31 23 10.0 6.0
+effect megabeast siege_shot 173 740 115210 29 25 9.0 7.0
+effect megabeast siege_shot 174 770 115210 27 27 8.0 8.0
+effect megabeast siege_shot 175 798 115210 25 29 7.0 9.0
+effect megabeast siege_shot 176 824 115210 23 31 6.0 10.0
+effect megabeast siege_shot 177 848 115210 20 32 5.0 11.0
+effect megabeast siege_shot 178 869 115210 18 32 5.0 11.0
+effect megabeast siege_shot 179 888 115210 16 32 6.0 11.0
+effect megabeast siege_shot 180 905 115210 15 33 7.0 12.0
+effect megabeast siege_shot 181 921 115210 16 32 9.0 11.0
+effect megabeast siege_shot 182 938 115210 18 32 12.0 11.0
+effect megabeast siege_shot 183 957 115210 20 32 14.0 11.0
+effect megabeast siege_shot 184 978 115210 23 31 16.0 10.0
+effect megabeast siege_shot 185 0 115244 25 29 17.0 9.0
+effect megabeast siege_shot 186 26 115244 27 27 18.0 8.0
+effect megabeast siege_shot 187 54 115244 29 25 19.0 7.0
+effect megabeast siege_shot 188 84 115244 31 23 20.0 6.0
+effect megabeast siege_shot 189 116 115244 32 20 20.0 5.0
+effect megabeast siege_shot 190 149 115244 32 18 20.0 5.0
+effect megabeast siege_shot 191 182 115244 32 16 20.0 6.0
+effect megabeast siege_shot 192 215 115244 26 15 17.0 7.0
+effect megabeast siege_shot 193 242 115244 26 16 17.0 9.0
+effect megabeast siege_shot 194 269 115244 25 18 17.0 11.0
+effect megabeast siege_shot 195 295 115244 26 19 18.0 13.0
+effect megabeast siege_shot 196 322 115244 26 20 18.0 14.0
+effect megabeast siege_shot 197 349 115244 24 21 17.0 15.0
+effect megabeast siege_shot 198 374 115244 22 22 16.0 16.0
+effect megabeast siege_shot 199 397 115244 21 24 15.0 17.0
+effect megabeast siege_shot 200 419 115244 20 26 14.0 18.0
+effect megabeast siege_shot 201 440 115244 19 26 13.0 18.0
+effect megabeast siege_shot 202 460 115244 18 25 11.0 17.0
+effect megabeast siege_shot 203 479 115244 16 26 9.0 17.0
+effect megabeast siege_shot 204 496 115244 15 26 7.0 17.0
+effect megabeast siege_shot 205 512 115244 16 26 6.0 17.0
+effect megabeast siege_shot 206 529 115244 18 25 6.0 17.0
+effect megabeast siege_shot 207 548 115244 19 26 5.0 18.0
+effect megabeast siege_shot 208 568 115244 20 26 5.0 18.0
+effect megabeast siege_shot 209 589 115244 21 24 5.0 17.0
+effect megabeast siege_shot 210 611 115244 22 22 5.0 16.0
+effect megabeast siege_shot 211 634 115244 24 21 6.0 15.0
+effect megabeast siege_shot 212 659 115244 26 20 7.0 14.0
+effect megabeast siege_shot 213 686 115244 26 19 7.0 13.0
+effect megabeast siege_shot 214 713 115244 25 18 7.0 11.0
+effect megabeast siege_shot 215 739 115244 26 16 8.0 9.0
+effect megabeast siege_shot 216 766 115244 26 15 8.0 7.0
+effect megabeast siege_shot 217 793 115244 26 16 8.0 6.0
+effect megabeast siege_shot 218 820 115244 25 18 7.0 6.0
+effect megabeast siege_shot 219 846 115244 26 19 7.0 5.0
+effect megabeast siege_shot 220 873 115244 26 20 7.0 5.0
+effect megabeast siege_shot 221 900 115244 24 21 6.0 5.0
+effect megabeast siege_shot 222 925 115244 22 22 5.0 5.0
+effect megabeast siege_shot 223 948 115244 21 24 5.0 6.0
+effect megabeast siege_shot 224 970 115244 20 26 5.0 7.0
+effect megabeast siege_shot 225 991 115244 19 26 5.0 7.0
+effect megabeast siege_shot 226 0 115274 18 25 6.0 7.0
+effect megabeast siege_shot 227 19 115274 16 26 6.0 8.0
+effect megabeast siege_shot 228 36 115274 15 26 7.0 8.0
+effect megabeast siege_shot 229 52 115274 16 26 9.0 8.0
+effect megabeast siege_shot 230 69 115274 18 25 11.0 7.0
+effect megabeast siege_shot 231 88 115274 19 26 13.0 7.0
+effect megabeast siege_shot 232 108 115274 20 26 14.0 7.0
+effect megabeast siege_shot 233 129 115274 21 24 15.0 6.0
+effect megabeast siege_shot 234 151 115274 22 22 16.0 5.0
+effect megabeast siege_shot 235 174 115274 24 21 17.0 5.0
+effect megabeast siege_shot 236 199 115274 26 20 18.0 5.0
+effect megabeast siege_shot 237 226 115274 26 19 18.0 5.0
+effect megabeast siege_shot 238 253 115274 25 18 17.0 6.0
+effect megabeast siege_shot 239 279 115274 26 16 17.0 6.0
+effect megabeast siege_shot 240 306 115274 21 15 14.0 7.0
+effect megabeast siege_shot 241 328 115274 22 16 15.0 9.0
+effect megabeast siege_shot 242 351 115274 22 17 15.0 10.0
+effect megabeast siege_shot 243 374 115274 22 18 15.0 12.0
+effect megabeast siege_shot 244 397 115274 21 19 15.0 13.0
+effect megabeast siege_shot 245 419 115274 21 19 15.0 14.0
+effect megabeast siege_shot 246 441 115274 20 20 15.0 15.0
+effect megabeast siege_shot 247 462 115274 19 21 14.0 15.0
+effect megabeast siege_shot 248 482 115274 19 21 13.0 15.0
+effect megabeast siege_shot 249 502 115274 18 22 12.0 15.0
+effect megabeast siege_shot 250 521 115274 17 22 10.0 15.0
+effect megabeast siege_shot 251 539 115274 16 22 9.0 15.0
+effect megabeast siege_shot 252 556 115274 15 21 7.0 14.0
+effect megabeast siege_shot 253 572 115274 16 22 6.0 15.0
+effect megabeast siege_shot 254 589 115274 17 22 6.0 15.0
+effect megabeast siege_shot 255 607 115274 18 22 5.0 15.0
+effect megabeast siege_shot 256 626 115274 19 21 5.0 15.0
+effect megabeast siege_shot 257 646 115274 19 21 4.0 15.0
+effect megabeast siege_shot 258 666 115274 20 20 4.0 15.0
+effect megabeast siege_shot 259 687 115274 21 19 5.0 14.0
+effect megabeast siege_shot 260 709 115274 21 19 5.0 13.0
+effect megabeast siege_shot 261 731 115274 22 18 6.0 12.0
+effect megabeast siege_shot 262 754 115274 22 17 6.0 10.0
+effect megabeast siege_shot 263 777 115274 22 16 6.0 9.0
+effect megabeast siege_shot 264 800 115274 21 15 6.0 7.0
+effect megabeast siege_shot 265 822 115274 22 16 6.0 6.0
+effect megabeast siege_shot 266 845 115274 22 17 6.0 6.0
+effect megabeast siege_shot 267 868 115274 22 18 6.0 5.0
+effect megabeast siege_shot 268 891 115274 21 19 5.0 5.0
+effect megabeast siege_shot 269 913 115274 21 19 5.0 4.0
+effect megabeast siege_shot 270 935 115274 20 20 4.0 4.0
+effect megabeast siege_shot 271 956 115274 19 21 4.0 5.0
+effect megabeast siege_shot 272 976 115274 19 21 5.0 5.0
+effect megabeast siege_shot 273 996 115274 18 22 5.0 6.0
+effect megabeast siege_shot 274 0 115301 17 22 6.0 6.0
+effect megabeast siege_shot 275 18 115301 16 22 6.0 6.0
+effect megabeast siege_shot 276 35 115301 15 21 7.0 6.0
+effect megabeast siege_shot 277 51 115301 16 22 9.0 6.0
+effect megabeast siege_shot 278 68 115301 17 22 10.0 6.0
+effect megabeast siege_shot 279 86 115301 18 22 12.0 6.0
+effect megabeast siege_shot 280 105 115301 19 21 13.0 5.0
+effect megabeast siege_shot 281 125 115301 19 21 14.0 5.0
+effect megabeast siege_shot 282 145 115301 20 20 15.0 4.0
+effect megabeast siege_shot 283 166 115301 21 19 15.0 4.0
+effect megabeast siege_shot 284 188 115301 21 19 15.0 5.0
+effect megabeast siege_shot 285 210 115301 22 18 15.0 5.0
+effect megabeast siege_shot 286 233 115301 22 17 15.0 6.0
+effect megabeast siege_shot 287 256 115301 22 16 15.0 6.0
+effect megabeast siege_hit 0 279 115301 65 47 32.0 28.0
+effect megabeast siege_hit 1 345 115301 71 53 35.0 39.0
+effect megabeast siege_hit 2 417 115301 79 63 39.0 46.0
+effect megabeast siege_hit 3 497 115301 77 65 38.0 45.0
+effect megabeast siege_hit 4 575 115301 64 57 30.0 38.0
+effect megabeast siege_hit 5 640 115301 74 44 35.0 27.0
+effect megabeast siege_hit 6 715 115301 84 31 40.0 12.0
+effect megabeast siege_spark 0 800 115301 1 1 0.0 0.0
+effect megabeast siege_spark 1 802 115301 3 3 1.0 1.0
+effect megabeast siege_spark 2 806 115301 5 5 2.0 2.0
 effect toad shot 0 124 72535 14 7 8.0 3.0
 effect toad shot 1 139 72535 13 9 7.0 4.0
 effect toad shot 2 153 72535 11 11 6.0 6.0

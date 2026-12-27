@@ -156,6 +156,10 @@ pub struct UnitSprites {
     pub dug_in: [Vec<Frame>; 8],
     pub limber: [Vec<Frame>; 8],
     pub siege_fire: [Vec<Frame>; 8],
+    pub siege_launch: [Launch; 8],
+    pub siege_shot: Vec<Frame>,
+    pub siege_hit: Vec<Frame>,
+    pub siege_spark: Vec<Frame>,
     /// Its ranged attack's projectile, anchored at its middle: the Megabeast's crystal,
     /// tumbling, each frame a turn on from the last; or, flying straight (`straight`), the
     /// beetle's horn, each frame a turn clockwise from pointing east. Empty for none.
@@ -215,7 +219,9 @@ impl UnitSprites {
         let anims = [&self.walk, &self.jump, &self.attack, &self.melee, &self.special, &self.work, &self.death, &self.transform];
         let siege = [&self.dig_in, &self.dug_in, &self.limber, &self.siege_fire];
         let air = [&self.fly, &self.land, &self.air_attack, &self.air_melee, &self.air_special, &self.air_work, &self.air_death];
-        self.stand.iter().chain(anims.into_iter().chain(siege).chain(air).flat_map(|a| a.iter().flatten())).chain(self.shot.iter().chain(&self.hit))
+        let effects = [&self.shot, &self.hit, &self.siege_shot, &self.siege_hit, &self.siege_spark];
+        self.stand.iter().chain(anims.into_iter().chain(siege).chain(air).flat_map(|a| a.iter().flatten()))
+            .chain(effects.into_iter().flatten())
     }
 
     /// A flier that never lands has no ground form.
@@ -412,6 +418,10 @@ impl SpriteSet {
                     let l = Launch { frame: num(4)? as usize, dx: num(5)?, dy: num(6)?, lift: num(7)? };
                     let fi = facing_index(p[3])?;
                     let us = &mut units[u];
+                    if p[2] == "siege_fire" {
+                        us.siege_launch[fi] = l;
+                        continue;
+                    }
                     let (first, all) = match p[2] {
                         "attack" => (&mut us.launch[fi], &mut us.places[fi]),
                         "air_attack" => (&mut us.air_launch[fi], &mut us.air_places[fi]),
@@ -445,6 +455,9 @@ impl SpriteSet {
                     let list = match p[2] {
                         "shot" => &mut units[u].shot,
                         "hit" => &mut units[u].hit,
+                        "siege_shot" => &mut units[u].siege_shot,
+                        "siege_hit" => &mut units[u].siege_hit,
+                        "siege_spark" => &mut units[u].siege_spark,
                         other => return Err(bad(&format!("unknown effect {other}"))),
                     };
                     if index != list.len() {
@@ -610,6 +623,14 @@ impl SpriteSet {
                 && siege.iter().any(|clip| clip.iter().any(Vec::is_empty))
             {
                 return Err(format!("{} needs all siege clips in every facing", u.name));
+            }
+            if !u.siege_fire[0].is_empty()
+                && (u.siege_shot.is_empty() || u.siege_shot.len() % 6 != 0 || u.siege_hit.is_empty()
+                    || u.siege_spark.len() != 3 || u.siege_launch.iter().enumerate().any(|(d, l)| {
+                        l.lift <= 0.0 || l.frame < 3 || l.frame >= u.siege_fire[d].len()
+                    }))
+            {
+                return Err(format!("{} has incomplete siege missile art", u.name));
             }
             if u.stream_frames > 0 && (u.straight.is_none() || u.shot.len() != 1 || u.shot[0].w != 8 || u.shot[0].h != 1) {
                 return Err(format!("{} needs a straight shot with an eight-colour flame strip", u.name));

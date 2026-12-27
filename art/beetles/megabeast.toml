@@ -117,8 +117,12 @@ play = "once"
 
 [siege.siege_fire]
 row = 15
-frames = 3
+frames = 11
 play = "once"
+fps = 10
+launch = 4
+projectile = "spire_missile"
+from = { S = [0, 0, 54], SE = [9, 0, 56], E = [11, 0, 54], NE = [8, 0, 57], N = [0, 0, 54] }
 
 [siege.shadow]
 sheet = "megabeast.siege.shadow.png"

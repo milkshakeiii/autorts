@@ -151,6 +151,11 @@ pub struct UnitSprites {
     /// A ground-to-ground change, drawn on this sprite and played backwards on the way back.
     pub transform_to: Option<String>,
     pub transform: [Vec<Frame>; 8],
+    /// Optional ground emplacement clips. Both forms share one sprite and palette.
+    pub dig_in: [Vec<Frame>; 8],
+    pub dug_in: [Vec<Frame>; 8],
+    pub limber: [Vec<Frame>; 8],
+    pub siege_fire: [Vec<Frame>; 8],
     /// Its ranged attack's projectile, anchored at its middle: the Megabeast's crystal,
     /// tumbling, each frame a turn on from the last; or, flying straight (`straight`), the
     /// beetle's horn, each frame a turn clockwise from pointing east. Empty for none.
@@ -208,8 +213,9 @@ impl UnitSprites {
     /// Every picture it's drawn in, on the ground and in the air, and its projectile's.
     pub fn frames(&self) -> impl Iterator<Item = &Frame> + '_ {
         let anims = [&self.walk, &self.jump, &self.attack, &self.melee, &self.special, &self.work, &self.death, &self.transform];
+        let siege = [&self.dig_in, &self.dug_in, &self.limber, &self.siege_fire];
         let air = [&self.fly, &self.land, &self.air_attack, &self.air_melee, &self.air_special, &self.air_work, &self.air_death];
-        self.stand.iter().chain(anims.into_iter().chain(air).flat_map(|a| a.iter().flatten())).chain(self.shot.iter().chain(&self.hit))
+        self.stand.iter().chain(anims.into_iter().chain(siege).chain(air).flat_map(|a| a.iter().flatten())).chain(self.shot.iter().chain(&self.hit))
     }
 
     /// A flier that never lands has no ground form.
@@ -572,6 +578,10 @@ impl SpriteSet {
                         "work" => &mut units[u].work[fi],
                         "death" => &mut units[u].death[fi],
                         "transform" => &mut units[u].transform[fi],
+                        "dig_in" => &mut units[u].dig_in[fi],
+                        "dug_in" => &mut units[u].dug_in[fi],
+                        "limber" => &mut units[u].limber[fi],
+                        "siege_fire" => &mut units[u].siege_fire[fi],
                         "fly" => &mut units[u].fly[fi],
                         "land" => &mut units[u].land[fi],
                         "air_attack" => &mut units[u].air_attack[fi],
@@ -594,6 +604,12 @@ impl SpriteSet {
                 if target == &u.name || !u.walks() || !units.iter().any(|v| v.name == *target && v.walks()) {
                     return Err(format!("{} needs a different ground sprite to transform into", u.name));
                 }
+            }
+            let siege = [&u.dig_in, &u.dug_in, &u.limber, &u.siege_fire];
+            if siege.iter().any(|clip| clip.iter().any(|row| !row.is_empty()))
+                && siege.iter().any(|clip| clip.iter().any(Vec::is_empty))
+            {
+                return Err(format!("{} needs all siege clips in every facing", u.name));
             }
             if u.stream_frames > 0 && (u.straight.is_none() || u.shot.len() != 1 || u.shot[0].w != 8 || u.shot[0].h != 1) {
                 return Err(format!("{} needs a straight shot with an eight-colour flame strip", u.name));

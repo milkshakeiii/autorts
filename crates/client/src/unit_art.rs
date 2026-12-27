@@ -128,6 +128,8 @@ struct KindArt {
     sprite: usize,
     /// Whether it flies: its flying form, always in the air.
     air: bool,
+    /// Zero base speed on a sprite with an emplacement pose. Pausing or slowing does not deploy it.
+    dug_in: bool,
     skins: Skins,
     /// Its colouring on each side (`MatchArt::tables`).
     table: [usize; 2],
@@ -235,7 +237,7 @@ impl Look {
     /// Use the incoming form's colours and shadow footprint for the second half of a drawn change.
     fn drawn_kind(&self) -> usize {
         match &self.morph {
-            Some(Morph { how: Change::Ground { .. }, into, done, total, .. }) if *done >= total.div_ceil(2) => *into,
+            Some(Morph { how: Change::Ground { .. } | Change::Siege { .. }, into, done, total, .. }) if *done >= total.div_ceil(2) => *into,
             _ => self.kind,
         }
     }
@@ -266,6 +268,8 @@ enum Change {
     Flight { up: bool },
     /// The sprite that owns the shared clip, and which direction to play it.
     Ground { sprite: usize, reverse: bool },
+    /// Digging and packing up have their own poses and flying dirt.
+    Siege { digging: bool },
     /// Any other: the pixel-effect whirl, the old form's picture's pixels paired with the new
     /// form's, each in its colours (`transform`).
     Whirl(Vec<(Pixel, Pixel)>),
@@ -531,7 +535,8 @@ impl MatchArt {
                 s.fly.iter().filter_map(|f| f.first()).map(|f| f.w as f32).sum::<f32>() / 8.0
             };
             let ring = s.selection_ring(width, wk.radius / SUB, ck.flies);
-            KindArt { sprite, air: ck.flies, skins, table: [0; 2], ring }
+            let dug_in = !ck.flies && wk.speed == 0 && !s.dug_in[0].is_empty();
+            KindArt { sprite, air: ck.flies, dug_in, skins, table: [0; 2], ring }
         }).collect();
         let projectiles = projectiles(set);
         shadows::set_palette(&mut pal);
@@ -941,6 +946,7 @@ impl MatchArt {
             let clip = match m.how {
                 Change::Flight { up } => Some((&s.land[m.facing], up)),
                 Change::Ground { sprite, reverse } => Some((&self.set.units[sprite].transform[m.facing], reverse)),
+                Change::Siege { digging } => Some((if digging { &s.dig_in[m.facing] } else { &s.limber[m.facing] }, false)),
                 Change::Whirl(_) => None,
             };
             if let Some((frames, reverse)) = clip {
@@ -948,6 +954,17 @@ impl MatchArt {
                 let k = k.min(frames.len() - 1);
                 return &frames[if reverse { frames.len() - 1 - k } else { k }];
             }
+        }
+        if ka.dug_in {
+            // Keep the bank in place and peak the crest flash on the existing strike tick.
+            if let Some(a) = &l.act {
+                let fire = &s.siege_fire[f];
+                let i = a.frame(self.clock()) + fire.len() / 2;
+                if let Some(frame) = i.checked_sub(a.at_frame as usize).and_then(|k| fire.get(k)) {
+                    return frame;
+                }
+            }
+            return &s.dug_in[f][act_frame(l.beat) % s.dug_in[f].len()];
         }
         if let Some(a) = &l.act {
             let frames = &attack_frames(s, ka.air, a.kind)[f];
@@ -981,6 +998,10 @@ impl MatchArt {
     fn body_frame(&self, b: &Body) -> &Frame {
         let ka = &self.kinds[b.kind];
         let s = &self.set.units[ka.sprite];
+        if ka.dug_in {
+            // Dissolve in place rather than snapping back to the standing death clip.
+            return &s.dug_in[b.facing][0];
+        }
         let death = if ka.air && !s.air_death[b.facing].is_empty() { &s.air_death[b.facing] } else { &s.death[b.facing] };
         match death.len() {
             0 => &s.stand[b.facing],
@@ -1352,6 +1373,7 @@ fn side(owner: u8) -> usize {
 fn rest<'a>(set: &'a SpriteSet, kinds: &[KindArt], kind: usize, facing: usize) -> &'a Frame {
     let ka = &kinds[kind];
     let s = &set.units[ka.sprite];
+    if ka.dug_in { return &s.dug_in[facing][0]; }
     if ka.air && !s.fly[facing].is_empty() { &s.fly[facing][0] } else { &s.stand[facing] }
 }
 
@@ -1364,6 +1386,9 @@ fn change(set: &SpriteSet, kinds: &[KindArt], tables: &[Table], from: usize, int
         return Change::Flight { up: b.air };
     }
     if !a.air && !b.air {
+        if a.sprite == b.sprite && a.dug_in != b.dug_in {
+            return Change::Siege { digging: b.dug_in };
+        }
         for (sprite, target, reverse) in [(a.sprite, b.sprite, false), (b.sprite, a.sprite, true)] {
             if set.units[sprite].transform_to.as_ref() == Some(&set.units[target].name) {
                 return Change::Ground { sprite, reverse };

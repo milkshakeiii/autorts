@@ -8,7 +8,7 @@ type Point = (i32, i32);
 // Cache pose-specific corrections (a lunge, takeoff, etc.) by atlas rectangle.
 #[derive(Default)]
 pub(super) struct Targets {
-    steady: RefCell<BTreeMap<(usize, bool, usize), Point>>,
+    steady: RefCell<BTreeMap<(usize, bool, bool, usize), Point>>,
     poses: RefCell<BTreeMap<(usize, usize), Point>>,
 }
 
@@ -22,8 +22,8 @@ fn solid(set: &SpriteSet, f: &Frame, (x, y): Point) -> bool {
 
 fn steady(set: &SpriteSet, k: &KindArt, face: usize) -> Point {
     let s = &set.units[k.sprite];
-    let cycle = if k.air { &s.fly[face] } else { &s.walk[face] };
-    let f = if k.air { cycle.first().unwrap_or(&s.stand[face]) } else { &s.stand[face] };
+    let cycle = if k.dug_in { &s.dug_in[face] } else if k.air { &s.fly[face] } else { &s.walk[face] };
+    let f = if k.air || k.dug_in { cycle.first().unwrap_or(&s.stand[face]) } else { &s.stand[face] };
     let relative = |x: usize, y: usize| (x as i32 - f.ax.round() as i32, y as i32 - f.ay.round() as i32);
     interior(f.w, f.h, |x, y| {
         set.pixel(f, x, y) != 0 && cycle.iter().all(|frame| solid(set, frame, local(frame, relative(x, y))))
@@ -35,7 +35,7 @@ fn steady(set: &SpriteSet, k: &KindArt, face: usize) -> Point {
 impl Targets {
     fn pixel(&self, set: &SpriteSet, k: &KindArt, face: usize, f: &Frame) -> Point {
         *self.poses.borrow_mut().entry((f.x, f.y)).or_insert_with(|| {
-            let p = *self.steady.borrow_mut().entry((k.sprite, k.air, face)).or_insert_with(|| steady(set, k, face));
+            let p = *self.steady.borrow_mut().entry((k.sprite, k.air, k.dug_in, face)).or_insert_with(|| steady(set, k, face));
             let q = local(f, p);
             if solid(set, f, q) {
                 return q;
@@ -115,7 +115,7 @@ fn targets_stay_inside_every_live_pose_and_steady_through_walks_and_wingbeats() 
             if (air && !s.flies()) || (!air && !s.walks()) {
                 continue;
             }
-            let k = KindArt { sprite, air, skins: [None; 2], table: [0; 2], ring: (0, 0) };
+            let k = KindArt { sprite, air, dug_in: false, skins: [None; 2], table: [0; 2], ring: (0, 0) };
             for face in 0..8 {
                 let p = steady(set, &k, face);
                 let cycle = if air { &s.fly[face] } else { &s.walk[face] };

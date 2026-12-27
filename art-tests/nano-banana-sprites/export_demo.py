@@ -924,13 +924,15 @@ def main() -> None:
         crops.append((*key, tile, px - l, py - t, ""))
     W = 1024
     x = y = shelf = 0
-    places = []
-    for c in crops:
+    # Pack the optional siege clips and their casts last to keep existing atlas coordinates stable.
+    places = [None] * len(crops)
+    for idx in sorted(range(len(crops)), key=lambda i: crops[i][2] in sheets.SIEGE):
+        c = crops[idx]
         h, w = c[4].shape
         assert w <= W, ("oversized atlas entry", c[:4])
         if x + w > W:
             x, y, shelf = 0, y + shelf + 1, 0
-        places.append((x, y))
+        places[idx] = (x, y)
         x += w + 1
         shelf = max(shelf, h)
     H = y + shelf

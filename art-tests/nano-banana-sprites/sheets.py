@@ -109,6 +109,7 @@ TITLE = {"megabeast": "The Megabeast, the beetle set's 3x3 ground unit",
          "pterosaur_air": "The pterosaur, the dinosaur set's 3x3 air unit, with no ground form"}
 
 # The animation index (design/sprite-format.md), in sheet order, with the demo's names for them.
+SIEGE = ("dig_in", "dug_in", "limber", "siege_fire")
 GROUND = [("stand", "stand"), ("walk", "walk"), ("jump", "jump"), ("melee", "melee"), ("ranged", "attack"),
           ("special", "special"), ("work", "work"), ("death", "death"), ("transform", "transform")]
 AIR = [("fly", "fly"), ("land", "land"), ("melee", "air_melee"), ("ranged", "air_attack"),
@@ -477,25 +478,26 @@ def radius_of(anims: dict) -> int:
     return round(sum(widths) / len(widths) / 3)
 
 
-def shadow_sections(path: Path) -> list[str]:
-    """The optional shadow tables come from the artist, independently of the converted frames."""
+def artist_sections(path: Path) -> list[str]:
+    """Keep the separately drawn shadow and siege sheets when rebuilding the original poses."""
     if not path.exists():
         return []
     text = path.read_text(encoding="utf-8")
-    expected = tomllib.loads(text).get("shadow")
-    if expected is None:
+    tables = ("shadow", "siege")
+    expected = {k: v for k, v in tomllib.loads(text).items() if k in tables}
+    if not expected:
         return []
     lines = []
     keep = False
     for line in text.splitlines():
         header = line.strip()
         if header.startswith("["):
-            keep = header.startswith(("[shadow]", "[shadow."))
+            keep = any(header.startswith((f"[{k}]", f"[{k}.")) for k in tables)
         if keep:
             lines.append(line)
     # Never silently discard data in an unexpected layout.
-    if tomllib.loads("\n".join(lines)).get("shadow") != expected:
-        raise ValueError(f"{path}: cannot preserve the shadow tables during conversion")
+    if tomllib.loads("\n".join(lines)) != expected:
+        raise ValueError(f"{path}: cannot preserve the artist's tables during conversion")
     return ["", *lines]
 
 
@@ -612,7 +614,7 @@ def write_unit(out: Path, name: str, form: str, frames: list, index: list, art: 
                     ax, ay = anchors[d]
                     parts.append(f"{SHORT[d]} = [{dx + ax - rnd(ax):.1f}, {dy:.1f}, {lift + rnd(ay) - ay:.1f}]")
                 lines.append("from_other = { " + ", ".join(parts) + " }")
-    lines += shadow_sections(out / f"{name}.toml")
+    lines += artist_sections(out / f"{name}.toml")
     (out / f"{name}.toml").write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"))
     print(name, f"cell {W}x{H}, point ({PX}, {PY}),", rows, "rows,", cols, "columns:", ", ".join(order))
 
@@ -739,15 +741,22 @@ def load(unit: str) -> dict:
     contacts, casts, tools = {}, {}, []
     others, burst, volleys = {}, None, {}
     apex = air_fps = 0.0
+    sources = []
     for name, index in ((ground, GROUND), (air, AIR)):
         if name is None:
             continue
         m = manifest(name)
+        icons[m["form"]] = (np.asarray(Image.open(ART / SET / m["icon"]).convert("RGBA")),
+                            np.asarray(Image.open(ART / SET / m["icon_mask"])))
+        sources.append((name, m, index))
+        if "siege" in m:
+            # Share the normal facing order, but use a separate canvas, anchor, mask and casts.
+            extra = {key: m[key] for key in ("name", "form", "facings", "mirror_west")}
+            sources.append((name, {**extra, **m["siege"]}, [(k, k) for k in SIEGE]))
+    for name, m, index in sources:
         shadow_art(m, ART / SET, index, contacts, casts)
         sheet = np.asarray(Image.open(ART / SET / m["sheet"]).convert("RGBA"))
         team = np.asarray(Image.open(ART / SET / m["mask"]))
-        icons[m["form"]] = (np.asarray(Image.open(ART / SET / m["icon"]).convert("RGBA")),
-                            np.asarray(Image.open(ART / SET / m["icon_mask"])))
         W, H = m["cell"]
         PX, PY = m["point"]
         drawn = [LONG[s] for s in m["facings"]]
@@ -765,6 +774,10 @@ def load(unit: str) -> dict:
                     if facing != src:
                         f, k = f[:, ::-1], k[:, ::-1]
                     f = f.copy()
+                    if demo in SIEGE:
+                        assert f.shape == (H, W, 4) and opaque(f).any(), (name, demo, facing, i)
+                        assert k.shape == (H, W) and k.max() < len(REGIONS) and not k[~opaque(f)].any(), name
+                        assert (facing, demo, i) in casts, (name, demo, facing, i)
                     frames.append((facing, demo, i, f, float(PX), float(PY), False))
                     masks[id(f)] = k.copy()
                 if "tool" in a:
@@ -1065,7 +1078,8 @@ def check(units: list[str] | None = None) -> None:
         rules = FORMS[unit][0] or FORMS[unit][1]
 
         def by_key(art):
-            return {(fa, an, i): (f, ax, ay) for fa, an, i, f, ax, ay, _ in art["frames"]}
+            # Siege poses are independent source art, validated at load time above.
+            return {(fa, an, i): (f, ax, ay) for fa, an, i, f, ax, ay, _ in art["frames"] if an not in SIEGE}
         o, n = by_key(old), by_key(new)
         assert o.keys() == n.keys(), (unit, set(o) ^ set(n))
         moved = {}

@@ -92,3 +92,41 @@ ranged = { S = 32, SE = 33, E = 34, NE = 35, N = 36, NW = 37, W = 38, SW = 39 }
 special = { S = 40, SE = 41, E = 42, NE = 43, N = 44, NW = 45, W = 46, SW = 47 }
 work = { S = 48, SE = 49, E = 50, NE = 51, N = 52, NW = 53, W = 54, SW = 55 }
 death = { S = 56, SE = 57, E = 58, NE = 59, N = 60, NW = 61, W = 62, SW = 63 }
+
+# An alternate ground pose on a taller canvas, with room for the raised carapace.
+[siege]
+sheet = "megabeast.siege.png"
+mask = "megabeast.siege.mask.png"
+cell = [145, 116]
+point = [72, 98]
+
+[siege.dig_in]
+row = 0
+frames = 15
+play = "once"
+
+[siege.dug_in]
+row = 5
+frames = 16
+play = "loop"
+
+[siege.limber]
+row = 10
+frames = 15
+play = "once"
+
+[siege.siege_fire]
+row = 15
+frames = 3
+play = "once"
+
+[siege.shadow]
+sheet = "megabeast.siege.shadow.png"
+cell = [184, 106]
+point = [80, 62]
+
+[siege.shadow.rows]
+dig_in = { S = 0, SE = 1, E = 2, NE = 3, N = 4, NW = 5, W = 6, SW = 7 }
+dug_in = { S = 8, SE = 9, E = 10, NE = 11, N = 12, NW = 13, W = 14, SW = 15 }
+limber = { S = 16, SE = 17, E = 18, NE = 19, N = 20, NW = 21, W = 22, SW = 23 }
+siege_fire = { S = 24, SE = 25, E = 26, NE = 27, N = 28, NW = 29, W = 30, SW = 31 }

@@ -190,10 +190,11 @@ All four beetles have something solid to throw: a stone, a horn, a crossbow bolt
 1. **Which set has which ability.** Claude's draft is "Who has which ability", below.
 2. **The first workers.** A match starts with 50 matter and four workers; a worker costs 60. From an empty field the first base couldn't train one.
    *Suggested:* start with more matter, about 300, enough for four workers and what's left over now.
+   **The first holo points:** *suggested*, 7 ("Their numbers", below).
 3. **What the rest of a base does.** Whether a creature building on a base spot trains its creatures and workers in turn, or has a place for the worker besides its own.
 4. **How steep the depth rule is**, and whether it raises the creature's price in matter and energy (as in the free builder, and as Claude reads it) or the card's in holo points.
-5. **Whether an upgraded town hall pays more holo points.**
-6. **How often the game pauses**, and how long a player has.
+5. **Whether an upgraded town hall pays more holo points.** *Suggested:* 1 more a level.
+6. **How often the game pauses**, and how long a player has. The numbers so far take it to be once a minute.
 7. **Aiming:** whether a spell can go into the fog, and where a one-time building can stand.
 8. **What the opponents do.** The dummy needs only a list of cards. The one that plays as a player would needs a sense of what a card is worth now, and a reason to call a pause.
 
@@ -324,6 +325,56 @@ Begun 2026-12-27: Henry chose to design the beetles' first. Everything here is *
 - Three besides the towers ask for nothing. They're twelve cards of a deck of 40, which is what "Being stuck" wants.
 - The Roost was drawn for buildings that train only fliers, and no beetle only flies, so it needs another job.
 - The Extractor is left out: workers can gather energy without one, as in the card draft.
+
+### Their numbers
+
+2026-12-27: Henry chose the numbers on the buildings as what comes next. *Claude's draft*, not agreed. All of it takes a pause to come once a minute, which isn't decided either.
+
+| Building | Its card, in holo points | Pays each pause | Matter, energy | Health, and time to build | Supply |
+|---|---|---|---|---|---|
+| Supply Pod | 2 | 1 | 35 | 500, 25 s | 8 |
+| Warren | 3 | 1 | 150 | 800, 40 s | 8 |
+| Great Nest | 4 | 2 | 100 | 1,500, 75 s | none of its own |
+| Roost | 4 | 1 | 50 | 600, 30 s | |
+| Observatory | 4 | 1 | 50, 20 | 800, 40 s | |
+| Beast Den | 5 | 1 | 100, 25 | 1,200, 60 s | 8 |
+| Spitter, Needle | 3 | nothing | nothing | not set | |
+
+- **You start with 7 holo points**: a Great Nest and a Warren, or a Supply Pod, a Warren and a small creature.
+- **A card's price goes by its role**, so that other sets' buildings can be priced the same way: 2 for support, 3 for production, research and towers, 4 for a town hall, and 1 more for each thing it asks for first.
+- **Every kind of building pays 1 and a town hall 2.** Towers pay nothing, since a card puts one up at once. An upgraded town hall would pay 1 more a level.
+- **The base spot gives 10 supply**, trains the worker and takes in what's gathered. By the rule that prices buildings, that's 72 of the 96 matter a Hall costs in the card draft. So a Supply Pod on a base spot would be a base for 35, a third of what one costs now. *So:* **a building on a base spot costs 75 matter more, except a town hall**, which makes a Great Nest the cheapest base there is, and the sturdiest.
+- **What a card puts down itself costs no matter and stands at once**: the first base has to, with no workers to build it. That's a tower, and any building card spent on a base spot.
+- The Warren trains two creatures at once, the Beast Den one.
+
+**Tried in matches.** Two of the newest bot with these buildings (drafted beetles and Megabeasts standing in for the creatures, and all the cards there from the start), 16 sides each:
+
+| | First one up, in minutes | Would have paid for its card by |
+|---|---|---|
+| Great Nest | 0 | 2nd pause |
+| Supply Pod | 1.2 | 3rd |
+| Warren | 2.6 | 5th |
+| Roost | 3.9 | 7th |
+| Observatory | 4.0 | 7th or 8th |
+| Beast Den | about 6 | 11th |
+
+- *The Beast Den's matter is half what the card draft's deepest building costs* (200 and 50). At that price it came up at 7.4 minutes, of matches that take 13, and here its card has to be drawn first as well.
+- *Two at once for 150 rather than one for 100:* 3 or 4 Warrens at minute eight where there were 8, so fewer buildings, each worth more to who's watching. It's also the better deal: against a side with the other kind it won 20 matches and lost 4 (4 weren't over at 16 minutes), and at 200 it still won 17 and lost 8. So the other sets' production has to be priced against this one, not against the card draft's Den.
+- *Supply on the Warren*, for a side that hasn't drawn its Supply Pod (a fifth of them at the third pause, by the reckoning below). Without a Pod, a side had 593 matter of army at minute five with 8 supply a Warren and 466 with 4. With a Pod it's 999. So it's slowed and not stuck, and the Pod is still worth having.
+
+**Reckoned, not played:** one side's cards over 13 pauses, 20,000 times, played by a simple rule, with the times above. The deck has 20 buildings (four each of Great Nest, Warren and Supply Pod, three Observatories, two Roosts, three Beast Dens) and 20 other cards at 2 to 7 points.
+
+| Pause | First | 1st | 2nd | 3rd | 5th | 8th | 10th | 13th |
+|---|---|---|---|---|---|---|---|---|
+| Points that come in | 7 | 1.7 | 2.3 | 2.9 | 3.7 | 4.7 | 5.2 | 5.8 |
+| Points left over | 0.6 | 0.9 | 1.1 | 1.1 | 1.3 | 1.8 | 2.5 | 4.4 |
+| A creature, and somewhere to train it | 23% | 46% | 65% | 70% | 85% | 94% | 97% | 99% |
+| Its Beast Den's card played | 0 | 0 | 0 | 4% | 26% | 47% | 59% | 74% |
+
+- About 60 points come in over a match, for 17 cards: two in the first pause and then about one a pause, as one is drawn a pause.
+- **Points stay tight all through.** With every card at about half to two thirds of these prices, what's in hand could nearly always be paid for from the fourth or fifth pause on, and 23 to 30 points were lying unspent at the end.
+- With a Great Nest paying 1, there are 12 fewer points and two or three fewer cards played. Paying 3, points pile up from the eighth pause.
+- **The Beast Den comes late for a set that's meant to be top-heavy.** With four each of the Observatory, Roost and Beast Den, half the decks have played it by the 6th pause and three quarters by the 10th. If it asked for a town hall level alone, half would have it by the 7th pause with the deck above, where now it's the 9th.
 
 ## What it takes in the game
 

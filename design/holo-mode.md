@@ -33,6 +33,10 @@ Then, told that four copies of a Hall leave most first hands without one, and as
 
 And of the size: "40 maybe so that it's a multiple of 4."
 
+Of where supply comes from:
+
+> well supply just comes from... the buildings that provide supply. we haven't designed the building cards yet. it is likely we will default to designing depos. the base-spot can add supply that makes sense. other than that it's just any building that we decide provides supply
+
 ## Decided
 
 **The match**
@@ -62,9 +66,10 @@ And of the size: "40 maybe so that it's a multiple of 4."
 
 **Bases**
 
-- **Any building on a base spot is a base**: it trains the basic worker, and workers drop matter and energy off at it. (Base spots are the maps' starts and expansions; Henry calls them town hall spots.) So no particular building has to come first.
+- **Any building on a base spot is a base**: it trains the basic worker, workers drop matter and energy off at it, and it gives some supply for being there. (Base spots are the maps' starts and expansions; Henry calls them town hall spots.) So no particular building has to come first.
 - **A card that adds a building to a worker can be spent instead to put that building on a base spot**, and only there. So either kind of building card starts a base.
 - A town hall is one building among the others, and gets its levels from upgrade cards.
+- **Supply comes from the buildings designed to give it**, besides what a base spot adds. There'll likely be a Depot card. No worker knows how to build one without it.
 
 **Buildings and creatures**
 
@@ -102,16 +107,24 @@ Only buildings that ask for nothing first count, so a deck of 40 wants about 12 
 
 *Claude's list*, with Claude's suggestions. None of it is agreed.
 
-1. **Where supply comes from.** Now a Hall gives 10 and a Depot 8, and nothing else does. A base made of another building would give none, and couldn't train its first worker.
-   *Suggested:* every base gives 10, and the worker can always build a Depot.
-2. **The first workers.** A match starts with 50 matter and four workers; a worker costs 60. From an empty field the first base couldn't train one.
+1. **The first workers.** A match starts with 50 matter and four workers; a worker costs 60. From an empty field the first base couldn't train one.
    *Suggested:* start with more matter, about 300, enough for four workers and what's left over now.
-3. **What the rest of a base does.** Whether a creature building on a base spot trains its creatures and workers in turn, or has a place for the worker besides its own.
-4. **How steep the depth rule is**, and whether it raises the creature's price in matter and energy (as in the free builder, and as Claude reads it) or the card's in holo points.
-5. **Whether an upgraded town hall pays more holo points.**
-6. **How often the game pauses**, and how long a player has.
-7. **Aiming:** whether a spell can go into the fog, and where a one-time building can stand.
-8. **What the opponents do.** The dummy needs only a list of cards. The one that plays as a player would needs a sense of what a card is worth now, and a reason to call a pause.
+2. **What the rest of a base does.** Whether a creature building on a base spot trains its creatures and workers in turn, or has a place for the worker besides its own.
+3. **How steep the depth rule is**, and whether it raises the creature's price in matter and energy (as in the free builder, and as Claude reads it) or the card's in holo points.
+4. **Whether an upgraded town hall pays more holo points.**
+5. **How often the game pauses**, and how long a player has.
+6. **Aiming:** whether a spell can go into the fog, and where a one-time building can stand.
+7. **What the opponents do.** The dummy needs only a list of cards. The one that plays as a player would needs a sense of what a card is worth now, and a reason to call a pause.
+
+## What a building card has to say
+
+*Claude's draft*, of what the rules so far ask of one:
+
+- its group and level (town hall 1, production, research), and what it asks for first;
+- what it costs to play, in holo points, and what the AI pays to build it, in matter and energy;
+- the holo points it pays at each regular pause;
+- the supply it gives, if any;
+- how many units it trains at once, if any, and how tough it is.
 
 ## What it takes in the game
 

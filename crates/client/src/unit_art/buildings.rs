@@ -33,6 +33,11 @@ struct Spec {
 }
 
 impl Spec {
+    /// Upgraded halls keep the activity and idle rules of the original building.
+    fn family(&self) -> &'static str {
+        self.name.strip_suffix("_2").or_else(|| self.name.strip_suffix("_3")).unwrap_or(self.name)
+    }
+
     /// Its place in `ART`.
     fn place(&self) -> usize {
         ART.iter().position(|s| s.name == self.name).expect("every spec is in the list")
@@ -69,7 +74,7 @@ macro_rules! sprite {
 }
 
 #[rustfmt::skip]
-static ART: [Spec; 31] = [
+static ART: [Spec; 41] = [
     sprite!(beetles, "great_nest",  (4, 3), 1, (64, 119), (62, 42), 1, None),
     sprite!(beetles, "supply_pod",  (2, 2), 3, (32, 59),  (25, 30), 1, None),
     sprite!(beetles, "extractor",   (2, 2), 1, (32, 57),  (28, 27), 1, None),
@@ -112,6 +117,17 @@ static ART: [Spec; 31] = [
     sprite!(aliens, "cube_cache", (2, 2), 1, (32, 73), (28, 26), 1, None),
     sprite!(aliens, "phase_gate", (3, 3), 1, (48, 103), (42, 38), 1, None),
     sprite!(aliens, "player_hub", (4, 3), 1, (64, 126), (61, 61), 1, None),
+    // Hall upgrades are designer choices, outside the draft's pool of starting pictures.
+    sprite!(beetles, "great_nest_2",       (4, 3), 1, (64, 164), (64, 80), 1, None),
+    sprite!(beetles, "great_nest_3",       (4, 3), 1, (64, 164), (64, 80), 1, None),
+    sprite!(amphibians, "lotus_hall_2",    (4, 3), 1, (64, 164), (64, 80), 1, None),
+    sprite!(amphibians, "lotus_hall_3",    (4, 3), 1, (64, 164), (64, 80), 1, None),
+    sprite!(dinosaurs, "sun_gate_2",       (4, 3), 1, (64, 164), (64, 80), 1, None),
+    sprite!(dinosaurs, "sun_gate_3",       (4, 3), 1, (64, 164), (64, 80), 1, None),
+    sprite!(aliens, "player_hub_2",        (4, 3), 1, (64, 164), (64, 80), 1, None),
+    sprite!(aliens, "player_hub_3",        (4, 3), 1, (64, 164), (64, 80), 1, None),
+    sprite!(robots, "works_2",             (4, 3), 1, (64, 164), (64, 80), 1, None),
+    sprite!(robots, "works_3",             (4, 3), 1, (64, 164), (64, 80), 1, None),
 ];
 
 /// Only opaque pixels, in coordinates relative to the ground anchor. Cache the
@@ -238,11 +254,11 @@ impl Sheet {
         };
         // These two 5x3 insets keep flickering even when the hall is idle.
         let mut lanterns = Vec::new();
-        if spec.name == "lotus_hall" {
+        if spec.family() == "lotus_hall" {
             for frame in &body {
                 lanterns.push(frame.iter().filter(|p| {
                     matches!(p.x as i32 + spec.anchor.0, 40..=44 | 83..=87)
-                        && (103..=105).contains(&(p.y as i32 + spec.anchor.1))
+                        && (-20..=-18).contains(&p.y)
                 }).copied().collect());
             }
         }
@@ -448,7 +464,7 @@ impl TowerShot {
 impl Kind {
     fn advance(&mut self, b: &Building, ticks: u64) {
         let rate = TICKS_PER_SECOND as u64;
-        match self.spec.name {
+        match self.spec.family() {
             "sun_gate" => {
                 let t = self.motion.entry(b.id).or_default();
                 let open = 16 * rate;
@@ -508,7 +524,7 @@ impl Kind {
         z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
         z ^= z >> 31;
         let row = (z % self.spec.rows as u64) as usize;
-        let fps = if matches!(self.spec.name, "great_nest" | "lotus_hall") { 18 } else { 12 };
+        let fps = if matches!(self.spec.family(), "great_nest" | "lotus_hall") { 18 } else { 12 };
         let time = |ticks: u64| ticks * fps / TICKS_PER_SECOND as u64;
         let frame = if let Some(t) = self.motion.get(&b.id) {
             let frame = t / TICKS_PER_SECOND as u64;
@@ -544,7 +560,20 @@ pub(super) fn chosen(g: &Game) -> Chosen {
                 ("great_nest", 2..=3) => "supply_pod",
                 (name, _) => name,
             };
-            let spec = chosen.or_else(|| ART.iter().find(|s| s.name == name))?;
+            // Auto follows the most recent explicit hall in this upgrade line. Each
+            // counts_as chain runs from the original building to the current kind.
+            let upgrade = || {
+                if name != "great_nest" || k.counts_as.len() < 2 { return None; }
+                let family = k.counts_as.iter().rev().skip(1).find_map(|&prior| {
+                    let old = &g.building_kinds[prior];
+                    let d = g.factions[old.faction].buildings.iter().find(|d| d.id == old.id)?;
+                    selected(d.sprite.as_deref(), false).map(Spec::family)
+                }).unwrap_or(name);
+                let tier = k.counts_as.len().min(3);
+                selected(Some(&format!("{family}_{tier}")), false)
+                    .or_else(|| selected(Some(&format!("great_nest_{tier}")), false))
+            };
+            let spec = chosen.or_else(upgrade).or_else(|| ART.iter().find(|s| s.name == name))?;
             Some((spec.place(), skins_of(def.skin.as_deref(), def.skin2.as_deref())))
         })
         .collect()
@@ -832,20 +861,49 @@ mod tests {
             }
         }
         // (No unit of a deck's is a Holoplayer yet, so none of theirs came up.)
-        let never: Vec<_> = ART.iter().filter(|s| s.tower.is_none() && !drawn.contains(s.name)).map(|s| s.name).collect();
+        let never: Vec<_> = ART.iter().filter(|s| s.tower.is_none() && s.name == s.family() && !drawn.contains(s.name)).map(|s| s.name).collect();
         assert_eq!(never, ["cube_cache", "phase_gate", "player_hub"]);
     }
 
-    /// The pictures a deck's buildings can have are every one there is but the towers', each
-    /// on as much ground as what it's drawn for takes.
+    /// Decks draw from the base pictures, excluding towers and upgraded halls.
     #[test]
     fn a_decks_pictures_are_the_size_they_say() {
         use autorts_sim::art::BUILDING_PICTURES;
-        assert_eq!(ART.iter().filter(|s| s.tower.is_none()).count(), BUILDING_PICTURES.len());
+        assert_eq!(ART.iter().filter(|s| s.tower.is_none() && s.name == s.family()).count(), BUILDING_PICTURES.len());
         for p in &BUILDING_PICTURES {
             let (w, h) = selected(Some(p.name), false).unwrap_or_else(|| panic!("no {}", p.name)).footprint;
             assert_eq!(p.role.size(), [w as u32, h as u32], "{}", p.name);
         }
+    }
+
+    #[test]
+    fn hall_art_follows_upgrades_unless_the_designer_chooses_a_picture() {
+        use autorts_sim::data::{Faction, RULES_TOML, Rules};
+        use autorts_sim::game::MapResources;
+        use autorts_sim::map::Map;
+
+        let f = Faction::parse(include_str!("../../../../data/templates/tiered_hall.toml")).unwrap();
+        let mut g = Game::new(
+            Map::parse(&vec![".".repeat(32); 24].join("\n")).unwrap(),
+            MapResources { matter_per_patch: 0, energy_per_node: 0 },
+            Rules::parse(RULES_TOML).unwrap(),
+            vec![f],
+            &[0, 0],
+        );
+        let pictures = |g: &Game| {
+            let art = chosen(g);
+            ["hall", "hall_ii", "hall_iii"].map(|id| ART[art[g.building_kind_index(0, id).unwrap()].unwrap().0].name)
+        };
+        assert_eq!(pictures(&g), ["great_nest", "great_nest_2", "great_nest_3"]);
+        for family in ["lotus_hall", "sun_gate", "works", "player_hub"] {
+            g.factions[0].buildings.iter_mut().find(|b| b.id == "hall").unwrap().sprite = Some(family.into());
+            let [base, second, third] = pictures(&g);
+            assert_eq!(base, family);
+            assert_eq!(second, format!("{family}_2"));
+            assert_eq!(third, format!("{family}_3"));
+        }
+        g.factions[0].buildings.iter_mut().find(|b| b.id == "hall_ii").unwrap().sprite = Some("sun_gate".into());
+        assert_eq!(pictures(&g), ["player_hub", "sun_gate", "sun_gate_3"]);
     }
 
     #[test]

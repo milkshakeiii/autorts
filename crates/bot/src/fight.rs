@@ -388,7 +388,8 @@ impl Trial {
                 if flee && owner == me {
                     continue;
                 }
-                let intel = Intel::new(&g, owner);
+                let mut intel = Intel::new(&g, owner);
+                intel.knows_all(&g);
                 let t = Tactics::new(&g, &intel, 1);
                 minds.push((intel, t, goals[i]));
             }
@@ -481,6 +482,15 @@ impl Unbegun {
 impl Drop for Unbegun {
     fn drop(&mut self) {
         self.take();
+    }
+}
+
+/// (A match is copied to play it on in more ways than one from there: for working on the bot,
+/// and without helper threads, when every answer's there already.)
+impl<T: Clone> Clone for Answer<T> {
+    fn clone(&self) -> Self {
+        let Answer(Coming::Here(answer), n) = self else { panic!("a match with helper threads can't be copied") };
+        Answer(Coming::Here(answer.clone()), *n)
     }
 }
 

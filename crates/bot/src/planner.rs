@@ -139,7 +139,7 @@ impl Facts<'_> {
             producer,
             tech_cost,
             score,
-            hits_air: ck.attacks.iter().any(|a| a.targets != Targets::Ground),
+            hits_air: self.hits(kind, Targets::Ground),
             tech,
         })
     }
@@ -163,7 +163,12 @@ impl Facts<'_> {
     }
 
     fn hits_ground(&self, kind: usize) -> bool {
-        self.arms(kind).is_some_and(|f| self.g.combat_kinds[f].attacks.iter().any(|a| a.targets != Targets::Air))
+        self.hits(kind, Targets::Air)
+    }
+
+    /// Whether a unit has an attack for more than these, in one of its forms or another.
+    fn hits(&self, kind: usize, only: Targets) -> bool {
+        std::iter::once(kind).chain(crate::tactics::forms(self.g, kind)).any(|f| self.g.combat_kinds[f].attacks.iter().any(|a| a.targets != only))
     }
 }
 
@@ -342,6 +347,7 @@ pub const PAYS_IN_TICKS: f64 = (180 * autorts_sim::world::TICKS_PER_SECOND) as f
 const UP_SHARE: f64 = 0.12;
 
 /// Chooses the army to suit the enemy's, by trying mixes of a side's units (see `mixes`).
+#[derive(Clone)]
 pub struct Composer {
     me: u8,
     /// Every unit the faction can make that fights, or helps those that do.

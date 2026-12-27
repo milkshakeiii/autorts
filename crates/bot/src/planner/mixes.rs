@@ -241,6 +241,7 @@ const CLEARER: f64 = 0.03;
 const WORTH_BUILDING_FOR: f64 = 0.2;
 
 /// One trial, and what came of it.
+#[derive(Clone)]
 struct Tried {
     mix: Shares,
     /// Which of the enemy's armies it was against (`Search::foes`), at which size.
@@ -255,6 +256,7 @@ struct Tried {
 
 /// The share of each of the units to choose from, and what goes by those in how much alike two
 /// mixes are: their roots, and how much there is of what a few of each do.
+#[derive(Clone)]
 struct Shares {
     of: Vec<f64>,
     roots: Vec<f64>,
@@ -273,6 +275,7 @@ impl Shares {
 }
 
 /// An army of the enemy's that mixes were tried against.
+#[derive(Clone)]
 struct Foe {
     mix: Mix,
     roots: Vec<(usize, f64)>,
@@ -427,6 +430,7 @@ pub struct Wanted {
     pub their_supply: f64,
 }
 
+#[derive(Clone)]
 pub struct Search {
     me: u8,
     /// Every unit to choose from; what each is worth; whether it can fight by itself; and its

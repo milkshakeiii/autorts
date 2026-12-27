@@ -1343,6 +1343,11 @@ type Change<'a> = &'a dyn Fn(&mut autorts_sim::data::Unit);
 /// A faction for the small-decision tests: the minimal kit, plus units given
 /// as (id, changes to a plain ranged unit).
 pub(crate) fn lab_game(units: &[(&str, Change)]) -> autorts_sim::game::Game {
+    lab_made(units, |_| ())
+}
+
+/// The same, with a change to the whole faction at the end.
+pub(crate) fn lab_made(units: &[(&str, Change)], after: impl Fn(&mut autorts_sim::data::Faction)) -> autorts_sim::game::Game {
     use autorts_sim::edit::{Node, connect, minimal_kit, new_unit};
     let mut f = minimal_kit();
     for (id, change) in units {
@@ -1360,6 +1365,7 @@ pub(crate) fn lab_game(units: &[(&str, Change)]) -> autorts_sim::game::Game {
             }
         }
     }
+    after(&mut f);
     autorts_sim::game::Game::on_demo_map_with(vec![f.clone(), f], &[0, 1])
 }
 
@@ -1386,7 +1392,7 @@ fn fought(base: &autorts_sim::game::Game, west: &[(&str, u32)], east: &[(&str, u
             if let Some(sw) = minds[i] {
                 let intel = crate::intel::Intel::new(&g, i as u8 + 1);
                 let mut t = crate::tactics::Tactics::new(&g, &intel, trial + i as u64 + 1);
-                (t.pull_back, t.focus, t.kite) = (sw.pull_back, sw.focus, sw.kite);
+                (t.pull_back, t.focus, t.kite, t.changes) = (sw.pull_back, sw.focus, sw.kite, sw.changes);
                 sides.push((intel, t, to[i]));
             }
         }
@@ -1407,7 +1413,7 @@ fn fought(base: &autorts_sim::game::Game, west: &[(&str, u32)], east: &[(&str, u
 
 /// What a side's small decisions are worth to it in a fight: how much further ahead it comes
 /// out with them all than with `without`, in thousandths of its health and the other's.
-fn gained(base: &autorts_sim::game::Game, west: &[(&str, u32)], east: &[(&str, u32)], without: Option<Switches>, seconds: u32) -> i64 {
+pub(crate) fn gained(base: &autorts_sim::game::Game, west: &[(&str, u32)], east: &[(&str, u32)], without: Option<Switches>, seconds: u32) -> i64 {
     let all = Some(Switches::default());
     let [with, less] = [all, without].map(|west_mind| fought(base, west, east, [west_mind, all], 8, seconds));
     eprintln!("{west:?} v {east:?}: {less:?} -> {with:?}");

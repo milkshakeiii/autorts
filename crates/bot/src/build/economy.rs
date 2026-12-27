@@ -1429,6 +1429,25 @@ mod tests {
         g.add_building(k, 1, x, y, complete)
     }
 
+    /// A tank that's dug in is a tank still: no other is made in its place.
+    #[test]
+    fn a_unit_in_another_form_isnt_made_again() {
+        use autorts_sim::test_factions::TestFaction::{Terran, Zerg};
+        let mut g = Game::test_match(&[Terran, Zerg]);
+        let builder = Builder::new(&g, 1, crate::planner::plan(&g, 0), 1);
+        let [tank, dug_in] = ["siege_tank", "siege_tank_sieged"].map(|id| g.world.kind_index(id).unwrap());
+        let at = g.building_center(&g.buildings[0]);
+        let ids: Vec<u32> = (0..3).map(|i| g.spawn_unit(1, tank, Pos::new(at.x + (6 + 2 * i) * TILE, at.y))).collect();
+        let before = builder.supply_of(&g, tank);
+        assert!(before > 0);
+        g.transform(ids[0], "siege_tank_sieged").unwrap();
+        for _ in 0..10 * TICKS_PER_SECOND {
+            g.step();
+        }
+        assert_eq!(g.count_units(1, dug_in), 1);
+        assert_eq!(builder.supply_of(&g, tank), before);
+    }
+
     /// A unit that's out on something, scouting by hand for one, isn't stopped to be changed
     /// into something else: another of its kind at home is.
     #[test]

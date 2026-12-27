@@ -9,7 +9,7 @@ use crate::data::{AreaShape, AttackType};
 use crate::terrain::Pos;
 use crate::world::TICKS_PER_SECOND;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum CombatEvent {
     /// Only once payment and targeting succeeded, at the actual place of the cast.
     Cast { caster: u32, kind: usize, ability: usize, target: CastTarget, at: Pos },
@@ -32,7 +32,7 @@ pub enum CombatEvent {
     },
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct CombatEvents(OnceLock<VecDeque<(u64, CombatEvent)>>);
 
 impl CombatEvents {

@@ -35,6 +35,7 @@ const FIRST_AT: usize = 8;
 const DEEPER_AT: usize = 7;
 const NEXT_AT: usize = 3;
 
+#[derive(Clone)]
 pub struct Person {
     player: u8,
     /// Knows where buildings go. It decides nothing here.

@@ -43,6 +43,7 @@ pub struct Remembered {
     pub placed: bool,
 }
 
+#[derive(Clone)]
 pub struct Intel {
     pub me: u8,
     pub enemy: u8,
@@ -230,6 +231,19 @@ impl Intel {
         let Some(u) = g.world.unit(id) else { return 0 };
         let Some(f) = g.fighter(id) else { return 0 };
         self.power[u.kind] * (f.hp.max(0) * 2 + g.max_hp(u.kind)) / (3 * g.max_hp(u.kind).max(1))
+    }
+
+    /// Has it know all the enemy's fighters there are, as they stand: for a fight that's tried,
+    /// whose sides know what's in it.
+    pub fn knows_all(&mut self, g: &Game) {
+        let tick = g.world.tick;
+        let theirs = g.world.units.iter().filter(|u| u.owner != self.me && self.power[u.kind] > 0);
+        self.roster = theirs.map(|u| (u.id, Remembered { id: u.id, kind: u.kind, pos: u.pos, hp: g.fighter(u.id).map_or(0, |f| f.hp), tick, placed: true })).collect();
+    }
+
+    /// Forgets the enemy's fighters who've fallen, in a fight that's tried.
+    pub fn buries(&mut self, g: &Game) {
+        self.roster.retain(|id, _| g.world.unit(*id).is_some());
     }
 
     /// Refreshes the enemy units in sight. Cheap enough to call several times a second.

@@ -19,11 +19,12 @@ pub struct Switches {
     pub pull_back: bool,
     pub focus: bool,
     pub kite: bool,
+    pub changes: bool,
 }
 
 impl Default for Switches {
     fn default() -> Switches {
-        Switches { pull_back: true, focus: true, kite: true }
+        Switches { pull_back: true, focus: true, kite: true, changes: true }
     }
 }
 
@@ -81,6 +82,7 @@ pub fn duel(first: Side, second: Side, tactics: u8, trial: u64, sw: Switches) ->
         t.pull_back = sw.pull_back;
         t.focus = sw.focus;
         t.kite = sw.kite;
+        t.changes = sw.changes;
         (intel, t, if tactics == 1 { et } else { wt })
     });
     let mut t = 0;

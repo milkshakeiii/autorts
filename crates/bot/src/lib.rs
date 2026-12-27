@@ -56,6 +56,7 @@ use tactics::Tactics;
 /// Every name a match takes: the bot, its tactical layer by itself, and the scripts.
 pub const BOTS: [&str; 5] = ["v5", "tactics5", "person5", "rush", "idle"];
 
+#[derive(Clone)]
 pub struct Bot {
     pub player: u8,
     /// Which of the two players' ticks it thinks on: see `think_on`.
@@ -85,12 +86,9 @@ impl Bot {
             // the league, and kept only if it wins there. With nothing being tried, the two are
             // the same.)
             "v5" | "v5x" => {
-                let alt = name == "v5x";
-                let mut tactics = Tactics::new(g, &bot.intel, rng.next_u64());
-                tactics.alt = alt;
-                let mut builder = Builder::new(g, player, planner::plan(g, faction), rng.next_u64());
-                builder.alt = alt;
-                (bot.tactics, bot.builder) = (Some(tactics), Some(builder));
+                bot.tactics = Some(Tactics::new(g, &bot.intel, rng.next_u64()));
+                bot.builder = Some(Builder::new(g, player, planner::plan(g, faction), rng.next_u64()));
+                bot.try_out(name == "v5x");
             }
             "tactics5" | "person5" => {
                 let mut tactics = Tactics::new(g, &bot.intel, rng.next_u64());
@@ -107,6 +105,16 @@ impl Bot {
             other => return Err(format!("no bot called {other}: there's {} (a match saved by an older version plays in that version)", BOTS.join(", "))),
         }
         Ok(bot)
+    }
+
+    /// Switches on or off whatever's being tried out: see `new`.
+    pub fn try_out(&mut self, on: bool) {
+        if let Some(t) = &mut self.tactics {
+            t.alt = on;
+        }
+        if let Some(b) = &mut self.builder {
+            b.alt = on;
+        }
     }
 
     /// Has this bot think on a player's ticks: 1 or 2. A match's two bots

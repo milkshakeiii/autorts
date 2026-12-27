@@ -41,6 +41,10 @@ And taking back the first message's "for now the creature cards we already have 
 
 > Actually I'm reconsidering my choice above to reuse all the existing draft creatures. Those should stay for that mode but I think we should start from scratch for this mode. We may want to tie creatures more tightly to the buildings that build them.
 
+Shown three ways to tie them (by set, by the one building, or on the building's own card):
+
+> By set a bit like magic's colors yes. Maybe holoplayers are robots are mixins? But we can deifnitely also just draw more buildings.
+
 ## Decided
 
 **The match**
@@ -80,7 +84,8 @@ And taking back the first message's "for now the creature cards we already have 
 **Buildings and creatures**
 
 - Buildings are cards and creatures are cards. The Den, Lair and Sanctum of the card draft are no fixed part of this mode.
-- Something like the free builder's depth rule prices a creature by the building it's added to: a fancy one in a low building is very expensive. (Said when a creature could go in any building. How much of it is needed depends on how creatures are tied to buildings, below.)
+- **Creatures go by set, a bit like Magic's colors**: one goes in any building of its own set. A deck plays a set or two, and mixing them makes its draws less sure. The beetles, amphibians and dinosaurs are full sets.
+- Something like the free builder's depth rule prices a creature by the building it's added to: a fancy one in a low building is very expensive. (Said when a creature could go in any building; now it's any of its set's.)
 - Henry's "maybe": buildings come in groups (town halls, production, research), and a building asks for levels of a group rather than for a building by name, such as two town hall levels and a research building.
 
 ## What the numbers say
@@ -107,8 +112,10 @@ Only buildings that ask for nothing first count, so a deck of 40 wants about 12 
 | Beetles | beetle, stag beetle (both with a flying form), giraffe beetle, megabeast | 7 |
 | Amphibians | toad, axolotl, tree frog, bullfrog, salamander, caecilian | 7 |
 | Dinosaurs | ostrich, raptor, pterosaur, triceratops, sauropod, kentrosaurus | 7 |
-| Robots | small, middle (with a buggy and a flying form) and large | 3 |
+| Robots | small, middle (the transformer: a robot, a buggy and a flier) and large | 3 |
 | Holoplayers | cube worker, guard, mage, skirmisher, rider | 3 |
+
+Counting every form as a creature, the beetles have six and the robots five.
 
 **The depth rule as it is isn't steep.** The 17 Wild rares cost 241 on average, made for the third building deep. What the same creatures would have to cost to be worth the same points in a first building, and in a second:
 
@@ -123,12 +130,8 @@ Only buildings that ask for nothing first count, so a deck of 40 wants about 12 
 
 *Claude's list*, with Claude's suggestions. None of it is agreed.
 
-1. **How creatures are tied to buildings.** Henry: "We may want to tie creatures more tightly to the buildings that build them." Three ways:
-   - *By set:* a creature goes in any building of its own set, and can ask for a level as a building does. The sets drawn are the beetles, amphibians, dinosaurs, robots and Holoplayers.
-   - *By building:* each creature names the one building that trains it. Its card does nothing until that building is up. With four of the building in a deck of 40, that's 55% of the time in the first hand, 70% by the third regular pause and 78% by the fifth.
-   - *On one card:* a building's card says what it trains, and there are no cards that add creatures, only ones that improve or spawn them.
-
-   *Suggested:* by set.
+1. **What the robots and the Holoplayers are.** They have three buildings each to the others' seven. Henry: "Maybe holoplayers are robots are mixins?", or more buildings drawn for them.
+   *Suggested:* mixins, each in its own way. Robots go in any building of any set, as Magic's artifacts go in any deck. Holoplayers come only as one-time spawns, being projections, and theirs are the cards about the card game itself: holo points, draws, pauses. Then neither needs a building it hasn't got.
 2. **The first workers.** A match starts with 50 matter and four workers; a worker costs 60. From an empty field the first base couldn't train one.
    *Suggested:* start with more matter, about 300, enough for four workers and what's left over now.
 3. **What the rest of a base does.** Whether a creature building on a base spot trains its creatures and workers in turn, or has a place for the worker besides its own.

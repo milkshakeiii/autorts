@@ -57,6 +57,14 @@ Shown the split by size (small amphibians, armored far-shooting beetles, attacki
 
 > that sounds better yes. of course transform-to-flying-form is the other main beetle thing. we should sort the special abilities out to see who gets what, exclusive and non-exclusive. if we come up with one or two abilities we want to add as wlel that's okay
 
+Shown Claude's draft of who has which ability, with a charge for the dinosaurs and a poison pool where an amphibian dies as the new ones:
+
+> charge is a good addition, it can feel cheap when your melee unit is kited and there's just nothing it can do. poison pool on death I don't really like, I would swap that out for poison skin that damages attackers.
+>
+> dig in would need new animations for the megabeast and... that's it? I do like being able to reuse our tank AI.
+>
+> adding AI for flying forms seems valuable. if we could even make it work generally on creatures with multiple forms that would be ideal
+
 ## Decided
 
 **The match**
@@ -167,14 +175,14 @@ All four beetles have something solid to throw: a stone, a horn, a crossbow bolt
 
 ## Who has which ability
 
-*Claude's draft*, for Henry's review. It's every ability and on-hit effect in the game, and two that aren't in it.
+*Claude's draft*, with Henry's changes; he hasn't objected to the rest. It's every ability and on-hit effect in the game, and two that aren't in it.
 
 **Only theirs:**
 
 | Set | Abilities | Why |
 |---|---|---|
 | Beetles | Flying form (the transformer among the robots is the one other with it); dig in (a form that can't move, and shoots farther); attacks that hit an area | Hold, outrange, then fly over the wall |
-| Amphibians | Heal; poison, on hits and as a cloud; swallow (a share of the target's whole health) | Stay alive, and bring down what's far bigger |
+| Amphibians | Heal; poison, on hits and as a cloud; swallow (a share of the target's whole health); **poison skin** *(new)* | Stay alive, and bring down what's far bigger |
 | Dinosaurs | Frenzy (faster for a while, for some health); lifelink; **charge** *(new)* | Get there first and keep going |
 | Robots | Shield on an ally; mana drain over an area | Support that any army can use |
 | Holoplayers | Invisibility; blink; a life that runs out | Projections: here, then gone |
@@ -195,14 +203,20 @@ All four beetles have something solid to throw: a stone, a horn, a crossbow bolt
 
 **The two new ones:**
 
-- **Charge** (dinosaurs): after running a few tiles straight at its target, its first hit does much more and pushes the target back.
-- **Leaves a poison pool when it dies** (amphibians): the poison cloud there is, where it fell. Henry, of abilities in general: "could see abilities that trigger on death or on kill".
+- **Charge** (dinosaurs): Henry's reason is that a melee unit being kited has nothing it can do. So, *as Claude would have it now*: with its target a few tiles off, it rushes at it several times as fast as it walks, and that first hit does more. Then it waits before the next. (Claude's first version came after a run-up and pushed the target back, which would have helped whoever was kiting.)
+- **Poison skin** (amphibians): what attacks it is poisoned. *Claude's reading:* what attacks it up close, since a shot never touches the skin. It takes the place of a poison pool where it dies, which Henry didn't like.
 
-Digging in needs no new rule: it's how the test faction's Siege Tank works, a change into a form with no speed. The bot already digs in and packs up by itself.
+**Who does what among the beetles** (*Claude's reading* of "for the megabeast and... that's it?"): the beetle and the stag beetle fly, the giraffe beetle shoots far as it is, and the Megabeast digs in.
 
-**Flying forms need the bot taught.** It can turn a unit into another for good, and switch to and from a form that can't move. It never switches between a walking form and a flying one during a match: when to take off, to cross a cliff or get away from what can't shoot up, and when to land.
+Digging in needs no new rule: it's how the test faction's Siege Tank works, a change into a form with no speed. The bot already digs in and packs up by itself. For art, the Megabeast needs three things in five facings: digging down (played backwards to come out), standing dug in, and shooting dug in. It can be tried before any of them is drawn: the test tank is drawn as the Megabeast already, dug in or not.
 
-**How the three meet:** beetles' area attacks beat a crowd of amphibians; amphibians' poison and swallow beat a few huge dinosaurs; dinosaurs' charge beats slow beetles before they've dug in. A guess until it's played.
+**Forms need the bot taught**, for every creature with more than one, not only the fliers (Henry: "if we could even make it work generally on creatures with multiple forms that would be ideal"). Now it turns a unit into another for good, and switches to and from a form that can't move, by a rule made for tanks. It never switches between two forms that both move.
+
+*How Claude would do it:* a unit asks every so often which of its forms is best where it is, and changes if another is better by enough to pay for the time it takes. Three things decide it, all worked out from the forms' own numbers: what it could hit and how hard, what could hit it and how hard, and how soon it gets where its army is going. A flier crosses a cliff and is safe from what can't shoot up; a buggy gets there sooner; a dug-in Megabeast gets nowhere but hits from afar. So the tank's rule becomes one case of it. For the whole army, the fights the bot already tries can be tried in each form. It keeps units that take off from going ahead of the rest alone.
+
+*How to tell it works:* the same team on both sides, one with the new rule and one without, for beetles, for the transformer's three forms, and for tanks, where it has to do no worse than the rule there is.
+
+**How the three meet:** beetles' area attacks beat a crowd of amphibians; amphibians' poison, skin and swallow beat a few huge dinosaurs; dinosaurs' charge beats slow beetles before they've dug in. A guess until it's played.
 
 ## What a building card has to say
 

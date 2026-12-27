@@ -208,7 +208,7 @@ All four beetles have something solid to throw: a stone, a horn, a crossbow bolt
 
 **Who does what among the beetles** (*Claude's reading* of "for the megabeast and... that's it?"): the beetle and the stag beetle fly, the giraffe beetle shoots far as it is, and the Megabeast digs in.
 
-Digging in needs no new rule: it's how the test faction's Siege Tank works, a change into a form with no speed. The bot already digs in and packs up by itself. For art, the Megabeast needs three things in five facings: digging down (played backwards to come out), standing dug in, and shooting dug in. It can be tried before any of them is drawn: the test tank is drawn as the Megabeast already, dug in or not.
+Digging in needs no new rule: it's how the test faction's Siege Tank works, a change into a form with no speed. The bot already digs in and packs up by itself. For art, the Megabeast needs three things in five facings: digging down (played backwards to come out), standing dug in, and shooting dug in. It can be tried before any of them is drawn: the test tank is drawn as the Megabeast already, dug in or not. The digging it does as a worker, scraping with its tusks, could stand in for the first of them, but it ends standing up.
 
 **Forms need the bot taught**, for every creature with more than one, not only the fliers (Henry: "if we could even make it work generally on creatures with multiple forms that would be ideal"). Now it turns a unit into another for good, and switches to and from a form that can't move, by a rule made for tanks. It never switches between two forms that both move.
 

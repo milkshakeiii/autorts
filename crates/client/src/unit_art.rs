@@ -34,6 +34,7 @@ mod colours;
 mod effects;
 mod targets;
 mod work;
+mod siege;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
@@ -83,13 +84,14 @@ const RING_BELOW: i32 = 3;
 
 /// The projectiles' manifests, for how high a lobbed one arcs and how fast it tumbles, and
 /// how long a beam shows.
-const PROJECTILES: [(&str, &str); 19] = [
+const PROJECTILES: [(&str, &str); 20] = [
     ("cube_bolt", include_str!("../../../art/aliens/cube_bolt.toml")),
     ("oct_needle", include_str!("../../../art/aliens/oct_needle.toml")),
     ("ico_pulse", include_str!("../../../art/aliens/ico_pulse.toml")),
     ("dod_shell", include_str!("../../../art/aliens/dod_shell.toml")),
     ("tetra_dart", include_str!("../../../art/aliens/tetra_dart.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
+    (siege::MISSILE, include_str!("../../../art/beetles/spire_missile.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
     ("crossbow_bolt", include_str!("../../../art/beetles/crossbow_bolt.toml")),
@@ -111,12 +113,19 @@ struct Projectile {
     name: String,
     sprite: usize,
     apex: f32,
+    siege: Option<siege::Arc>,
     ticks_per_turn: u64,
     /// For a beam: the ticks it holds and fades, and how high over its target's spot it
     /// strikes.
     beam: Option<(u64, u64, f32)>,
     /// How far from the spot a burst's projectiles strike, at most, in pixels.
     spread: f32,
+}
+
+impl Projectile {
+    fn impacts<'a>(&self, s: &'a UnitSprites) -> &'a [Frame] {
+        if self.siege.is_some() { &s.siege_hit } else { &s.hit }
+    }
 }
 
 /// A colouring: whose palette (`SpriteSet::palettes`), in which skins, on which side.
@@ -128,6 +137,8 @@ struct KindArt {
     sprite: usize,
     /// Whether it flies: its flying form, always in the air.
     air: bool,
+    /// Zero base speed on a sprite with an emplacement pose. Pausing or slowing does not deploy it.
+    dug_in: bool,
     skins: Skins,
     /// Its colouring on each side (`MatchArt::tables`).
     table: [usize; 2],
@@ -144,6 +155,7 @@ struct KindArt {
 #[derive(Clone, Copy, Debug)]
 struct Act {
     kind: AttackType,
+    missile: bool,
     started: u64,
     at: u64,
     at_frame: f32,
@@ -163,7 +175,8 @@ impl Act {
             }
             None => (0.0, base),
         };
-        Act { kind: a.kind, started, at, at_frame, rate }
+        let missile = a.swing.as_ref().and_then(|s| s.projectile.as_ref()).is_some_and(|(p, _)| p == siege::MISSILE);
+        Act { kind: a.kind, missile, started, at, at_frame, rate }
     }
 
     /// Its frame at tick `t`.
@@ -235,7 +248,7 @@ impl Look {
     /// Use the incoming form's colours and shadow footprint for the second half of a drawn change.
     fn drawn_kind(&self) -> usize {
         match &self.morph {
-            Some(Morph { how: Change::Ground { .. }, into, done, total, .. }) if *done >= total.div_ceil(2) => *into,
+            Some(Morph { how: Change::Ground { .. } | Change::Siege { .. }, into, done, total, .. }) if *done >= total.div_ceil(2) => *into,
             _ => self.kind,
         }
     }
@@ -266,6 +279,8 @@ enum Change {
     Flight { up: bool },
     /// The sprite that owns the shared clip, and which direction to play it.
     Ground { sprite: usize, reverse: bool },
+    /// Digging and packing up have their own poses and flying dirt.
+    Siege { digging: bool },
     /// Any other: the pixel-effect whirl, the old form's picture's pixels paired with the new
     /// form's, each in its colours (`transform`).
     Whirl(Vec<(Pixel, Pixel)>),
@@ -531,7 +546,8 @@ impl MatchArt {
                 s.fly.iter().filter_map(|f| f.first()).map(|f| f.w as f32).sum::<f32>() / 8.0
             };
             let ring = s.selection_ring(width, wk.radius / SUB, ck.flies);
-            KindArt { sprite, air: ck.flies, skins, table: [0; 2], ring }
+            let dug_in = !ck.flies && ck.speed == 0.0 && !s.dug_in[0].is_empty();
+            KindArt { sprite, air: ck.flies, dug_in, skins, table: [0; 2], ring }
         }).collect();
         let projectiles = projectiles(set);
         shadows::set_palette(&mut pal);
@@ -679,7 +695,10 @@ impl MatchArt {
             let moved = d.0.hypot(d.1);
             // Being pushed while standing isn't walking.
             let walking = !fresh && u.is_moving() && moved / nf > 0.25 * speed;
-            l.act = l.act.filter(|a| a.frame(clock) < attack_frames(s, ka.air, a.kind)[l.facing].len());
+            l.act = l.act.filter(|a| {
+                let frames = if a.missile { &s.siege_fire } else { attack_frames(s, ka.air, a.kind) };
+                a.frame(clock) < frames[l.facing].len()
+            });
             let task = g.tasks.get(&u.id);
             l.builder = matches!(task, Some(Task::Build { .. }));
             let fighter = g.fighters.get(&u.id);
@@ -733,7 +752,7 @@ impl MatchArt {
                 let art = g.combat_kinds[u.kind].abilities.get(c.ability).and_then(|a| a.cast.as_ref()).map(|(_, sw)| sw);
                 let rate = art.map_or(ACT_FPS, |s| s.fps as u64) as f32 / TICKS_PER_SECOND as f32;
                 let at_frame = art.map_or(0.0, |s| s.at[drawn(l.facing)] as f32);
-                l.act = Some(Act { kind: c.anim, started: c.started, at: c.at, at_frame, rate });
+                l.act = Some(Act { kind: c.anim, missile: false, started: c.started, at: c.at, at_frame, rate });
                 l.work = None;
             }
             // Healing: a channel, not a cast. Standing by what it heals, it plays its special
@@ -748,7 +767,7 @@ impl MatchArt {
                 }
                 let form = autorts_sim::art::forms().iter().find(|f| f.name == g.combat_kinds[u.kind].form);
                 let rate = form.and_then(|f| f.special.as_ref()).map_or(ACT_FPS, |sw| sw.fps as u64) as f32 / TICKS_PER_SECOND as f32;
-                l.act = Some(Act { kind: AttackType::Special, started: clock, at: clock, at_frame: 0.0, rate });
+                l.act = Some(Act { kind: AttackType::Special, missile: false, started: clock, at: clock, at_frame: 0.0, rate });
                 l.work = None;
             }
             // Work, looped while it gathers or builds, facing what it works on.
@@ -823,25 +842,36 @@ impl MatchArt {
     fn launch(&mut self, unit: u32, shot: u32, projectile: usize, from: Pos, aim: Pos, launched: u64) -> (usize, (f32, f32), f32) {
         let look = self.looks.get_mut(&unit);
         let shot_of = self.projectiles[projectile].sprite;
+        let missile = self.projectiles[projectile].siege.is_some();
         let (sprite, air, skins, side) = match look.as_ref() {
             Some(l) => (self.kinds[l.kind].sprite, self.kinds[l.kind].air, self.kinds[l.kind].skins, side(l.owner)),
             None => (shot_of, false, [None; 2], 0),
         };
-        let facing = facing_to(from, aim);
+        // A moving target can cross a facing boundary during windup. Launch from
+        // the spine that was actually drawn, then steer to the live target pixel.
+        let facing = match look.as_ref() {
+            Some(l) if missile && l.act.is_some_and(|a| a.missile && a.at == launched) => l.facing,
+            _ => facing_to(from, aim),
+        };
         if let Some(l) = look
             && shot == 0
             && l.act.is_none_or(|a| a.at < launched)
         {
             let base = ACT_FPS as f32 / TICKS_PER_SECOND as f32;
             (l.facing, l.want) = (facing, facing);
-            l.act = Some(Act { kind: AttackType::Ranged, started: launched, at: launched, at_frame: 0.0, rate: base });
+            let at_frame = if missile { self.set.units[shot_of].siege_launch[facing].frame as f32 } else { 0.0 };
+            l.act = Some(Act { kind: AttackType::Ranged, missile, started: launched, at: launched, at_frame, rate: base });
             l.work = None;
         }
         let su = &self.set.units[sprite];
         let places = if air { &su.air_places[facing] } else { &su.places[facing] };
-        let la = match places.len() {
-            0 => if air { su.air_launch[facing] } else { su.launch[facing] },
-            n => places[shot as usize % n],
+        let la = if missile {
+            self.set.units[shot_of].siege_launch[facing]
+        } else {
+            match places.len() {
+                0 => if air { su.air_launch[facing] } else { su.launch[facing] },
+                n => places[shot as usize % n],
+            }
         };
         let from = px(from);
         // (The projectile's pictures are in the colours of the creature it was drawn with.)
@@ -923,8 +953,9 @@ impl MatchArt {
         self.update_tower_shots(g);
         let (set, projectiles) = (self.set, &self.projectiles);
         self.hits.retain(|h| {
-            let s = &set.units[projectiles[h.projectile].sprite];
-            hit_frame(s, clock.saturating_sub(h.started)) < s.hit.len()
+            let p = &projectiles[h.projectile];
+            let s = &set.units[p.sprite];
+            hit_frame(s, clock.saturating_sub(h.started)) < p.impacts(s).len()
         });
     }
 
@@ -941,6 +972,7 @@ impl MatchArt {
             let clip = match m.how {
                 Change::Flight { up } => Some((&s.land[m.facing], up)),
                 Change::Ground { sprite, reverse } => Some((&self.set.units[sprite].transform[m.facing], reverse)),
+                Change::Siege { digging } => Some((if digging { &s.dig_in[m.facing] } else { &s.limber[m.facing] }, false)),
                 Change::Whirl(_) => None,
             };
             if let Some((frames, reverse)) = clip {
@@ -948,6 +980,18 @@ impl MatchArt {
                 let k = k.min(frames.len() - 1);
                 return &frames[if reverse { frames.len() - 1 - k } else { k }];
             }
+        }
+        if ka.dug_in {
+            if let Some(a) = &l.act {
+                if a.missile {
+                    if let Some(frame) = s.siege_fire[f].get(a.frame(self.clock())) { return frame; }
+                } else {
+                    // Non-projectile casts and melee keep the original crest pulse.
+                    let gap = a.frame(self.clock()).abs_diff(a.at_frame as usize);
+                    if gap <= 1 { return &s.siege_fire[f][2 - gap]; }
+                }
+            }
+            return &s.dug_in[f][act_frame(l.beat) % s.dug_in[f].len()];
         }
         if let Some(a) = &l.act {
             let frames = &attack_frames(s, ka.air, a.kind)[f];
@@ -981,6 +1025,10 @@ impl MatchArt {
     fn body_frame(&self, b: &Body) -> &Frame {
         let ka = &self.kinds[b.kind];
         let s = &self.set.units[ka.sprite];
+        if ka.dug_in {
+            // Dissolve in place rather than snapping back to the standing death clip.
+            return &s.dug_in[b.facing][0];
+        }
         let death = if ka.air && !s.air_death[b.facing].is_empty() { &s.air_death[b.facing] } else { &s.death[b.facing] };
         match death.len() {
             0 => &s.stand[b.facing],
@@ -1159,7 +1207,8 @@ impl MatchArt {
                 let y = h.at.1 - self.strike_height(h.projectile) - h.rise;
                 flame.tail(fb, cam, (h.at.0, y), elapsed as u32, shows);
             }
-            let Some(f) = s.hit.get(hit_frame(s, elapsed)) else { continue };
+            let impact = self.projectiles[h.projectile].impacts(s);
+            let Some(f) = impact.get(hit_frame(s, elapsed)) else { continue };
             self.blit(fb, f, (h.at.0 - f.ax).round() as i32 - cam.x, (h.at.1 - h.rise - f.ay).round() as i32 - cam.y, h.table);
         }
         for (a, (x, y), lift, f, shows) in &shots {
@@ -1170,6 +1219,9 @@ impl MatchArt {
             }
             if !shows.contains(&a.gone(clock)) {
                 continue;
+            }
+            if let Some(arc) = self.projectiles[a.projectile].siege {
+                arc.trail(self, fb, cam, a, clock, shows);
             }
             if a.paid != [false; 2] {
                 let (was, up, _) = self.place(a, clock.saturating_sub(1));
@@ -1236,6 +1288,9 @@ impl MatchArt {
         let p = &self.projectiles[a.projectile];
         let s = &self.set.units[p.sprite];
         let u = a.gone(clock);
+        if let Some(arc) = p.siege {
+            return arc.place(s, a, u);
+        }
         let ground = (a.start.0 + (a.aim.0 - a.start.0) * u, a.start.1 + (a.aim.1 - a.start.1) * u);
         let n = s.shot.len().max(1);
         let (lift, k) = match s.straight {
@@ -1352,6 +1407,7 @@ fn side(owner: u8) -> usize {
 fn rest<'a>(set: &'a SpriteSet, kinds: &[KindArt], kind: usize, facing: usize) -> &'a Frame {
     let ka = &kinds[kind];
     let s = &set.units[ka.sprite];
+    if ka.dug_in { return &s.dug_in[facing][0]; }
     if ka.air && !s.fly[facing].is_empty() { &s.fly[facing][0] } else { &s.stand[facing] }
 }
 
@@ -1364,6 +1420,9 @@ fn change(set: &SpriteSet, kinds: &[KindArt], tables: &[Table], from: usize, int
         return Change::Flight { up: b.air };
     }
     if !a.air && !b.air {
+        if a.sprite == b.sprite && a.dug_in != b.dug_in {
+            return Change::Siege { digging: b.dug_in };
+        }
         for (sprite, target, reverse) in [(a.sprite, b.sprite, false), (b.sprite, a.sprite, true)] {
             if set.units[sprite].transform_to.as_ref() == Some(&set.units[target].name) {
                 return Change::Ground { sprite, reverse };
@@ -1401,8 +1460,12 @@ fn projectiles(set: &SpriteSet) -> Vec<Projectile> {
         .filter_map(|(name, text)| {
             let m: toml::Value = text.parse().ok()?;
             let int = |k: &str| m.get(k).and_then(|v| v.as_integer()).unwrap_or(0);
-            let ranged = forms.iter().filter_map(|f| Some((f, f.ranged.as_ref()?))).find(|(_, s)| s.projectile.as_ref().is_some_and(|(p, _)| p == name));
-            let (thrower, swing) = ranged?;
+            let (thrower, swing) = forms.iter()
+                .flat_map(|f| [f.ranged.as_ref(), f.siege_fire.as_ref()].into_iter().flatten().map(move |s| (f, s)))
+                .find(|(_, s)| s.projectile.as_ref().is_some_and(|(p, _)| p == name))?;
+            let siege = (*name == siege::MISSILE).then(|| siege::Arc {
+                apex: int("apex") as f32, vertical: int("vertical_apex") as f32,
+            });
             let sprite = set.units.iter().position(|s| s.name == thrower.name.trim_end_matches("_air"))?;
             let apex = int("apex") as f32;
             let ticks_per_turn = m.get("shot").and_then(|s| s.get("ticks_per_frame")).and_then(|v| v.as_integer()).unwrap_or(1) as u64;
@@ -1411,7 +1474,7 @@ fn projectiles(set: &SpriteSet) -> Vec<Projectile> {
                 autorts_sim::art::Volley::Burst { spread, .. } => spread as f32,
                 _ => 0.0,
             };
-            Some(Projectile { name: name.to_string(), sprite, apex, ticks_per_turn, beam, spread })
+            Some(Projectile { name: name.to_string(), sprite, apex, siege, ticks_per_turn, beam, spread })
         })
         .collect()
 }

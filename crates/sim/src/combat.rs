@@ -467,7 +467,7 @@ pub(crate) fn combat_rules(factions: &[Faction], rules: &Rules) -> (Vec<CombatKi
                     let form = crate::art::form(&u.sprite, flies);
                     u.attacks
                         .iter()
-                        .map(|a| AttackRules { swing: form.swing(a.kind).cloned(), ..AttackRules::from_data(a) })
+                        .map(|a| AttackRules { swing: form.attack(a.kind, u.speed == 0.0).cloned(), ..AttackRules::from_data(a) })
                         .collect()
                 },
                 abilities,

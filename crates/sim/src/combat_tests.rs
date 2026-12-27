@@ -140,10 +140,19 @@ fn splash_falls_off_in_rings() {
     g.order_attack(&[tank], Target::Unit(hs[0]));
     for _ in 0..T {
         g.step();
-        if hp(&g, hs[0]) < 80_000 {
-            break;
-        }
+        if !g.shots.is_empty() { break; }
     }
+    assert_eq!(g.shots.len(), 1);
+    let missile = &g.shots[0];
+    assert_eq!(missile.projectile, "spire_missile");
+    assert_eq!(missile.arrives - missile.launched, 22);
+    let at = missile.arrives;
+    while g.world.tick < at {
+        g.step();
+        assert!(hs.iter().all(|&h| hp(&g, h) == 80_000));
+    }
+    g.step();
+    assert!(g.shots.is_empty());
     let lost: Vec<i64> = hs.iter().map(|&h| 80_000 - hp(&g, h)).collect();
     assert_eq!(lost, vec![63_000, 31_500, 15_750, 0]);
 }

@@ -37,6 +37,10 @@ Of where supply comes from:
 
 > well supply just comes from... the buildings that provide supply. we haven't designed the building cards yet. it is likely we will default to designing depos. the base-spot can add supply that makes sense. other than that it's just any building that we decide provides supply
 
+And taking back the first message's "for now the creature cards we already have will be used":
+
+> Actually I'm reconsidering my choice above to reuse all the existing draft creatures. Those should stay for that mode but I think we should start from scratch for this mode. We may want to tie creatures more tightly to the buildings that build them.
+
 ## Decided
 
 **The match**
@@ -57,7 +61,9 @@ Of where supply comes from:
 
 - Magic's numbers, to start with, but for the size: 40 cards, ten sets of four (it was 60 until no deck needed basic lands), at most four copies of a card, a first hand of seven, and mulligans. Hands can be seeded later if mulligans aren't enough.
   - *Claude's reading of the rest of "MTG numbers":* you build a deck and keep it, a mulligan is seven new cards with one put back for each taken, you draw one card at each regular pause, and you hold seven at most.
-- Henry designs the cards. The creature cards are the ones there are, each as a one-time spawn or as something added to a building.
+- Henry designs the cards.
+- **This mode has creatures of its own, designed from scratch.** The card draft keeps its creatures, and nothing of theirs (stats, palettes, rarities) carries over. *Claude's reading:* the sprites can still be used; it's the cards that are new.
+- A creature card is a one-time spawn or something added to a building.
 
 **What things cost**
 
@@ -74,7 +80,7 @@ Of where supply comes from:
 **Buildings and creatures**
 
 - Buildings are cards and creatures are cards. The Den, Lair and Sanctum of the card draft are no fixed part of this mode.
-- A creature can be added to any building that trains, and something like the free builder's depth rule prices it: a fancy creature in a low building is very expensive.
+- Something like the free builder's depth rule prices a creature by the building it's added to: a fancy one in a low building is very expensive. (Said when a creature could go in any building. How much of it is needed depends on how creatures are tied to buildings, below.)
 - Henry's "maybe": buildings come in groups (town halls, production, research), and a building asks for levels of a group rather than for a building by name, such as two town hall levels and a research building.
 
 ## What the numbers say
@@ -94,6 +100,16 @@ Only buildings that ask for nothing first count, so a deck of 40 wants about 12 
 
 **Bases don't get cheaper by the rule.** In the card draft a Hall costs 96 matter and a Den 100. Every building there is, at most 4×3, fits on a base spot.
 
+**What's drawn, by set:**
+
+| Set | Creatures | Buildings, besides towers |
+|---|---|---|
+| Beetles | beetle, stag beetle (both with a flying form), giraffe beetle, megabeast | 7 |
+| Amphibians | toad, axolotl, tree frog, bullfrog, salamander, caecilian | 7 |
+| Dinosaurs | ostrich, raptor, pterosaur, triceratops, sauropod, kentrosaurus | 7 |
+| Robots | small, middle (with a buggy and a flying form) and large | 3 |
+| Holoplayers | cube worker, guard, mage, skirmisher, rider | 3 |
+
 **The depth rule as it is isn't steep.** The 17 Wild rares cost 241 on average, made for the third building deep. What the same creatures would have to cost to be worth the same points in a first building, and in a second:
 
 | Rule | First building | Second |
@@ -107,14 +123,20 @@ Only buildings that ask for nothing first count, so a deck of 40 wants about 12 
 
 *Claude's list*, with Claude's suggestions. None of it is agreed.
 
-1. **The first workers.** A match starts with 50 matter and four workers; a worker costs 60. From an empty field the first base couldn't train one.
+1. **How creatures are tied to buildings.** Henry: "We may want to tie creatures more tightly to the buildings that build them." Three ways:
+   - *By set:* a creature goes in any building of its own set, and can ask for a level as a building does. The sets drawn are the beetles, amphibians, dinosaurs, robots and Holoplayers.
+   - *By building:* each creature names the one building that trains it. Its card does nothing until that building is up. With four of the building in a deck of 40, that's 55% of the time in the first hand, 70% by the third regular pause and 78% by the fifth.
+   - *On one card:* a building's card says what it trains, and there are no cards that add creatures, only ones that improve or spawn them.
+
+   *Suggested:* by set.
+2. **The first workers.** A match starts with 50 matter and four workers; a worker costs 60. From an empty field the first base couldn't train one.
    *Suggested:* start with more matter, about 300, enough for four workers and what's left over now.
-2. **What the rest of a base does.** Whether a creature building on a base spot trains its creatures and workers in turn, or has a place for the worker besides its own.
-3. **How steep the depth rule is**, and whether it raises the creature's price in matter and energy (as in the free builder, and as Claude reads it) or the card's in holo points.
-4. **Whether an upgraded town hall pays more holo points.**
-5. **How often the game pauses**, and how long a player has.
-6. **Aiming:** whether a spell can go into the fog, and where a one-time building can stand.
-7. **What the opponents do.** The dummy needs only a list of cards. The one that plays as a player would needs a sense of what a card is worth now, and a reason to call a pause.
+3. **What the rest of a base does.** Whether a creature building on a base spot trains its creatures and workers in turn, or has a place for the worker besides its own.
+4. **How steep the depth rule is**, and whether it raises the creature's price in matter and energy (as in the free builder, and as Claude reads it) or the card's in holo points.
+5. **Whether an upgraded town hall pays more holo points.**
+6. **How often the game pauses**, and how long a player has.
+7. **Aiming:** whether a spell can go into the fog, and where a one-time building can stand.
+8. **What the opponents do.** The dummy needs only a list of cards. The one that plays as a player would needs a sense of what a card is worth now, and a reason to call a pause.
 
 ## What a building card has to say
 

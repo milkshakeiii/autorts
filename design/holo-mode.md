@@ -23,6 +23,8 @@ No name yet; "holo mode" is only what this file is called. Henry's words first, 
 - The game pauses every so often, and each player can call a few pauses more (say three). Both can play cards in any pause.
 - The field starts empty, and the game starts paused.
 - Cards cost holo points. You start with some, and buildings provide them.
+- **Buildings pay holo points at every pause** (2026-12-26), and what you don't spend is kept. Each kind of building pays once, however many of it there are: the bot puts up four or five Halls and seven Dens by minute six (in the matches counted for [cards.md](cards.md)), and if each one paid, whoever was ahead on the field would soon be far ahead in cards too. Asked whether they should pay so, once when built, or fill up a total at every pause, Henry: "At every pause".
+  - *Claude's reading, not asked:* that's the regular pauses, not the ones a player calls. His idea of a card that spends a pause for holo points would be worth little if calling one paid anyway.
 - The creature cards are the ones there are, each as a one-time spawn or as something added to a building.
 - Henry designs the cards.
 - A map with lanes comes later.
@@ -31,23 +33,21 @@ No name yet; "holo mode" is only what this file is called. Henry's words first, 
 
 *Claude's list*, with Claude's suggestions. None of it is agreed.
 
-1. **What "provided" means.** Holo points once when a building goes up, some at every pause, or a total that refills at every pause. And the bot puts up a lot of buildings: four or five Halls and seven Dens by minute six, in the matches counted for [cards.md](cards.md). If each one pays, whoever is ahead on the field is soon far ahead in cards too.
-   *Suggested:* paid at every pause, unspent points kept, and each kind of building paying once however many there are.
-2. **Not being stuck at the start.** With an empty field, a first hand with no Hall or no worker is a lost game.
+1. **Not being stuck at the start.** With an empty field, a first hand with no Hall or no worker is a lost game.
    *Suggested:* a Hall and a worker that are always in the first hand, outside the deck, with a Depot the worker can always build.
-3. **When you've lost.** Now it's when you have no buildings, which is how this mode starts.
+2. **When you've lost.** Now it's when you have no buildings, which is how this mode starts.
    *Suggested:* the same rule, from your first building on.
-4. **The deck and the hand.** Where a deck comes from (drafted, built from a collection), its size, how many cards are drawn and when, the most you can hold, copies of a card, and what happens when it runs out. Two of the bot with drafted decks take 13 minutes on average, so a pause a minute is about 13 pauses.
+3. **The deck and the hand.** Where a deck comes from (drafted, built from a collection), its size, how many cards are drawn and when, the most you can hold, copies of a card, and what happens when it runs out. Two of the bot with drafted decks take 13 minutes on average, so a pause a minute is about 13 pauses.
    *Suggested:* five cards, then one at each regular pause.
-5. **What a called pause gives.**
+4. **What a called pause gives.**
    *Suggested:* no cards and no points, only the chance to spend what you've saved. Then calling one is about the moment.
-6. **What each player sees.** Whether the other's cards show as they're played or only when the game goes on, and whether a spell can be aimed into the fog.
+5. **What each player sees.** Whether the other's cards show as they're played or only when the game goes on, and whether a spell can be aimed into the fog.
    *Suggested:* both choose in secret, and everything shows as the game goes on.
-7. **Which buildings a creature can be added to.** In a deck now, commons go in a Den, uncommons in a Lair and rares in a Sanctum, each needing the one before.
+6. **Which buildings a creature can be added to.** In a deck now, commons go in a Den, uncommons in a Lair and rares in a Sanctum, each needing the one before.
    *Suggested:* the same, so rares wait on a building card.
-8. **What's paid in matter and energy.**
+7. **What's paid in matter and energy.**
    *Suggested:* a card costs only holo points. What the AI trains or builds because of it costs matter and energy as always.
-9. **Who plays the enemy's cards.** The bot has never played one. It needs a deck, a sense of what a card is worth now, somewhere to aim it, and a reason to call a pause.
+8. **Who plays the enemy's cards.** The bot has never played one. It needs a deck, a sense of what a card is worth now, somewhere to aim it, and a reason to call a pause.
 
 ## What it takes in the game
 

@@ -126,6 +126,18 @@ Only buildings that ask for nothing first count, so a deck of 40 wants about 12 
 
 **How much of a deck is seen.** Two of the bot with drafted decks take 13 minutes on average. With a pause a minute that's seven cards and about 13 more: half the deck. A card with one copy then turns up in half of matches, one with four in 95%. The longest of those matches took 26 minutes, which is 33 cards, so a deck of 40 lasts unless cards draw more.
 
+**A chain of named cards is slow to come together.** The chance of having drawn at least one of each, four copies apiece in a deck of 40, one card a pause and no mulligan:
+
+| Different cards needed | First hand | By the 5th pause | 10th | 13th |
+|---|---|---|---|---|
+| 1 | 55% | 78% | 90% | 95% |
+| 2 | 29% | 59% | 81% | 90% |
+| 3 | 13% | 44% | 73% | 85% |
+| 4 | 6% | 33% | 65% | 80% |
+| 5 | 2% | 23% | 58% | 75% |
+
+Asking for a group and not a name helps only where a deck has more than one building of the group, and each set has one town hall and one research building drawn.
+
 **Bases don't get cheaper by the rule.** In the card draft a Hall costs 96 matter and a Den 100. Every building there is, at most 4×3, fits on a base spot.
 
 **What's drawn, by set:**
@@ -210,11 +222,7 @@ All four beetles have something solid to throw: a stone, a horn, a crossbow bolt
 
 Digging in needs no new rule: it's how the test faction's Siege Tank works, a change into a form with no speed. The bot already digs in and packs up by itself. For art, the Megabeast needs three things in five facings: digging down (played backwards to come out), standing dug in, and shooting dug in. It can be tried before any of them is drawn: the test tank is drawn as the Megabeast already, dug in or not. The digging it does as a worker, scraping with its tusks, could stand in for the first of them, but it ends standing up.
 
-**Forms need the bot taught**, for every creature with more than one, not only the fliers (Henry: "if we could even make it work generally on creatures with multiple forms that would be ideal"). Now it turns a unit into another for good, and switches to and from a form that can't move, by a rule made for tanks. It never switches between two forms that both move.
-
-*How Claude would do it:* a unit asks every so often which of its forms is best where it is, and changes if another is better by enough to pay for the time it takes. Three things decide it, all worked out from the forms' own numbers: what it could hit and how hard, what could hit it and how hard, and how soon it gets where its army is going. A flier crosses a cliff and is safe from what can't shoot up; a buggy gets there sooner; a dug-in Megabeast gets nowhere but hits from afar. So the tank's rule becomes one case of it. For the whole army, the fights the bot already tries can be tried in each form. It keeps units that take off from going ahead of the rest alone.
-
-*How to tell it works:* the same team on both sides, one with the new rule and one without, for beetles, for the transformer's three forms, and for tanks, where it has to do no worse than the rule there is.
+**The bot uses every form now** (built 2026-12-27, on main), for any creature with more than one: [bots.md](bots.md), "Which form a unit takes". Digging in keeps the rule made for tanks, which did better in whole matches than the general one, so a Megabeast that digs in would go by it.
 
 **How the three meet:** beetles' area attacks beat a crowd of amphibians; amphibians' poison, skin and swallow beat a few huge dinosaurs; dinosaurs' charge beats slow beetles before they've dug in. A guess until it's played.
 
@@ -227,6 +235,25 @@ Digging in needs no new rule: it's how the test faction's Siege Tank works, a ch
 - the holo points it pays at each regular pause;
 - the supply it gives, if any;
 - how many units it trains at once, if any, and how tough it is.
+
+## The beetles' buildings
+
+Begun 2026-12-27: Henry chose to design the beetles' first. Everything here is *Claude's suggestion*, not agreed.
+
+| Building | Tiles | What it's for | Asks for first |
+|---|---|---|---|
+| Great Nest | 4×3 | The town hall. Pays the most holo points | nothing |
+| Warren | 3×2 | Trains small creatures, several at once | nothing |
+| Supply Pod | 2×2 | Supply | nothing |
+| Roost | 2×2 | With one up, beetles and stag beetles can fly | any building that trains |
+| Observatory | 3×3 | Research, and it sees the invisible | a town hall level |
+| Beast Den | 4×3 | Trains the giraffe beetle and Megabeast at their fair price | two town hall levels |
+| Spitter, Needle | 2×2 | Towers: a card puts one up once, where the player says | nothing |
+
+- Three that ask for nothing are twelve cards of a deck of 40, which is what "Being stuck" wants.
+- The Roost was drawn for buildings that train only fliers, and no beetle only flies, so it needs another job.
+- Town hall levels could add up over all of a player's town halls, so that a second Nest does for the Beast Den what an upgrade card would. Then the Den takes two different cards, or three with its creature, and not a chain of four or five.
+- The Extractor is left out: workers can gather energy without one, as in the card draft.
 
 ## What it takes in the game
 

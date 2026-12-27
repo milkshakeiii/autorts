@@ -73,6 +73,8 @@ Shown five roles, with research held only by research buildings:
 
 > I think we want to leave it open that we might put research on town halls and productions
 
+Asked whether prerequisites should take any set's buildings, with each set's deepest building also needing one of its own: "Yes, use that".
+
 ## Decided
 
 **The match**
@@ -117,7 +119,9 @@ Shown five roles, with research held only by research buildings:
 - **The Holoplayers are a mixin about the card game itself**: holo points, draws, pauses. Their creatures come only as one-time spawns, being projections, so nothing trains them.
 - **The robots are a mixin that goes in any building**, whatever its set, as Magic's artifacts go in any deck. (*Claude's reading:* Henry's yes named only the Holoplayers.) *Suggested:* a little dearer or plainer than a set's own creatures, or every deck would run them.
 - Something like the free builder's depth rule prices a creature by the building it's added to: a fancy one in a low building is very expensive. (Said when a creature could go in any building; now it's any of its set's.)
-- Henry's "maybe": buildings come in groups (town halls, production, research), and a building asks for levels of a group rather than for a building by name, such as two town hall levels and a research building.
+- **A building asks for roles, not for buildings by name** (2026-12-27; it was Henry's "maybe", as groups): so many town hall levels, a production building, a research building. "Roles", below, has them.
+- **What's asked for can come from any set, and each set's deepest building asks for one thing of its own set besides** (2026-12-27). So two sets in a deck help each other, and a deck of one set is about as quick to its best building.
+- Research may go on town halls and production buildings, and not only on research buildings (2026-12-27).
 
 ## What the numbers say
 
@@ -246,7 +250,7 @@ Digging in needs no new rule: it's how the test faction's Siege Tank works, a ch
 
 ## Roles
 
-*Claude's draft*, 2026-12-27, not agreed but for one thing of Henry's: **research may go on town halls and production buildings too**. So a role isn't what a building is allowed to do. It's what the building counts as when something asks for it. Every building has exactly one, printed on its card, and nothing added to it later changes it:
+*Claude's draft*, 2026-12-27, with Henry's change that **research may go on town halls and production buildings too**; he hasn't objected to the rest. So a role isn't what a building is allowed to do. It's what the building counts as when something asks for it. Every building has exactly one, printed on its card, and nothing added to it later changes it:
 
 | Role | What it's mainly for | What it counts for when something asks for it |
 |---|---|---|
@@ -278,7 +282,7 @@ The Roost is the one moved from what it was drawn for (training fliers): it come
 
 ## One set's buildings as what another's ask for
 
-*Claude's draft*, 2026-12-27, not agreed. A building asks for roles, and each thing it asks for is either from any set or from its own, as a Magic card costs some mana of any color and some of its own.
+Decided 2026-12-27 ("Yes, use that"). A building asks for roles, and each thing it asks for is either from any set or from its own, as a Magic card costs some mana of any color and some of its own.
 
 The chance of having what a Beast Den needs, and the Den, when it asks for a town hall level and a research building. Four copies of each, a deck of 40, a card a pause, no mulligan:
 
@@ -293,9 +297,10 @@ The chance of having what a Beast Den needs, and the Den, when it asks for a tow
 
 So with only its own set counting, two sets are two half decks that don't help each other. With any set counting, two sets are better than one at reaching either's best building. Asking for one thing of its own makes them about even.
 
-*Suggested:*
+So what a building asks for is from any set, but a set's deepest building asks for one thing of its own.
 
-- What a building asks for is from any set, but a set's deepest building asks for one thing of its own.
+*What goes with it, as Claude suggested; Henry hasn't objected:*
+
 - A creature still goes only in production of its own set, so a second set takes its own production building, whatever else it shares.
 - The Holoplayers' and robots' buildings count as any set's. A deck of one set can get its second kind of town hall from the Player Hub.
 - Later, perhaps: a few cards that ask for two sets by name, as Magic's cards of two colors do.

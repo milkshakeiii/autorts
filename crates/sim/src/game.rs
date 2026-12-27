@@ -355,6 +355,7 @@ pub enum Refusal {
     Upgrading,
 }
 
+#[derive(Clone)]
 pub struct Game {
     pub world: World,
     pub rules: Rules,

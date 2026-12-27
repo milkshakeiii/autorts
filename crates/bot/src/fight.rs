@@ -215,6 +215,8 @@ pub struct Trial {
     seconds: u32,
     skilled: bool,
     flee: bool,
+    /// Whether both sides go by `Tactics::by_danger`.
+    pub by_danger: bool,
     /// How many of how many units are in it, where it's a share of a bigger one (`AT_MOST`).
     share: (u64, u64),
 }
@@ -252,7 +254,7 @@ impl Trial {
             };
             side.buildings.iter().map(plot).collect()
         });
-        Some(Trial { field: FieldLike::of(base), me, mine, theirs, middles: (a, b), worths, plots, seconds, skilled, flee, share })
+        Some(Trial { field: FieldLike::of(base), me, mine, theirs, middles: (a, b), worths, plots, seconds, skilled, flee, by_danger: true, share })
     }
 
     /// The two sides with the map turned over, east to west or north to south
@@ -325,7 +327,7 @@ impl Trial {
 
     /// Sets it up on its practice field, and runs it to the end.
     pub fn run(self) -> Prediction {
-        let Trial { field, me, mine, theirs, middles: (a, b), worths, plots, seconds, skilled, flee, share } = self;
+        let Trial { field, me, mine, theirs, middles: (a, b), worths, plots, seconds, skilled, flee, by_danger, share } = self;
         let mut g = field.make(FIELD_W as usize, FIELD_H as usize);
         let enemy = 3 - me;
         // The field's middle is halfway between the two sides; for running away,
@@ -388,8 +390,10 @@ impl Trial {
                 if flee && owner == me {
                     continue;
                 }
-                let intel = Intel::new(&g, owner);
-                let t = Tactics::new(&g, &intel, 1);
+                let mut intel = Intel::new(&g, owner);
+                intel.knows_all(&g);
+                let mut t = Tactics::new(&g, &intel, 1);
+                t.by_danger = by_danger;
                 minds.push((intel, t, goals[i]));
             }
         }
@@ -481,6 +485,15 @@ impl Unbegun {
 impl Drop for Unbegun {
     fn drop(&mut self) {
         self.take();
+    }
+}
+
+/// (A match is copied to play it on in more ways than one from there: for working on the bot,
+/// and without helper threads, when every answer's there already.)
+impl<T: Clone> Clone for Answer<T> {
+    fn clone(&self) -> Self {
+        let Answer(Coming::Here(answer), n) = self else { panic!("a match with helper threads can't be copied") };
+        Answer(Coming::Here(answer.clone()), *n)
     }
 }
 

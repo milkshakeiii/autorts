@@ -32,6 +32,7 @@ pub struct Opening {
     pub tech: Vec<usize>,
 }
 
+#[derive(Clone)]
 pub struct Rush {
     /// Finds places, counts what there is and knows what can be paid for.
     hands: Builder,

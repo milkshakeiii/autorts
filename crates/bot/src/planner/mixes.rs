@@ -241,6 +241,7 @@ const CLEARER: f64 = 0.03;
 const WORTH_BUILDING_FOR: f64 = 0.2;
 
 /// One trial, and what came of it.
+#[derive(Clone)]
 struct Tried {
     mix: Shares,
     /// Which of the enemy's armies it was against (`Search::foes`), at which size.
@@ -255,6 +256,7 @@ struct Tried {
 
 /// The share of each of the units to choose from, and what goes by those in how much alike two
 /// mixes are: their roots, and how much there is of what a few of each do.
+#[derive(Clone)]
 struct Shares {
     of: Vec<f64>,
     roots: Vec<f64>,
@@ -273,6 +275,7 @@ impl Shares {
 }
 
 /// An army of the enemy's that mixes were tried against.
+#[derive(Clone)]
 struct Foe {
     mix: Mix,
     roots: Vec<(usize, f64)>,
@@ -427,6 +430,7 @@ pub struct Wanted {
     pub their_supply: f64,
 }
 
+#[derive(Clone)]
 pub struct Search {
     me: u8,
     /// Every unit to choose from; what each is worth; whether it can fight by itself; and its
@@ -600,7 +604,15 @@ impl Search {
         let half = (0..here).fold(1.0f64, |x, _| x * BIGGER).sqrt();
         for shares in wants {
             let mine: Mix = self.kinds.iter().zip(&shares).filter(|k| *k.1 > 0.0).map(|(&k, &s)| (k, s)).collect();
-            let trial = meeting(g, self.me, &mine, &self.foes[foe].mix, [SIZES[size] / half, SIZES[size] * half], self.looks);
+            let mut trial = meeting(g, self.me, &mine, &self.foes[foe].mix, [SIZES[size] / half, SIZES[size] * half], self.looks);
+            // (Shooting last what's no danger makes a lot of fliers, against an army that mostly can't
+            // shoot up: so much that Terran went for Battlecruisers from minute 8 on, and lost while
+            // it was waiting for them. It won 30% of 192 matches against itself without all this
+            // round's changes, and 46% with only this left out here. What a unit costs in time isn't
+            // in these fights. 2026-12-26.)
+            if let Some(t) = &mut trial {
+                t.by_danger = false;
+            }
             self.looks += 1;
             self.asked.push((Tried { mix: Shares::new(&shares, &self.fights), foe, size, step: here, worth: 0.0, off: 0.0 }, ask("a mix", trial)));
         }

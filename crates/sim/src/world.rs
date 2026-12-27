@@ -154,6 +154,7 @@ impl Unit {
     }
 }
 
+#[derive(Clone)]
 struct Flow {
     layer: usize,
     goal: (i32, i32),
@@ -171,6 +172,7 @@ const CELL_TILES: i32 = 2;
 /// pushed apart.
 const PUSH_ORDER_SEED: u64 = 0x7075_7368;
 
+#[derive(Clone)]
 pub struct World {
     pub map: Map,
     pub layers: Vec<Layer>,

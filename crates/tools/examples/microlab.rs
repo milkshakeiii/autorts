@@ -3,7 +3,7 @@
 //! is worth, in minutes, where whole matches would take hours to show it.
 //!
 //!     microlab [--bots v5x,v5] [--decks 200] [--seed 1] [--worth 2000] [--mix real]
-//!              [--cross] [--strung TILES] [--only ABILITY] [--casts]
+//!              [--cross] [--strung TILES] [--only ABILITY] [--casts] [--team FILE[,FILE]]
 //!
 //! Each deck is drafted by chance. An army is some of its cards, to `--worth` resources:
 //! `--mix real` has rares, uncommons and commons in the shares bots' armies had in whole
@@ -11,7 +11,9 @@
 //! the other turned half way round (`--cross`: each side one of a deck of its own), and each
 //! fight is had twice, the bots exchanging sides. `--strung` has the armies come strung out
 //! over so many tiles. `--only Lockdown` plays only the armies with that ability, and
-//! `--casts` says what was cast.
+//! `--casts` says what was cast. With `--team` the armies are some of the fighters a team can
+//! train (a team's file, `terran` or `zerg`) in place of a deck's cards; with two of them, each
+//! side has one of its own, and each bot plays both.
 //!
 //! A side's score is 50, and half of what share of its army it has left less what the other
 //! has: 50 is even, and 100 is everything for nothing. The error's worked out over the decks.
@@ -31,12 +33,13 @@ use autorts_bot::planner::worth;
 use autorts_bot::tactics::Tactics;
 use autorts_sim::cards::{self, Deck, Rarity};
 use autorts_sim::combat_events::CombatEvent;
-use autorts_sim::data::{RULES_TOML, Rules};
+use autorts_sim::data::{Faction, RULES_TOML, Rules};
 use autorts_sim::fights::FieldLike;
 use autorts_sim::game::{Game, MapResources};
 use autorts_sim::map::Map;
 use autorts_sim::rng::Rng;
 use autorts_sim::terrain::{Pos, SUB, TILE};
+use autorts_sim::test_factions::TestFaction;
 use autorts_sim::world::TICKS_PER_SECOND;
 
 /// One of the machine's places to run on, held till it's dropped: the same ones `tools
@@ -70,6 +73,7 @@ struct Args {
     strung: u64,
     only: String,
     casts: bool,
+    teams: Vec<String>,
 }
 
 /// A unit of an army: its kind, where it starts from the army's middle (facing east), and
@@ -101,6 +105,25 @@ fn army(g: &Game, kinds: &[(usize, Rarity)], a: &Args, rng: &mut Rng) -> Vec<(us
     }
     out.sort_by_key(|&(k, _)| (g.combat_kinds[k].attacks.iter().map(|a| a.range).max().unwrap_or(0), k));
     out
+}
+
+/// An army of some of the fighters a team can train, each a share of its own of what it's worth.
+fn army_of_a_team(g: &Game, faction: usize, a: &Args, rng: &mut Rng) -> Vec<(usize, u32)> {
+    let trained = |k: usize| g.building_kinds.iter().any(|b| b.faction == faction && b.trains.contains(&k));
+    let all = (0..g.units.len()).filter(|&k| g.units[k].gather.is_empty() && trained(k) && fights(g, k));
+    let shares: Vec<(usize, u64)> = all.map(|k| (k, rng.below(100))).filter(|s| s.1 >= 30).collect();
+    let whole = shares.iter().map(|s| s.1).sum::<u64>().max(1) as f64;
+    let mut out: Vec<(usize, u32)> = shares.iter().map(|&(k, s)| (k, (a.worth as f64 * s as f64 / whole / worth(g, k) as f64).round() as u32)).filter(|x| x.1 > 0).collect();
+    out.sort_by_key(|&(k, _)| (g.combat_kinds[k].attacks.iter().map(|a| a.range).max().unwrap_or(0), k));
+    out
+}
+
+/// A team by its file, or by a test faction's name.
+fn team(spec: &str) -> Faction {
+    match TestFaction::from_name(spec) {
+        Some(f) => f.load(),
+        None => Faction::parse(&std::fs::read_to_string(spec).expect("a team's file")).expect("a team"),
+    }
 }
 
 /// The army drawn up in rows.
@@ -168,7 +191,11 @@ fn fight(mut g: Game, a: &Args, armies: [&[Soldier]; 2], ways: [usize; 2], west:
     let mut minds: Vec<(Intel, Tactics)> = (0..2)
         .map(|side| {
             g.order_attack_move(&ids[side], goals[side]);
-            let intel = Intel::new(&g, side as u8 + 1);
+            // (Each has seen the other's army before, as in most matches it has.)
+            let mut intel = Intel::new(&g, side as u8 + 1);
+            if a.bots[ways[side]] == "v5x" {
+                intel.knows_all(&g);
+            }
             let mut t = Tactics::new(&g, &intel, side as u64);
             t.alt = a.bots[ways[side]] == "v5x";
             (intel, t)
@@ -214,17 +241,22 @@ fn deck(n: usize, a: &Args, did: &mut [Did; 2]) -> Option<(f64, f64)> {
     let s = (a.seed << 24) + n as u64 * 2;
     let decks = [s, if a.cross { s + 1 } else { s }].map(|s| Deck::drafted_on(0, s));
     let map = Map::parse(&vec!["...."; 4].join("\n")).unwrap();
-    let factions = decks.iter().map(|d| cards::faction(d).expect("a deck's faction")).collect();
+    let factions = match &a.teams[..] {
+        [] => decks.iter().map(|d| cards::faction(d).expect("a deck's faction")).collect(),
+        teams => [&teams[0], &teams[teams.len() - 1]].map(|t| team(t)).into(),
+    };
+    let (teams, cross) = (!a.teams.is_empty(), a.cross || a.teams.len() > 1);
     let base = Game::new(map, MapResources { matter_per_patch: 0, energy_per_node: 0 }, Rules::parse(RULES_TOML).unwrap(), factions, &[0, 1]);
     let kinds = |i: usize| -> Vec<(usize, Rarity)> { decks[i].units().filter_map(|c| Some((base.unit_kind_index(i, &c.id())?, c.rarity))).collect() };
     let has = |k: usize| a.only.is_empty() || base.combat_kinds[k].abilities.iter().any(|ab| kind_of(&ab.rules) == a.only);
     let mut rng = Rng::new(s ^ 0x51ab);
     let (mut score, mut won, mut n) = (0.0, 0.0, 0.0);
     for _ in 0..2 {
-        let first = army(&base, &kinds(0), a, &mut rng);
+        let of = |i: usize, rng: &mut Rng| if teams { army_of_a_team(&base, i, a, rng) } else { army(&base, &kinds(i), a, rng) };
+        let first = of(0, &mut rng);
         let ours = drawn_up(&base, &first, a.strung, &mut rng);
-        let theirs = if a.cross {
-            let second = army(&base, &kinds(1), a, &mut rng);
+        let theirs = if cross {
+            let second = of(1, &mut rng);
             drawn_up(&base, &second, a.strung, &mut rng)
         } else {
             ours.iter().map(|&(k, p, m)| (base.unit_kind_index(1, &base.world.kinds[k].id).unwrap(), p, m)).collect()
@@ -248,7 +280,7 @@ fn deck(n: usize, a: &Args, did: &mut [Did; 2]) -> Option<(f64, f64)> {
 }
 
 fn main() -> ExitCode {
-    let mut a = Args { bots: ["v5x".into(), "v5".into()], decks: 200, seed: 1, worth: 2000, mix: "real".into(), cross: false, strung: 0, only: String::new(), casts: false };
+    let mut a = Args { bots: ["v5x".into(), "v5".into()], decks: 200, seed: 1, worth: 2000, mix: "real".into(), cross: false, strung: 0, only: String::new(), casts: false, teams: Vec::new() };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         let mut value = || it.next().unwrap_or_default();
@@ -262,11 +294,12 @@ fn main() -> ExitCode {
             "--strung" => a.strung = value().parse().unwrap_or(0),
             "--only" => a.only = value(),
             "--casts" => a.casts = true,
+            "--team" => a.teams = value().split(',').map(String::from).collect(),
             _ => a.bots = Default::default(),
         }
     }
     if a.bots.iter().any(|b| !["v5", "v5x"].contains(&b.as_str())) || !["real", "rich", "commons"].contains(&a.mix.as_str()) {
-        eprintln!("usage: microlab [--bots v5x,v5] [--decks N] [--seed N] [--worth N] [--mix real|rich|commons] [--cross] [--strung TILES] [--only ABILITY] [--casts]");
+        eprintln!("usage: microlab [--bots v5x,v5] [--decks N] [--seed N] [--worth N] [--mix real|rich|commons] [--cross] [--strung TILES] [--only ABILITY] [--casts] [--team FILE[,FILE]]");
         return ExitCode::FAILURE;
     }
     let places = std::thread::available_parallelism().map_or(8, |n| n.get()).saturating_sub(4).max(1);

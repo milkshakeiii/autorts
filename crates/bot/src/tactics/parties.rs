@@ -415,10 +415,10 @@ impl Tactics {
         vain
     }
 
-    /// Whether a kind can hit what flies, or what doesn't: itself, or in the form it fights in.
+    /// Whether a kind can hit what flies, or what doesn't: itself, or in a form it takes.
     pub(super) fn can_hit(&self, g: &Game, kind: usize, flies: bool) -> bool {
         let hits = |k: usize| g.combat_kinds[k].attacks.iter().any(|a| a.hits(flies));
-        hits(kind) || self.kinds[kind].deploys_to.is_some_and(hits)
+        hits(kind) || self.kinds[kind].forms.iter().any(|&f| hits(f))
     }
 
     /// Sends guards at the small parties, once a second, after the scouts and the raids have

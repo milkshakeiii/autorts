@@ -100,6 +100,7 @@ const HELPS_FROM: u32 = 600;
 /// The least the enemy's army is taken to be, or to become.
 const LEAST_ARMY: u32 = 300;
 
+#[derive(Clone)]
 pub struct Builder {
     pub player: u8,
     /// Which of the two players' ticks it thinks on: its own, unless the match
@@ -115,6 +116,8 @@ pub struct Builder {
     rng: Rng,
     /// Something being tried out is switched on (bot v5x: see `Bot::new`).
     pub alt: bool,
+    /// What each kind of unit is by what's made (`tactics::trained_as`).
+    trained_as: Vec<usize>,
     /// What the enemy's been seen with, by worth, the longer ago the less.
     enemy_was: BTreeMap<usize, u32>,
     /// Word from the tactical layer: the enemy's army would beat this one even at home, so more
@@ -538,7 +541,7 @@ impl Builder {
             wanted[b.kind] = (wanted[b.kind].0 + 1, Site::Expansion);
         }
         let composer = (!plan.army.is_empty()).then(|| crate::planner::Composer::new(g, player));
-        Builder { player, turn: player, plan, todo: VecDeque::new(), wanted, composer, rng: Rng::new(seed), alt: false, enemy_was: BTreeMap::new(), towers_wanted: false, pressed: false, reserve: Cost::default(), economy: economy::Economy::default(), walks: None, ways: None, only: None, on_jobs: BTreeSet::new() }
+        Builder { player, turn: player, plan, todo: VecDeque::new(), wanted, composer, rng: Rng::new(seed), alt: false, trained_as: (0..g.units.len()).map(|k| crate::tactics::trained_as(g, k)).collect(), enemy_was: BTreeMap::new(), towers_wanted: false, pressed: false, reserve: Cost::default(), economy: economy::Economy::default(), walks: None, ways: None, only: None, on_jobs: BTreeSet::new() }
     }
 
     /// What it's going by this tick, without the places, for `trace`.
@@ -865,7 +868,7 @@ impl Builder {
         if round.is_multiple_of(20) {
             let mut now: BTreeMap<usize, u32> = BTreeMap::new();
             for r in intel.roster() {
-                *now.entry(r.kind).or_default() += crate::planner::worth(g, r.kind);
+                *now.entry(self.trained_as[r.kind]).or_default() += crate::planner::worth(g, r.kind);
             }
             for (k, was) in std::mem::take(&mut self.enemy_was) {
                 let n = now.entry(k).or_default();
@@ -890,7 +893,11 @@ impl Builder {
         for u in (0..g.units.len()).filter(|&u| g.units[u].faction == g.player(p).faction && g.units[u].gather.is_empty()) {
             let n = g.count_units(p, u) as u32;
             if n > 0 {
-                army.push((u, n * crate::planner::worth(g, u)));
+                let (k, w) = (self.trained_as[u], n * crate::planner::worth(g, u));
+                match army.iter_mut().find(|a| a.0 == k) {
+                    Some(a) => a.1 += w,
+                    None => army.push((k, w)),
+                }
             }
         }
         let mine: u32 = army.iter().map(|a| a.1).sum();
@@ -950,7 +957,7 @@ impl Builder {
         // The enemy's army, by every fighter of its that's remembered and what they cost.
         let mut by_kind: BTreeMap<usize, i64> = BTreeMap::new();
         for r in intel.roster() {
-            *by_kind.entry(r.kind).or_default() += crate::planner::worth(g, r.kind) as i64;
+            *by_kind.entry(self.trained_as[r.kind]).or_default() += crate::planner::worth(g, r.kind) as i64;
         }
         let mut mix: Vec<(usize, i64)> = by_kind.into_iter().collect();
         mix.sort_by_key(|&(k, w)| (std::cmp::Reverse(w), k));
@@ -1074,7 +1081,9 @@ impl Builder {
     /// turned into something else since.
     fn supply_of(&self, g: &Game, kind: usize) -> u32 {
         let of = |k: usize| g.count_units(self.player, k) as u32 * g.units[k].supply2.max(1);
-        of(kind) + self.plan.changes.iter().filter(|c| c.0 == kind).map(|c| of(c.1)).sum::<u32>()
+        // (One that's switched form for now is still what it was made as.)
+        let others = (0..g.units.len()).filter(|&k| k != kind && self.trained_as[k] == kind).map(|k| g.count_units(self.player, k) as u32 * g.units[kind].supply2.max(1)).sum::<u32>();
+        others + of(kind) + self.plan.changes.iter().filter(|c| c.0 == kind).map(|c| of(c.1)).sum::<u32>()
     }
 
     /// Trains the army in the plan's proportions: each free production slot takes

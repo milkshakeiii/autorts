@@ -18,6 +18,7 @@ use crate::planner::plan;
 #[cfg(test)]
 mod tests;
 
+#[derive(Clone)]
 pub struct Automation {
     player: u8,
     /// The buildings handed over.

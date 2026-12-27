@@ -54,6 +54,7 @@ mod post;
 mod raids;
 mod reach;
 mod route;
+mod shapes;
 #[cfg(test)]
 mod trial;
 
@@ -145,6 +146,26 @@ pub fn forms(g: &Game, kind: usize) -> Vec<usize> {
     into(kind).into_iter().filter(|&f| into(f).contains(&kind)).collect()
 }
 
+/// What a unit is by what's made: for a form that isn't trained itself, the one that is and
+/// switches to it freely, by way of others or not. (A Siege Tank, sieged or not, is a tank.)
+pub fn trained_as(g: &Game, kind: usize) -> usize {
+    let trained = |k: usize| g.building_kinds.iter().any(|b| b.trains.contains(&k));
+    let mut all = vec![kind];
+    let mut n = 0;
+    while n < all.len() {
+        if trained(all[n]) {
+            return all[n];
+        }
+        for f in forms(g, all[n]) {
+            if !all.contains(&f) {
+                all.push(f);
+            }
+        }
+        n += 1;
+    }
+    kind
+}
+
 /// Mending: a unit that mends fast leaves the fight below this
 /// percent of its health,
 const MEND_BELOW: i64 = 15;
@@ -177,12 +198,18 @@ struct KindInfo {
     deploys_to: Option<usize>,
     /// For a form that can't move: the form that can.
     packs_to: Option<usize>,
+    /// The forms it switches to and back from, if it fights.
+    forms: Vec<usize>,
+    /// What it was made as (`trained_as`).
+    made_as: usize,
     /// What it does in a second with its best attack, in thousandths of a point of health.
     dps: i64,
     /// How far round its target its best attack hits.
     blast: i64,
     /// What a point of its health is worth, in thousandths of a resource.
     dense: i64,
+    /// What it's worth, in resources.
+    worth: u32,
 }
 
 /// The side of a square of the map as scouts keep it, in tiles.
@@ -322,6 +349,7 @@ enum Asked {
 }
 
 /// What was asked a second ago about attacking, for the decision now.
+#[derive(Clone)]
 struct AttackAsked {
     /// The base to go for, and whether the two fights were asked about
     /// (`AttackPlan`). `None`: no base to go for.
@@ -508,6 +536,7 @@ fn order_to(g: &mut Game, home: Pos, ids: &[u32], to: Pos, attack: bool) {
     }
 }
 
+#[derive(Clone)]
 pub struct Tactics {
     pub me: u8,
     /// Which of the two players' ticks it thinks on: its own, unless the match
@@ -533,6 +562,8 @@ pub struct Tactics {
     fleeing_workers: BTreeSet<u32>,
     /// When each deployed unit last had something to shoot.
     last_busy: BTreeMap<u32, u64>,
+    /// Those changing form, till they've had their orders again.
+    changing: BTreeSet<u32>,
     /// The walking path from home to the enemy's start, in tiles, and the enemy's to this side's
     /// home as its own bot would measure it (`walk_between`).
     paths: (Path, Path),
@@ -680,6 +711,11 @@ pub struct Tactics {
     pub pull_back: bool,
     /// Whether backing away between shots is on (a switch, for tests).
     pub kite: bool,
+    /// Whether taking other forms is on (a switch, for tests).
+    pub changes: bool,
+    /// Whether what's a danger to nobody near it is shot last. Off in the practice fights an army's
+    /// chosen by (`planner::mixes::Search::round`).
+    pub by_danger: bool,
     /// Whether choosing targets is on (a switch, for tests).
     pub focus: bool,
     /// The fights asked about and not yet answered for. A fight is asked about a
@@ -830,8 +866,11 @@ impl Tactics {
                     range: ck.attacks.iter().map(|a| a.range).max().unwrap_or(0),
                     deploys_to: if mobile { fs.iter().copied().find(|&f| g.world.kinds[f].mask == 0 && fights(f)) } else { None },
                     packs_to: if mobile { None } else { fs.iter().copied().find(|&f| g.world.kinds[f].mask != 0) },
+                    forms: if fighter { fs.clone() } else { Vec::new() },
+                    made_as: trained_as(g, k),
                     dps: ck.attacks.iter().map(|a| a.damage * TICKS_PER_SECOND as i64 / a.cooldown.max(1) as i64).max().unwrap_or(0),
                     blast: ck.attacks.iter().filter_map(|a| a.area.map(|r| r.1)).max().unwrap_or(0),
+                    worth: worth(g, k),
                     dense: worth(g, k) as i64 * 1_000_000 / ck.health.max(1),
                 }
             })
@@ -853,6 +892,7 @@ impl Tactics {
             fighting_workers: BTreeSet::new(),
             fleeing_workers: BTreeSet::new(),
             last_busy: BTreeMap::new(),
+            changing: BTreeSet::new(),
             paths: (walk_between(g, intel.home, intel.enemy_home), walk_between(g, intel.enemy_home, intel.home)),
             kinds,
             kiting: BTreeSet::new(),
@@ -920,6 +960,8 @@ impl Tactics {
             enemy_unwatched: false,
             pull_back: true,
             kite: true,
+            changes: true,
+            by_danger: true,
             focus: true,
             asked: BTreeMap::new(),
             defend_asked: None,
@@ -1133,6 +1175,7 @@ impl Tactics {
         self.army = self.fighters(g).into_iter().collect();
         self.pulled.retain(|id, until| *until > tick && g.world.unit(*id).is_some());
         intel.look(g);
+        intel.buries(g);
         self.micro(g, intel);
     }
 
@@ -1876,6 +1919,10 @@ impl Tactics {
         self.stalled.retain(|id, _| g.world.unit(*id).is_some());
         self.given_up.retain(|_, x| x.1 > tick);
         let mut reaches = reach::Reaches::default();
+        if self.changes {
+            self.take_forms(g, intel, &mine, &visible_buildings);
+        }
+        let menace = if self.by_danger { self.menaces(g, intel, &mine) } else { vec![1000; intel.seen.len()] };
 
         for m in &mine {
             let info = self.kinds[m.kind].clone();
@@ -1908,6 +1955,11 @@ impl Tactics {
             }
             let max_hp = g.max_hp(m.kind).max(1);
             let reach = info.range + m.radius;
+
+            // (One that's changed form has nothing to do till it's told.)
+            if self.changing.remove(&m.id) && info.mobile && matches!(f.order, Order::Idle) {
+                order_to(g, self.home, &[m.id], self.goal(m.id), true);
+            }
 
             // Deploying and packing up.
             if let Some(form) = info.deploys_to
@@ -2117,6 +2169,9 @@ impl Tactics {
                 let gap = s.pos.dist(m.pos) - m.radius - g.world.kinds[s.kind].radius as i64;
                 left[i] > 0 && attacks.iter().any(|a| (if s.flies { a.5 } else { a.4 }) && gap <= a.0 && gap >= a.1)
             };
+            // One that shoots with only the harmless in its reach goes for what isn't.
+            let harmless = |i: usize| menace[i] < 100;
+            let closes_in = ranged && info.mobile && close.iter().any(|&i| in_reach(i) && harmless(i)) && !close.iter().any(|&i| in_reach(i) && !harmless(i));
             let ready = hand_to_hand && f.cooldowns.iter().any(|c| *c as u64 <= MICRO_EVERY) && close.iter().any(|&i| in_reach(i));
             for &i in &close {
                 let s = &intel.seen[i];
@@ -2130,7 +2185,7 @@ impl Tactics {
                 // The damage one hit of the best attack that fits would do.
                 let Some(u) = g.world.unit(s.id) else { continue };
                 let def = g.unit_defenses(s.id, u.owner, s.kind);
-                let slack = if ranged { T } else { 5 * T };
+                let slack = if !ranged { 5 * T } else if closes_in && !harmless(i) { 4 * T } else { T };
                 // (And what it would do with no defenses in the way.)
                 let hit = attacks
                     .iter()
@@ -2144,13 +2199,15 @@ impl Tactics {
                 let score = if ranged {
                     // The most dangerous for the health it has left; a bonus for the
                     // target already chosen, and for one this shot would finish.
-                    let mut sc = (intel.power[s.kind].max(20)) * 1_000_000 / left[i].max(1);
+                    // (Danger to those it can hit: one with nobody about that it could can wait.)
+                    let danger = |i: usize| (intel.power[intel.seen[i].kind] * menace[i] / 1000).max(20);
+                    let mut sc = danger(i) * 1_000_000 / left[i].max(1);
                     // One whose shots burst counts what else is in the burst.
                     if info.blast > 0 {
                         for j in near.within(s.pos, info.blast + 3 * T / 2) {
                             let o = &intel.seen[j];
                             if j != i && left[j] > 0 && o.flies == s.flies && o.pos.dist(s.pos) - g.world.kinds[o.kind].radius as i64 <= info.blast {
-                                sc += intel.power[o.kind].max(20) * 1_000_000 / left[j].max(1) * 2 / 3;
+                                sc += danger(j) * 1_000_000 / left[j].max(1) * 2 / 3;
                             }
                         }
                     }
@@ -2164,7 +2221,7 @@ impl Tactics {
                         sc = sc * 15 / 10;
                     }
                     // Anything in range now comes far ahead of anything that isn't.
-                    if gap > attacks.iter().map(|a| a.0).max().unwrap_or(0) {
+                    if gap > attacks.iter().map(|a| a.0).max().unwrap_or(0) || harmless(i) {
                         sc /= 1000;
                     }
                     sc
@@ -2279,54 +2336,5 @@ impl Tactics {
         let Some(nearest) = nearest else { return false };
         let only_moves = Raised { move_percent: 0, ..*raises } == Raised::default();
         if only_moves { nearest > info.range + T && nearest < info.range + 8 * T } else { nearest <= info.range + raises.range + 2 * T }
-    }
-
-    /// Switches a unit to the form that can't move, if there's something for that
-    /// form to shoot and nothing too close. Returns whether it did.
-    fn deploy(&mut self, g: &mut Game, intel: &Intel, m: &Me, form: usize, near: &Near, buildings: &[(u32, Pos)]) -> bool {
-        let fk = &g.combat_kinds[form];
-        let range = fk.attacks.iter().map(|a| a.range).max().unwrap_or(0);
-        let min = fk.attacks.iter().map(|a| a.min_range).max().unwrap_or(0);
-        let hits = |flies: bool| fk.attacks.iter().any(|a| a.hits(flies));
-        let foes = near.within(m.pos, range + 2 * T);
-        let in_band = foes.iter().any(|&i| {
-            let s = &intel.seen[i];
-            let d = s.pos.dist(m.pos) - m.radius;
-            hits(s.flies) && d <= range - T && d >= min + T / 2
-        }) || (hits(false) && self.mode == Mode::Attack && buildings.iter().any(|(_, c)| c.dist(m.pos) <= range - T / 2));
-        let too_close = foes.iter().filter(|&&i| intel.seen[i].pos.dist(m.pos) - m.radius < min + T).count();
-        let can_fight_here = !g.combat_kinds[m.kind].attacks.is_empty();
-        if !in_band || (too_close > 0 && can_fight_here) {
-            return false;
-        }
-        let id = g.world.kinds[form].id.clone();
-        if g.transform(m.id, &id).is_ok() {
-            self.last_busy.insert(m.id, g.world.tick);
-            return true;
-        }
-        false
-    }
-
-    /// Switches a deployed unit back to the form that moves, once it's had nothing
-    /// to shoot for a few seconds.
-    #[allow(clippy::too_many_arguments)]
-    fn pack(&mut self, g: &mut Game, intel: &Intel, m: &Me, form: usize, near: &Near, buildings: &[(u32, Pos)], tick: u64) {
-        let ck = &g.combat_kinds[m.kind];
-        let range = ck.attacks.iter().map(|a| a.range).max().unwrap_or(0);
-        let hits = |flies: bool| ck.attacks.iter().any(|a| a.hits(flies));
-        let busy = near.within(m.pos, range + 2 * T).iter().any(|&i| hits(intel.seen[i].flies))
-            || (hits(false) && self.mode == Mode::Attack && buildings.iter().any(|(_, c)| c.dist(m.pos) <= range + T));
-        if busy {
-            self.last_busy.insert(m.id, tick);
-            return;
-        }
-        let since = *self.last_busy.entry(m.id).or_insert(tick);
-        let leaving = matches!(self.mode, Mode::Retreat(_)) && self.army.contains(&m.id);
-        if tick >= since + 4 * TICKS_PER_SECOND as u64 || leaving {
-            let id = g.world.kinds[form].id.clone();
-            if g.transform(m.id, &id).is_ok() {
-                self.last_busy.remove(&m.id);
-            }
-        }
     }
 }

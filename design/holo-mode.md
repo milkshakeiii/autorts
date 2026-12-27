@@ -53,6 +53,10 @@ Shown a first idea of the three sets, with the beetles as the many and cheap:
 
 > I don't think beetles are really about swarms, in fact they're a bit top-heavy with the megabeast and giraffe beetle
 
+Shown the split by size (small amphibians, armored far-shooting beetles, attacking dinosaurs):
+
+> that sounds better yes. of course transform-to-flying-form is the other main beetle thing. we should sort the special abilities out to see who gets what, exclusive and non-exclusive. if we come up with one or two abilities we want to add as wlel that's okay
+
 ## Decided
 
 **The match**
@@ -93,6 +97,7 @@ Shown a first idea of the three sets, with the beetles as the many and cheap:
 
 - Buildings are cards and creatures are cards. The Den, Lair and Sanctum of the card draft are no fixed part of this mode.
 - **Creatures go by set, a bit like Magic's colors**: one goes in any building of its own set. A deck plays a set or two, and mixing them makes its draws less sure. The beetles, amphibians and dinosaurs are full sets.
+- **What the full sets are about** (Henry: "that sounds better yes"): beetles are slow, armored and shoot far, win by holding ground and pushing out from it, and turn into flying forms, "the other main beetle thing". Amphibians are many and small, kept alive by healing. Dinosaurs have a creature of every size, and win by attacking early and not stopping.
 - **The Holoplayers are a mixin about the card game itself**: holo points, draws, pauses. Their creatures come only as one-time spawns, being projections, so nothing trains them.
 - **The robots are a mixin that goes in any building**, whatever its set, as Magic's artifacts go in any deck. (*Claude's reading:* Henry's yes named only the Holoplayers.) *Suggested:* a little dearer or plainer than a set's own creatures, or every deck would run them.
 - Something like the free builder's depth rule prices a creature by the building it's added to: a fancy one in a low building is very expensive. (Said when a creature could go in any building; now it's any of its set's.)
@@ -150,9 +155,7 @@ All four beetles have something solid to throw: a stone, a horn, a crossbow bolt
 
 *Claude's list*, with Claude's suggestions. None of it is agreed.
 
-1. **What each of the three sets is about**, as each of Magic's colors has its own way to win.
-   Beetles aren't the swarm (Henry): they're top-heavy.
-   *Suggested, from the sizes drawn:* amphibians are many and small, kept alive by healing; beetles are slow, armored and shoot far, and win by holding ground and pushing out from it; dinosaurs have a creature of every size, and win by attacking early and not stopping.
+1. **Which set has which ability.** Claude's draft is "Who has which ability", below.
 2. **The first workers.** A match starts with 50 matter and four workers; a worker costs 60. From an empty field the first base couldn't train one.
    *Suggested:* start with more matter, about 300, enough for four workers and what's left over now.
 3. **What the rest of a base does.** Whether a creature building on a base spot trains its creatures and workers in turn, or has a place for the worker besides its own.
@@ -161,6 +164,45 @@ All four beetles have something solid to throw: a stone, a horn, a crossbow bolt
 6. **How often the game pauses**, and how long a player has.
 7. **Aiming:** whether a spell can go into the fog, and where a one-time building can stand.
 8. **What the opponents do.** The dummy needs only a list of cards. The one that plays as a player would needs a sense of what a card is worth now, and a reason to call a pause.
+
+## Who has which ability
+
+*Claude's draft*, for Henry's review. It's every ability and on-hit effect in the game, and two that aren't in it.
+
+**Only theirs:**
+
+| Set | Abilities | Why |
+|---|---|---|
+| Beetles | Flying form (the transformer among the robots is the one other with it); dig in (a form that can't move, and shoots farther); attacks that hit an area | Hold, outrange, then fly over the wall |
+| Amphibians | Heal; poison, on hits and as a cloud; swallow (a share of the target's whole health) | Stay alive, and bring down what's far bigger |
+| Dinosaurs | Frenzy (faster for a while, for some health); lifelink; **charge** *(new)* | Get there first and keep going |
+| Robots | Shield on an ally; mana drain over an area | Support that any army can use |
+| Holoplayers | Invisibility; blink; a life that runs out | Projections: here, then gone |
+
+**Shared:**
+
+| Ability | Who |
+|---|---|
+| Detection | Everyone, so that no deck is without an answer to invisibility |
+| A spell hit on one target | Everyone |
+| Slow, on hits and as a cloud | Amphibians, Holoplayers |
+| Stun | Beetles, robots |
+| Weaken, on hits | Beetles, dinosaurs |
+| Stronger hits that cost mana or health | Beetles, robots |
+| Mana burn | Robots, Holoplayers |
+| Climbing cliffs | Amphibians, dinosaurs (beetles fly over them) |
+| Buffs, on itself, an ally, an area or as an aura | Everyone, each its own: beetles defenses, amphibians health regained, dinosaurs damage and speed, robots attack speed, Holoplayers range |
+
+**The two new ones:**
+
+- **Charge** (dinosaurs): after running a few tiles straight at its target, its first hit does much more and pushes the target back.
+- **Leaves a poison pool when it dies** (amphibians): the poison cloud there is, where it fell. Henry, of abilities in general: "could see abilities that trigger on death or on kill".
+
+Digging in needs no new rule: it's how the test faction's Siege Tank works, a change into a form with no speed. The bot already digs in and packs up by itself.
+
+**Flying forms need the bot taught.** It can turn a unit into another for good, and switch to and from a form that can't move. It never switches between a walking form and a flying one during a match: when to take off, to cross a cliff or get away from what can't shoot up, and when to land.
+
+**How the three meet:** beetles' area attacks beat a crowd of amphibians; amphibians' poison and swallow beat a few huge dinosaurs; dinosaurs' charge beats slow beetles before they've dug in. A guess until it's played.
 
 ## What a building card has to say
 

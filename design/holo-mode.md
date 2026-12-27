@@ -45,6 +45,10 @@ Shown three ways to tie them (by set, by the one building, or on the building's 
 
 > By set a bit like magic's colors yes. Maybe holoplayers are robots are mixins? But we can deifnitely also just draw more buildings.
 
+Shown the two as different kinds of mixin, the Holoplayers as one-time spawns and cards about the card game, the robots as creatures for any building:
+
+> yes I like that idea for what the holoplayers do a lot
+
 ## Decided
 
 **The match**
@@ -85,6 +89,8 @@ Shown three ways to tie them (by set, by the one building, or on the building's 
 
 - Buildings are cards and creatures are cards. The Den, Lair and Sanctum of the card draft are no fixed part of this mode.
 - **Creatures go by set, a bit like Magic's colors**: one goes in any building of its own set. A deck plays a set or two, and mixing them makes its draws less sure. The beetles, amphibians and dinosaurs are full sets.
+- **The Holoplayers are a mixin about the card game itself**: holo points, draws, pauses. Their creatures come only as one-time spawns, being projections, so nothing trains them.
+- **The robots are a mixin that goes in any building**, whatever its set, as Magic's artifacts go in any deck. (*Claude's reading:* Henry's yes named only the Holoplayers.) *Suggested:* a little dearer or plainer than a set's own creatures, or every deck would run them.
 - Something like the free builder's depth rule prices a creature by the building it's added to: a fancy one in a low building is very expensive. (Said when a creature could go in any building; now it's any of its set's.)
 - Henry's "maybe": buildings come in groups (town halls, production, research), and a building asks for levels of a group rather than for a building by name, such as two town hall levels and a research building.
 
@@ -130,8 +136,8 @@ Counting every form as a creature, the beetles have six and the robots five.
 
 *Claude's list*, with Claude's suggestions. None of it is agreed.
 
-1. **What the robots and the Holoplayers are.** They have three buildings each to the others' seven. Henry: "Maybe holoplayers are robots are mixins?", or more buildings drawn for them.
-   *Suggested:* mixins, each in its own way. Robots go in any building of any set, as Magic's artifacts go in any deck. Holoplayers come only as one-time spawns, being projections, and theirs are the cards about the card game itself: holo points, draws, pauses. Then neither needs a building it hasn't got.
+1. **What each of the three sets is about**, as each of Magic's colors has its own way to win.
+   *Suggested:* beetles are many and cheap, and spread to bases early; amphibians heal, slow and cast, and win by the spells; dinosaurs are few and huge, and climb the town hall's levels to get there.
 2. **The first workers.** A match starts with 50 matter and four workers; a worker costs 60. From an empty field the first base couldn't train one.
    *Suggested:* start with more matter, about 300, enough for four workers and what's left over now.
 3. **What the rest of a base does.** Whether a creature building on a base spot trains its creatures and workers in turn, or has a place for the worker besides its own.

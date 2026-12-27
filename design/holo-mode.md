@@ -232,7 +232,7 @@ All four beetles have something solid to throw: a stone, a horn, a crossbow bolt
 
 **Who does what among the beetles** (*Claude's reading* of "for the megabeast and... that's it?"): the beetle and the stag beetle fly, the giraffe beetle shoots far as it is, and the Megabeast digs in.
 
-Digging in needs no new rule: it's how the test faction's Siege Tank works, a change into a form with no speed. The bot already digs in and packs up by itself. For art, the Megabeast needs three things in five facings: digging down (played backwards to come out), standing dug in, and shooting dug in. It can be tried before any of them is drawn: the test tank is drawn as the Megabeast already, dug in or not. The digging it does as a worker, scraping with its tusks, could stand in for the first of them, but it ends standing up.
+Digging in needs no new rule: it's how the test faction's Siege Tank works, a change into a form with no speed. The bot already digs in and packs up by itself. **It's drawn** (on main since 2026-12-27): digging down, standing dug in, shooting and climbing out. Its crystal flies 0.9 seconds before it hits, where a dug-in unit's hit used to land at once, so digging in is worth a little less than it was: six dug-in test tanks beat 51 small attackers now and 62 before, three beat 15 and 18, and about as many large ones as before.
 
 **The bot uses every form now** (built 2026-12-27, on main), for any creature with more than one: [bots.md](bots.md), "Which form a unit takes". Digging in keeps the rule made for tanks, which did better in whole matches than the general one, so a Megabeast that digs in would go by it.
 
@@ -272,11 +272,13 @@ Every building drawn, by role:
 
 | Role | Beetles | Amphibians | Dinosaurs | Robots | Holoplayers |
 |---|---|---|---|---|---|
-| Town hall | Great Nest | Lotus Hall | Sun Gate | | Player Hub |
-| Production | Warren, Beast Den | Nursery, Reedguard, Drum Lodge | Ember Eye, Horn Guard, Titan Works | Assembly Bay | |
+| Town hall | Great Nest | Lotus Hall | Sun Gate | Assembly Bay | Player Hub |
+| Production | Warren, Beast Den | Nursery, Reedguard, Drum Lodge | Ember Eye, Horn Guard, Titan Works | | |
 | Research | Observatory, Roost | Marsh Alchemist | Fossil Archive | Relay Station | Phase Gate |
 | Support | Supply Pod | Lily Pond | Clutch Vault | Fan House | Cube Cache |
 | Tower | Spitter, Needle | Pearl Sling | Stone Gaze | | |
+
+**Every town hall is drawn at three levels** (on main since 2026-12-27), the robots' Assembly Bay among them, so *Claude has moved it* here from production: robots go in any building, and need none of their own to train them.
 
 The Roost is the one moved from what it was drawn for (training fliers): it comes with one research, flying. The three energy buildings (Extractor, Springwheel, Deepwell) are left out.
 
@@ -302,7 +304,7 @@ So what a building asks for is from any set, but a set's deepest building asks f
 *What goes with it, as Claude suggested; Henry hasn't objected:*
 
 - A creature still goes only in production of its own set, so a second set takes its own production building, whatever else it shares.
-- The Holoplayers' and robots' buildings count as any set's. A deck of one set can get its second kind of town hall from the Player Hub.
+- The Holoplayers' and robots' buildings count as any set's. A deck of one set can get its second kind of town hall from the Player Hub or the Assembly Bay.
 - Later, perhaps: a few cards that ask for two sets by name, as Magic's cards of two colors do.
 
 ## The beetles' buildings

@@ -847,6 +847,104 @@ fn a_transforming_unit_whirls_in_its_sides_team_colour() {
 }
 
 #[test]
+fn the_megabeast_digs_in_fires_and_limbers_up_on_the_sim_clock() {
+    use autorts_sim::data::{Faction, RULES_TOML, Rules};
+    use autorts_sim::game::MapResources;
+    use autorts_sim::map::Map;
+
+    let f = Faction::parse(include_str!("../../../data/teams/bombard.toml")).unwrap();
+    let mut g = Game::new(
+        Map::parse(&vec![".".repeat(32); 24].join("\n")).unwrap(),
+        MapResources { matter_per_patch: 0, energy_per_node: 0 },
+        Rules::parse(RULES_TOML).unwrap(),
+        vec![f],
+        &[0, 0],
+    );
+    // Returning to the mobile form needs two supply.
+    g.add_building(g.building_kind_index(0, "keep").unwrap(), 1, 2, 2, true);
+    let id = place(&mut g, 1, "culverin", 1, (10, 10))[0];
+    let mut art = MatchArt::new(&g);
+    let mobile = g.world.kind_index("culverin").unwrap();
+    let fixed = g.world.kind_index("culverin_dug_in").unwrap();
+    assert!(!art.kinds[mobile].dug_in && art.kinds[fixed].dug_in);
+    let s = &art.set.units[art.kinds[mobile].sprite];
+    for d in 0..8 {
+        for (clip, len) in [(&s.dig_in, 15), (&s.dug_in, 16), (&s.limber, 15), (&s.siege_fire, 11)] {
+            assert_eq!(clip[d].len(), len);
+            for frame in &clip[d] {
+                assert!(art.set.casts.contains_key(&(frame.x, frame.y)));
+            }
+        }
+    }
+    for (from, into, name, clip) in [
+        (mobile, fixed, "culverin_dug_in", &s.dig_in),
+        (fixed, mobile, "culverin", &s.limber),
+    ] {
+        g.transform(id, name).unwrap();
+        let total = g.morph_ticks(from, into);
+        for tick in 1..total {
+            step(&mut g, &mut art);
+            let l = &art.looks[&id];
+            let frames = &clip[l.facing];
+            let i = tick as usize * frames.len() / total as usize;
+            assert!(std::ptr::eq(art.frame(l), &frames[i]));
+        }
+        step(&mut g, &mut art);
+        assert_eq!(art.looks[&id].kind, into);
+        if into == mobile { break; }
+
+        for _ in 0..4 * TICKS_PER_SECOND {
+            step(&mut g, &mut art);
+            let l = &art.looks[&id];
+            assert!(s.dug_in[l.facing].iter().any(|f| std::ptr::eq(art.frame(l), f)));
+        }
+        let victim = place(&mut g, 2, "pikeman", 1, (17, 10))[0];
+        g.order_hold(&[victim]);
+        let hp = g.fighter(victim).unwrap().hp;
+        for _ in 0..3 * TICKS_PER_SECOND {
+            step(&mut g, &mut art);
+            if !g.shots.is_empty() { break; }
+        }
+        let l = &art.looks[&id];
+        let launch = s.siege_launch[l.facing];
+        assert!(std::ptr::eq(art.frame(l), &s.siege_fire[l.facing][launch.frame]));
+        let shot = art.shots.values().next().unwrap();
+        let (ground, lift, f) = art.place(shot, art.clock());
+        assert_eq!(ground, (l.pos.0 + launch.dx, l.pos.1 + launch.dy));
+        assert_eq!(lift, launch.lift);
+        assert!(s.siege_shot.iter().any(|p| std::ptr::eq(p, f)));
+        let at = shot.arrives;
+        let (_, top, _) = art.place(shot, shot.launched + (at - shot.launched) / 2);
+        assert!(top > lift);
+        // Check the same missile fired to the four axes and four diagonals. Even a
+        // long shot due south rises off the back and one due north drops onto its target.
+        for (dx, dy) in [(0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1)] {
+            let mut arc = shot.clone();
+            arc.aim = (arc.start.0 + (dx * 320) as f32, arc.start.1 + (dy * 320) as f32);
+            let screen = |tick| {
+                let ((x, y), lift, _) = art.place(&arc, tick);
+                (x, y - lift)
+            };
+            assert!(screen(arc.launched + 1).1 < screen(arc.launched).1);
+            assert!(screen(at - 1).1 < screen(at).1);
+            assert_eq!(screen(at), (arc.aim.0, arc.aim.1 - arc.rise));
+        }
+        while art.clock() < at {
+            assert_eq!(g.fighter(victim).unwrap().hp, hp);
+            assert!(art.hits.is_empty());
+            step(&mut g, &mut art);
+        }
+        assert!(g.fighter(victim).unwrap().hp < hp);
+        assert!(art.shots.is_empty());
+        let hit = &art.hits[0];
+        assert_eq!(hit.started, at);
+        let impact = art.projectiles[hit.projectile].impacts(s);
+        assert!(std::ptr::eq(&impact[0], &s.siege_hit[0]));
+        assert_eq!((hit.at.0 as i32, (hit.at.1 - hit.rise) as i32), art.body_pixel(&art.looks[&victim]));
+    }
+}
+
+#[test]
 fn the_two_wheeler_and_tank_share_one_reversible_ground_clip() {
     let mut art = MatchArt::new(&flat_game(20, 12));
     let set = art.set;
@@ -854,7 +952,7 @@ fn the_two_wheeler_and_tank_share_one_reversible_ground_clip() {
     let tank = bot + 1;
     for name in ["robot1", "robot3", "robot2_buggy"] {
         let sprite = set.units.iter().position(|s| s.name == name).unwrap();
-        art.kinds.push(KindArt { sprite, air: false, skins: [None; 2], table: [0, 0], ring: (8, 5) });
+        art.kinds.push(KindArt { sprite, air: false, dug_in: false, skins: [None; 2], table: [0, 0], ring: (8, 5) });
     }
     let how = |a, b, d| change(set, &art.kinds, &art.tables, a, b, d, 0);
     assert!(matches!(how(bot, tank + 1, 0), Change::Whirl(p) if !p.is_empty()));
@@ -889,7 +987,7 @@ fn turning_between_ground_and_flying_forms_takes_off_and_lands_as_drawn() {
     let dino = set.units.iter().position(|s| s.name == "dinosaur").unwrap();
     let n = art.kinds.len();
     for (sprite, air) in [(beetle, false), (beetle, true), (dino, false)] {
-        art.kinds.push(KindArt { sprite, air, skins: [None; 2], table: [0, 0], ring: (8, 5) });
+        art.kinds.push(KindArt { sprite, air, dug_in: false, skins: [None; 2], table: [0, 0], ring: (8, 5) });
     }
     let (ground, flier, other) = (n, n + 1, n + 2);
     let how = |a, b| change(set, &art.kinds, &art.tables, a, b, 1, 0);

@@ -53,7 +53,7 @@ use crate::world::TICKS_PER_SECOND;
 
 /// Every manifest: the unit forms, in the order the army builder offers them, then the
 /// projectiles.
-const MANIFESTS: [(&str, &str); 47] = [
+const MANIFESTS: [(&str, &str); 48] = [
     ("beetle1", include_str!("../../../art/beetles/beetle1.toml")),
     ("beetle1_air", include_str!("../../../art/beetles/beetle1_air.toml")),
     ("beetle2", include_str!("../../../art/beetles/beetle2.toml")),
@@ -90,6 +90,7 @@ const MANIFESTS: [(&str, &str); 47] = [
     ("crossbow_bolt", include_str!("../../../art/beetles/crossbow_bolt.toml")),
     ("quill", include_str!("../../../art/dinosaurs/quill.toml")),
     ("crystal", include_str!("../../../art/beetles/crystal.toml")),
+    ("spire_missile", include_str!("../../../art/beetles/spire_missile.toml")),
     ("horn", include_str!("../../../art/beetles/horn.toml")),
     ("stone", include_str!("../../../art/beetles/stone.toml")),
     ("beam", include_str!("../../../art/dinosaurs/beam.toml")),
@@ -269,11 +270,21 @@ pub struct Form {
     pub melee: Option<Swing>,
     pub ranged: Option<Swing>,
     pub special: Option<Swing>,
+    /// Optional replacement for a stationary ground form's non-melee attacks.
+    pub siege_fire: Option<Swing>,
     /// How it jumps a cliff, for a ground form (`JUMPS`).
     pub leaps: Leaps,
 }
 
 impl Form {
+    /// Only the stationary unit definition deploys. A stopped walker still uses its mobile attacks.
+    pub fn attack(&self, kind: AttackType, stationary: bool) -> Option<&Swing> {
+        if stationary && !self.air && kind != AttackType::Melee && self.siege_fire.is_some() {
+            return self.siege_fire.as_ref();
+        }
+        self.swing(kind)
+    }
+
     pub fn swing(&self, kind: AttackType) -> Option<&Swing> {
         match kind {
             AttackType::Melee => self.melee.as_ref(),
@@ -350,8 +361,12 @@ pub fn read() -> Result<Vec<Form>, String> {
                 *leap = Leap { take: take as i32, land: land as i32, crouch: crouch as u32, air: (air as u32).max(1), settle: settle as u32 };
             }
         }
-        for (anim, slot) in [("melee", &mut form.melee), ("ranged", &mut form.ranged), ("special", &mut form.special)] {
-            let Some(a) = m.get(anim) else { continue };
+        for (anim, slot) in [
+            ("melee", &mut form.melee), ("ranged", &mut form.ranged), ("special", &mut form.special),
+            ("siege_fire", &mut form.siege_fire),
+        ] {
+            let source = if anim == "siege_fire" { m.get("siege") } else { Some(&m) };
+            let Some(a) = source.and_then(|table| table.get(anim)) else { continue };
             let frames = num(a, "frames").ok_or(format!("{name} {anim}: frames"))?;
             let fps = num(a, "fps").ok_or(format!("{name} {anim}: fps"))?;
             // The strike frame, the launch frame (one, one per facing, or a list), or
@@ -575,6 +590,15 @@ mod tests {
         let m = form("megabeast", false).ranged.as_ref().unwrap();
         assert_eq!(m.ticks_to(100), 5);
         assert_eq!(m.projectile.as_ref().unwrap().1.ticks(32), 18);
+        let beast = form("megabeast", false);
+        assert_eq!(beast.attack(AttackType::Ranged, false), Some(m));
+        assert!(beast.swing(AttackType::Special).unwrap().projectile.is_none());
+        assert_eq!(beast.attack(AttackType::Melee, true), beast.melee.as_ref());
+        for kind in [AttackType::Ranged, AttackType::Special] {
+            let fire = beast.attack(kind, true).unwrap();
+            assert_eq!((fire.frames, fire.at, fire.fps), (11, [4; 5], 10));
+            assert_eq!(fire.projectile, Some(("spire_missile".into(), Flight::Lobbed { ticks: 22 })));
+        }
         // The 2x2's horn is drawn leaving at frame 0 facing north and 2 facing north-east.
         // The game lets it fly as its east facing has it, at frame 1, 2 ticks in, whichever
         // way it faces (Henry, 2026-12-13: "the shot timing shouldn't depend on facing").

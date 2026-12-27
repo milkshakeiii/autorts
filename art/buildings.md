@@ -6,7 +6,7 @@ change its two materials. Cycle back to **As drawn** to restore the original col
 Team bands follow the team's color automatically.
 
 Buildings with attacks choose among four towers. Adding the first attack or removing the last
-resets the sprite to **Auto**. Other buildings can use any of the remaining 27 designs, regardless
+resets the sprite to **Auto**. Other buildings can use any of the remaining 37 designs, regardless
 of which units they train. The size below is the space the artist allowed for the base. The designer's
 width and height still govern placement, selection and collision. A larger picture can overhang a
 small footprint. The client never resizes the art in a match.
@@ -20,8 +20,8 @@ skin = "jade"
 skin2 = "gold"
 ```
 
-Omitting `sprite` keeps the [automatic beetle art](beetles/buildings/README.md). Older teams
-work as before. Unknown or incompatible sprite names also fall back to Auto. A drafted deck's
+Omitting `sprite` selects **Auto**, which normally uses [beetle art](beetles/buildings/README.md).
+Hall upgrades can inherit another set as described below. Unknown or incompatible sprite names also fall back to Auto. A drafted deck's
 buildings always have a `sprite`: one from the set of the most of their units, unless the player
 chooses another ([design/cards.md](../design/cards.md)).
 
@@ -37,6 +37,23 @@ chooses another ([design/cards.md](../design/cards.md)).
 | 2×2 production | `roost` | `nursery` | `ember_eye` |
 | 4×3 heavy production | `beast_den` | `drum_lodge` | `titan_works` |
 | 2×2 defense | `spitter`, `needle` | `pearl_sling` | `stone_gaze` |
+
+### Hall upgrades
+
+![The five hall families at levels one through three](../art-tests/nano-banana-sprites/previews/upgraded-halls.gif)
+
+The columns show the original hall and its two upgrades. Each stays on a 4×3 footprint.
+The rows are `great_nest`, `lotus_hall`, `sun_gate`, `player_hub` and the robot `works`.
+Add `_2` or `_3` to any of those names to select a specific upgrade in a team file.
+
+For example, choose `sun_gate` on the original hall and leave its two upgrades on **Auto**
+to get the gold relief and then the green dinosaur head. Auto uses the building's place in
+the upgrade chain and stops at the third picture. This applies to full-size halls with a
+resource drop-off in their chain. A chosen picture always takes priority for that building.
+Each definition still controls its own material colors. Draft choices keep the original designs.
+
+The upgrade sheets have 48 cells of 128×172 pixels. The anchor is (64, 164) and the single
+shadow uses (64, 80). Sun Gate keeps its open-while-busy doors at all three levels.
 
 ### Amphibians
 

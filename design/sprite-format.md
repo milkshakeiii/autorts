@@ -143,6 +143,38 @@ Choosing either sprite leaves the unit's abilities up to the designer.
 
 Run `python sheets.py check robot1 robot3` in `art-tests/nano-banana-sprites` to check both source sheets.
 
+## Megabeast siege mode
+
+![Digging in, holding and packing up](../art-tests/nano-banana-sprites/previews/megabeast-siege.gif)
+
+The [Megabeast manifest](../art/beetles/megabeast.toml) has a separate `[siege]` sheet,
+mask and shadow sheet. It uses the same facing order and palette as the mobile form. The
+client uses the dug-in pose for a ground kind with zero base speed and siege art. A mobile
+unit that comes to a stop stays upright.
+
+When both kinds use this sprite, the simulation's transform timer plays the 15 frames of
+`dig_in` or `limber`. The 16-frame `dug_in` loop holds the bank in place. A deployed unit
+dissolves in place on death. All four clips have independent height maps for all eight directions.
+
+![Two deployed Megabeasts firing at one target in the client](../art-tests/nano-banana-sprites/previews/megabeast-missile.gif)
+
+The stationary form's ranged and special **attacks** use `siege_fire`. Melee, ability casts
+and the mobile form keep their regular combat rules. Frame 4 of the 11-frame clip releases
+the central crystal, kicks up soil and starts the recoil. The crystal grows back during recovery.
+The [spire missile](../art/beetles/spire_missile.toml) tracks the target for 22 simulation ticks
+(about 0.92 seconds). Its hit, splash and on-hit effects resolve together on arrival. Mobile
+crystal shots still take 18 ticks.
+
+The client follows the projected arc at each tick. The first six rows of the projectile
+sheet each hold 48 directions, clockwise from east. Two launch rows lead into full flight
+and three progressively shorter views for end-on shots. The last two rows hold seven impact
+frames and three trail sparks. The mask uses the same secondary material as the ridge.
+The simulation needs only the release and travel timing from the manifests.
+
+Run `python sheets.py check megabeast` with the original clips available to compare the
+mobile poses and validate the supplemental art. `python export_demo.py` includes the
+siege frames and their casts in the client atlas.
+
 ## The sheet
 
 - **An RGBA PNG.** Every pixel is opaque or transparent, with no partial alpha.

@@ -66,12 +66,17 @@ fn splash_records_only_the_actual_victims_and_does_not_change_combat() {
             g.combat_events.watch();
         }
         let mut saw = false;
-        for _ in 0..24 {
+        let mut arrival = None;
+        for _ in 0..48 {
             g.step();
+            if let Some(shot) = g.shots.first() {
+                arrival = Some(shot.arrives);
+            }
             if let Some((tick, CombatEvent::Strike { hits, area, .. })) = g.combat_events.recent().next() {
                 if !saw {
                     assert_eq!(*tick + 1, g.world.tick);
                 }
+                assert_eq!(Some(*tick), arrival);
                 assert!(matches!(area, Some((AreaShape::Splash, _, _))));
                 assert_eq!(
                     hits.iter().map(|h| h.0).collect::<Vec<_>>(),

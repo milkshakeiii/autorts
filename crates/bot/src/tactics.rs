@@ -713,9 +713,13 @@ pub struct Tactics {
     pub kite: bool,
     /// Whether taking other forms is on (a switch, for tests).
     pub changes: bool,
-    /// Whether what's a danger to nobody near it is shot last. Off in the practice fights an army's
-    /// chosen by (`planner::mixes::Search::round`).
-    pub by_danger: bool,
+    /// Whether what's a danger to nobody near it is shot last: where this side has units that
+    /// change form and move in both, and so can be where they can't be hit. (Without it a team of
+    /// beetles that fly won 38% of 64 matches against the bot as it was, and with it 55% of 320.
+    /// Terran, which has no such units, won 35% of 128 with it and 49% of 192 without: its
+    /// practice fights had it go for Battlecruisers against tanks, and it was beaten before they
+    /// came. Counting how long they take to come didn't mend that. 2026-12-27.)
+    by_danger: bool,
     /// Whether choosing targets is on (a switch, for tests).
     pub focus: bool,
     /// The fights asked about and not yet answered for. A fight is asked about a
@@ -849,7 +853,7 @@ impl<'a> Near<'a> {
 impl Tactics {
     pub fn new(g: &Game, intel: &Intel, seed: u64) -> Tactics {
         let mut rng = Rng::new(seed ^ 0x7ac7);
-        let kinds = (0..g.units.len())
+        let kinds: Vec<KindInfo> = (0..g.units.len())
             .map(|k| {
                 let ck = &g.combat_kinds[k];
                 let mobile = g.world.kinds[k].mask != 0;
@@ -875,6 +879,8 @@ impl Tactics {
                 }
             })
             .collect();
+        let changes_form = |k: &KindInfo| k.mobile && k.forms.iter().any(|&f| kinds[f].mobile);
+        let by_danger = kinds.iter().zip(&g.units).any(|(k, u)| u.faction == g.player(intel.me).faction && changes_form(k));
         // About twenty-five Marines' worth, give or take: without having seen the
         // enemy's army, it's safer to let it come first.
         let bar = 5500 + rng.below(1500) as i64;
@@ -961,7 +967,7 @@ impl Tactics {
             pull_back: true,
             kite: true,
             changes: true,
-            by_danger: true,
+            by_danger,
             focus: true,
             asked: BTreeMap::new(),
             defend_asked: None,

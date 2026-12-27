@@ -604,15 +604,7 @@ impl Search {
         let half = (0..here).fold(1.0f64, |x, _| x * BIGGER).sqrt();
         for shares in wants {
             let mine: Mix = self.kinds.iter().zip(&shares).filter(|k| *k.1 > 0.0).map(|(&k, &s)| (k, s)).collect();
-            let mut trial = meeting(g, self.me, &mine, &self.foes[foe].mix, [SIZES[size] / half, SIZES[size] * half], self.looks);
-            // (Shooting last what's no danger makes a lot of fliers, against an army that mostly can't
-            // shoot up: so much that Terran went for Battlecruisers from minute 8 on, and lost while
-            // it was waiting for them. It won 30% of 192 matches against itself without all this
-            // round's changes, and 46% with only this left out here. What a unit costs in time isn't
-            // in these fights. 2026-12-26.)
-            if let Some(t) = &mut trial {
-                t.by_danger = false;
-            }
+            let trial = meeting(g, self.me, &mine, &self.foes[foe].mix, [SIZES[size] / half, SIZES[size] * half], self.looks);
             self.looks += 1;
             self.asked.push((Tried { mix: Shares::new(&shares, &self.fights), foe, size, step: here, worth: 0.0, off: 0.0 }, ask("a mix", trial)));
         }

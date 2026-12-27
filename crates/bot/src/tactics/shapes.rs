@@ -102,6 +102,9 @@ const WAYS: usize = 81;
 /// With the army at home, what stands this near it, in tiles, is what it's there to keep.
 const KEEPS: i64 = 40;
 
+/// The ground this near the hall, in tiles, is home.
+const ROUND_HOME: i32 = 7;
+
 // On the way.
 
 /// Further than this, in tiles, is a way to go; and this near is there.
@@ -195,14 +198,14 @@ impl Tactics {
         if now.layer == then.layer || then.mask == 0 || then.flies() {
             return true;
         }
+        // (By the place itself and not its tile, and home is all the ground about the hall: its
+        // middle is on the line between two tiles, and the one to the east of it was a walled-in
+        // corner at one end of Causeways and the open at the other.)
         let layer = &g.world.layers[then.layer];
-        let ground = |p: Pos, within: i64| {
-            let (x, y) = p.tile();
-            let at = layer.nearest_open(x, y)?;
-            (Pos::tile_center(at.0, at.1).dist(p) < within).then(|| layer.ground(at.0, at.1)).flatten()
-        };
-        let home = ground(self.home, i64::MAX);
-        ground(m.pos, 2 * T).is_some_and(|here| home.is_none_or(|h| h == here))
+        let Some(at) = layer.open_near_of(m.pos, &[], Some(self.home)).filter(|t| Pos::tile_center(t.0, t.1).dist(m.pos) < 2 * T) else { return false };
+        let here = layer.ground(at.0, at.1);
+        let (x, y) = self.home.tile();
+        (y - ROUND_HOME..=y + ROUND_HOME).flat_map(|y| (x - ROUND_HOME..=x + ROUND_HOME).map(move |x| (x, y))).filter(|t| Pos::tile_center(t.0, t.1).dist(self.home) < (ROUND_HOME as i64 - 1) * T).any(|t| layer.ground(t.0, t.1) == here)
     }
 
     // ---- In a fight ----
@@ -330,7 +333,9 @@ impl Tactics {
         }
         for way in ways {
             let s = goes(&way);
-            if s > score {
+            // (Two that come to the same are the first's: not whichever the last digit favours,
+            // which can be another at the other end of a map.)
+            if s > score + 1e-9 {
                 (best, score) = (way, s);
             }
         }
@@ -619,12 +624,16 @@ mod tests {
     /// Nobody comes down where they couldn't walk home from, or where there's nothing to stand on.
     #[test]
     fn it_lands_only_where_it_could_walk_home_from() {
-        // A start at each end, and a pit in the middle with cliffs all round it.
+        // A start at each end, and a pit in the middle with cliffs all round it. (Each
+        // hall has a wall close round it: the ground outside that is home too.)
         let mut rows = vec![vec!['.'; 60]; 24];
         for y in 5..19 {
             for x in 22..38 {
                 rows[y][x] = if (9..15).contains(&y) && (26..34).contains(&x) { '.' } else { '#' };
             }
+        }
+        for (x, y) in (8..15).flat_map(|y| (2..10).map(move |x| (x, y))).filter(|&(x, y)| x == 2 || x == 9 || y == 8 || y == 14) {
+            (rows[y][x], rows[y][x + 48]) = ('#', '#');
         }
         for y in 10..13 {
             for x in 4..8 {

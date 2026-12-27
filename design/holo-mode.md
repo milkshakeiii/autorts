@@ -49,6 +49,10 @@ Shown the two as different kinds of mixin, the Holoplayers as one-time spawns an
 
 > yes I like that idea for what the holoplayers do a lot
 
+Shown a first idea of the three sets, with the beetles as the many and cheap:
+
+> I don't think beetles are really about swarms, in fact they're a bit top-heavy with the megabeast and giraffe beetle
+
 ## Decided
 
 **The match**
@@ -123,6 +127,16 @@ Only buildings that ask for nothing first count, so a deck of 40 wants about 12 
 
 Counting every form as a creature, the beetles have six and the robots five.
 
+The three full sets by the size each creature is drawn at, in tiles across, without the beetles' flying forms:
+
+| Set | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| Beetles | beetle | stag beetle | giraffe beetle, megabeast | |
+| Amphibians | toad, axolotl, tree frog | bullfrog, salamander, caecilian | | |
+| Dinosaurs | ostrich | raptor, kentrosaurus | triceratops, pterosaur | sauropod |
+
+All four beetles have something solid to throw: a stone, a horn, a crossbow bolt, a crystal. And theirs is the one set with two towers drawn.
+
 **The depth rule as it is isn't steep.** The 17 Wild rares cost 241 on average, made for the third building deep. What the same creatures would have to cost to be worth the same points in a first building, and in a second:
 
 | Rule | First building | Second |
@@ -137,7 +151,8 @@ Counting every form as a creature, the beetles have six and the robots five.
 *Claude's list*, with Claude's suggestions. None of it is agreed.
 
 1. **What each of the three sets is about**, as each of Magic's colors has its own way to win.
-   *Suggested:* beetles are many and cheap, and spread to bases early; amphibians heal, slow and cast, and win by the spells; dinosaurs are few and huge, and climb the town hall's levels to get there.
+   Beetles aren't the swarm (Henry): they're top-heavy.
+   *Suggested, from the sizes drawn:* amphibians are many and small, kept alive by healing; beetles are slow, armored and shoot far, and win by holding ground and pushing out from it; dinosaurs have a creature of every size, and win by attacking early and not stopping.
 2. **The first workers.** A match starts with 50 matter and four workers; a worker costs 60. From an empty field the first base couldn't train one.
    *Suggested:* start with more matter, about 300, enough for four workers and what's left over now.
 3. **What the rest of a base does.** Whether a creature building on a base spot trains its creatures and workers in turn, or has a place for the worker besides its own.

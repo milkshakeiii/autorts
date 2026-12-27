@@ -65,6 +65,10 @@ Shown Claude's draft of who has which ability, with a charge for the dinosaurs a
 >
 > adding AI for flying forms seems valuable. if we could even make it work generally on creatures with multiple forms that would be ideal
 
+2026-12-27, shown a first job for each of the beetles' buildings:
+
+> let's formalize the role distinctions and think about whether we can use things from one set as prerequesites for other sets.
+
 ## Decided
 
 **The match**
@@ -136,7 +140,7 @@ Only buildings that ask for nothing first count, so a deck of 40 wants about 12 
 | 4 | 6% | 33% | 65% | 80% |
 | 5 | 2% | 23% | 58% | 75% |
 
-Asking for a group and not a name helps only where a deck has more than one building of the group, and each set has one town hall and one research building drawn.
+Asking for a role and not a name helps only where a deck has more than one building of it: "Roles" and "One set's buildings as what another's ask for", below.
 
 **Bases don't get cheaper by the rule.** In the card draft a Hall costs 96 matter and a Den 100. Every building there is, at most 4×3, fits on a base spot.
 
@@ -230,29 +234,81 @@ Digging in needs no new rule: it's how the test faction's Siege Tank works, a ch
 
 *Claude's draft*, of what the rules so far ask of one:
 
-- its group and level (town hall 1, production, research), and what it asks for first;
+- its role and level, and what it asks for first ("Roles", below);
 - what it costs to play, in holo points, and what the AI pays to build it, in matter and energy;
 - the holo points it pays at each regular pause;
 - the supply it gives, if any;
 - how many units it trains at once, if any, and how tough it is.
 
+## Roles
+
+*Claude's draft*, 2026-12-27, not agreed. Every building has exactly one role, and each role is the only one that can do its thing:
+
+| Role | Only it can | What it counts for when something asks for it |
+|---|---|---|
+| Town hall | have levels, from upgrade cards | its level |
+| Production | train creatures: creature cards go on it | 1 |
+| Research | hold research: research cards go on it | 1 |
+| Tower | shoot | can't be asked for |
+| Support | none of the above: it's there for its supply, holo points or sight | can't be asked for |
+
+- Holo points, supply, sight, toughness and cost aren't roles. Any building can have them.
+- **Being a base isn't a role either**: any building on a base spot is one.
+- **Each kind of building counts once**, however many of it stand, as each kind pays holo points once. (So a second Great Nest isn't a second level, which Claude had suggested before. The bot puts up four or five Halls by minute six, and whatever asked for levels would soon have them for nothing.)
+- **A building's depth is how much it asks for, added up**: 0 for one that asks for nothing, 3 for one that asks for two town hall levels and a research building. That's the number the depth rule prices creatures by.
+
+Every building drawn, by role:
+
+| Role | Beetles | Amphibians | Dinosaurs | Robots | Holoplayers |
+|---|---|---|---|---|---|
+| Town hall | Great Nest | Lotus Hall | Sun Gate | | Player Hub |
+| Production | Warren, Beast Den | Nursery, Reedguard, Drum Lodge | Ember Eye, Horn Guard, Titan Works | Assembly Bay | |
+| Research | Observatory, Roost | Marsh Alchemist | Fossil Archive | Relay Station | Phase Gate |
+| Support | Supply Pod | Lily Pond | Clutch Vault | Fan House | Cube Cache |
+| Tower | Spitter, Needle | Pearl Sling | Stone Gaze | | |
+
+The Roost is the one moved from what it was drawn for (training fliers): it comes with one research, flying. The three energy buildings (Extractor, Springwheel, Deepwell) are left out.
+
+## One set's buildings as what another's ask for
+
+*Claude's draft*, 2026-12-27, not agreed. A building asks for roles, and each thing it asks for is either from any set or from its own, as a Magic card costs some mana of any color and some of its own.
+
+The chance of having what a Beast Den needs, and the Den, when it asks for a town hall level and a research building. Four copies of each, a deck of 40, a card a pause, no mulligan:
+
+| Rule | Deck | By the 5th pause | 10th |
+|---|---|---|---|
+| | One set | 54% | 80% |
+| Only its own set counts | Two sets | 44% | 73% |
+| Any set counts | Two sets | 71% | 89% |
+| **Any town hall, a beetle research building** | Two sets | 56% | 81% |
+
+(The deck of one set has a Great Nest, Observatory, Roost and Warren. The deck of two has both sets' town hall and research building; with a Roost and Warren as well, the last row is 68% and 88%.)
+
+So with only its own set counting, two sets are two half decks that don't help each other. With any set counting, two sets are better than one at reaching either's best building. Asking for one thing of its own makes them about even.
+
+*Suggested:*
+
+- What a building asks for is from any set, but a set's deepest building asks for one thing of its own.
+- A creature still goes only in production of its own set, so a second set takes its own production building, whatever else it shares.
+- The Holoplayers' and robots' buildings count as any set's. A deck of one set can get its second kind of town hall from the Player Hub.
+- Later, perhaps: a few cards that ask for two sets by name, as Magic's cards of two colors do.
+
 ## The beetles' buildings
 
 Begun 2026-12-27: Henry chose to design the beetles' first. Everything here is *Claude's suggestion*, not agreed.
 
-| Building | Tiles | What it's for | Asks for first |
-|---|---|---|---|
-| Great Nest | 4×3 | The town hall. Pays the most holo points | nothing |
-| Warren | 3×2 | Trains small creatures, several at once | nothing |
-| Supply Pod | 2×2 | Supply | nothing |
-| Roost | 2×2 | With one up, beetles and stag beetles can fly | any building that trains |
-| Observatory | 3×3 | Research, and it sees the invisible | a town hall level |
-| Beast Den | 4×3 | Trains the giraffe beetle and Megabeast at their fair price | two town hall levels |
-| Spitter, Needle | 2×2 | Towers: a card puts one up once, where the player says | nothing |
+| Building | Tiles | Role | What it's for | Asks for first | Depth |
+|---|---|---|---|---|---|
+| Great Nest | 4×3 | Town hall | Pays the most holo points | nothing | 0 |
+| Warren | 3×2 | Production | Small creatures, several at once | nothing | 0 |
+| Supply Pod | 2×2 | Support | Supply | nothing | 0 |
+| Observatory | 3×3 | Research | Research cards, and it sees the invisible | a town hall level, any set | 1 |
+| Roost | 2×2 | Research | Comes with flying, for beetles and stag beetles | a production building, any set | 1 |
+| Beast Den | 4×3 | Production | The giraffe beetle and Megabeast at their fair price | a town hall level, any set, and a beetle research building | 2 |
+| Spitter, Needle | 2×2 | Tower | A card puts one up once, where the player says | nothing | 0 |
 
-- Three that ask for nothing are twelve cards of a deck of 40, which is what "Being stuck" wants.
+- Three besides the towers ask for nothing. They're twelve cards of a deck of 40, which is what "Being stuck" wants.
 - The Roost was drawn for buildings that train only fliers, and no beetle only flies, so it needs another job.
-- Town hall levels could add up over all of a player's town halls, so that a second Nest does for the Beast Den what an upgrade card would. Then the Den takes two different cards, or three with its creature, and not a chain of four or five.
 - The Extractor is left out: workers can gather energy without one, as in the card draft.
 
 ## What it takes in the game
@@ -262,5 +318,6 @@ Read from the code on 2026-12-26, not tried:
 - What a building trains and what a worker builds are part of the team, fixed when a match starts. Here they change during it, and differently for each player.
 - The bot works out its plan once, at the start: its worker, its Hall, its supply building, its first army. It has to do so again after every pause with cards played, and to manage with a team that's missing something.
 - What trains workers and takes what they carry goes by the kind of building now, not by where it stands. And the bot takes it that one kind of building is its Hall: what it expands with, where it keeps workers, what it defends. Both have to go by the base spot.
+- What a building asks for is a list of buildings by name now. It has to be able to be a role, a level and perhaps a set, in the game's check and in the bot's plan.
 - Pausing, and orders given while paused, work already.
 - Between two computers, only the cards played and the pauses called have to be sent, since a match plays out the same way from the same start. Whether it does so between Windows and a Mac hasn't been checked for this.

@@ -328,13 +328,13 @@ Begun 2026-12-27: Henry chose to design the beetles' first. Everything here is *
 
 ### Their numbers
 
-2026-12-27: Henry chose the numbers on the buildings as what comes next. *Claude's draft*, not agreed. All of it takes a pause to come once a minute, which isn't decided either.
+2026-12-27: Henry chose the numbers on the buildings as what comes next. *Claude's draft*, with Henry's change to what a base spot costs; he hasn't objected to the rest. All of it takes a pause to come once a minute, which isn't decided.
 
 | Building | Its card, in holo points | Pays each pause | Matter, energy | Health, and time to build | Supply |
 |---|---|---|---|---|---|
 | Supply Pod | 2 | 1 | 35 | 500, 25 s | 8 |
 | Warren | 3 | 1 | 150 | 800, 40 s | 8 |
-| Great Nest | 4 | 2 | 100 | 1,500, 75 s | none of its own |
+| Great Nest | 4 | 2 | 25 | 1,500, 75 s | none of its own |
 | Roost | 4 | 1 | 50 | 600, 30 s | |
 | Observatory | 4 | 1 | 50, 20 | 800, 40 s | |
 | Beast Den | 5 | 1 | 100, 25 | 1,200, 60 s | 8 |
@@ -343,11 +343,12 @@ Begun 2026-12-27: Henry chose to design the beetles' first. Everything here is *
 - **You start with 7 holo points**: a Great Nest and a Warren, or a Supply Pod, a Warren and a small creature.
 - **A card's price goes by its role**, so that other sets' buildings can be priced the same way: 2 for support, 3 for production, research and towers, 4 for a town hall, and 1 more for each thing it asks for first.
 - **Every kind of building pays 1 and a town hall 2.** Towers pay nothing, since a card puts one up at once. An upgraded town hall would pay 1 more a level.
-- **The base spot gives 10 supply**, trains the worker and takes in what's gathered. By the rule that prices buildings, that's 72 of the 96 matter a Hall costs in the card draft. So a Supply Pod on a base spot would be a base for 35, a third of what one costs now. *So:* **a building on a base spot costs 75 matter more, except a town hall**, which makes a Great Nest the cheapest base there is, and the sturdiest.
-- **What a card puts down itself costs no matter and stands at once**: the first base has to, with no workers to build it. That's a tower, and any building card spent on a base spot.
+- **The base spot gives 10 supply**, trains the worker and takes in what's gathered. By the rule that prices buildings, that's 72 of the 96 matter a Hall costs in the card draft. So a Supply Pod on a base spot would be a base for 35, a third of what one costs now.
+- **Any building put on a base spot costs 75 matter more, a town hall too** (Henry, 2026-12-27). A town hall's own price is 75 less for it, 25, which is what its health alone comes to by the same rule. Claude's draft had it at 100, and nothing more on a base spot; Henry's reason is that a base shouldn't hang on when you draw your town halls. So the cheapest bases are a Great Nest for 100 and a Supply Pod for 110, and a Great Nest anywhere else is 25.
+- **What a card puts down itself costs no matter and stands at once**: the first base has to, with no workers to build it. That's a tower, and any building card spent on a base spot, which *Claude takes* to be free of the 75 as well.
 - The Warren trains two creatures at once, the Beast Den one.
 
-**Tried in matches.** Two of the newest bot with these buildings (drafted beetles and Megabeasts standing in for the creatures, and all the cards there from the start), 16 sides each:
+**Tried in matches.** Two of the newest bot with these buildings (drafted beetles and Megabeasts standing in for the creatures, and all the cards there from the start), 16 sides each. (A Great Nest cost 100 wherever it stood. On a base spot it still does.)
 
 | | First one up, in minutes | Would have paid for its card by |
 |---|---|---|

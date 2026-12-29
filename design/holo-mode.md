@@ -192,7 +192,7 @@ All four beetles have something solid to throw: a stone, a horn, a crossbow bolt
    *Suggested:* start with more matter, about 300, enough for four workers and what's left over now.
    **The first holo points:** *suggested*, 7 ("Their numbers", below).
 3. **What the rest of a base does.** Whether a creature building on a base spot trains its creatures and workers in turn, or has a place for the worker besides its own.
-4. **How steep the depth rule is**, and whether it raises the creature's price in matter and energy (as in the free builder, and as Claude reads it) or the card's in holo points.
+4. **How steep the depth rule is**, and whether it raises the creature's price in matter and energy (as in the free builder, and as Claude first read it) or the card's in holo points. *Suggested:* mostly the card's: 1 point more and a tenth more matter and energy for each step ("Their creatures", below).
 5. **Whether an upgraded town hall pays more holo points.** *Suggested:* 1 more a level.
 6. **How often the game pauses**, and how long a player has. The numbers so far take it to be once a minute.
 7. **Aiming:** whether a spell can go into the fog, and where a one-time building can stand.
@@ -376,6 +376,45 @@ Begun 2026-12-27: Henry chose to design the beetles' first. Everything here is *
 - **Points stay tight all through.** With every card at about half to two thirds of these prices, what's in hand could nearly always be paid for from the fourth or fifth pause on, and 23 to 30 points were lying unspent at the end.
 - With a Great Nest paying 1, there are 12 fewer points and two or three fewer cards played. Paying 3, points pile up from the eighth pause.
 - **The Beast Den comes late for a set that's meant to be top-heavy.** With four each of the Observatory, Roost and Beast Den, half the decks have played it by the 6th pause and three quarters by the 10th. If it asked for a town hall level alone, half would have it by the 7th pause with the deck above, where now it's the 9th.
+
+### Their creatures
+
+2026-12-28, Henry: "Show me a draft". *Claude's draft*, all of it. Six cards, and every picture they need is drawn. ([The six together](mockups/holo-beetle-creatures.png): what's on them, not how a card would look.)
+
+| Creature | Its card, in holo points | Matter, energy | Supply | Health | Armor: melee, ranged, special | Damage | Reach, tiles | Speed | What's special |
+|---|---|---|---|---|---|---|---|---|---|
+| Slinger (the beetle) | 2 | 55 | 1 | 65 | 10, 30, 0 | 10 every 1.0 s | 5.5 | 2.6 | Hits air. Flies |
+| Stag Beetle | 3 | 65 | 2 | 180 | 35, 35, 10 | 16 every 1.3 s | touch | 2.6 | What it hits loses 8 armor for 4 s, up to three times over. Flies |
+| Lancer (the stag beetle, shooting its horn) | 3 | 120 | 2 | 110 | 20, 20, 10 | 13 every 1.6 s | 6.5 | 2.6 | Hits everything in a line. Flies |
+| Lantern Beetle (the beetle, glowing) | 3 | 30, 65 | 2 | 80 | 10, 30, 20 | 4 every 1.2 s | 4 | 2.6 | Sees the invisible. Allies within 3 tiles have 20 more melee and ranged armor. Hits air. Flies |
+| Giraffe Beetle | 4 | 180, 30 | 3 | 200 | 20, 20, 10 | 45 every 3.0 s | 9 | 2.3 | Hits air |
+| Megabeast | 5 | 220, 70 | 4 | 600 | 40, 40, 0 | 45 every 2.0 s, around it | touch | 2.0 | Digs in: 75 every 3.0 s over an area, 10 tiles off, ground only, and it can't move |
+
+- **A card costs 1 more than its creature's supply**, in holo points.
+- **The first four are made for the Warren, and the last two for the Beast Den.**
+- **What beats what**, for the same money on open ground: Lancers beat Slingers and Stags. Giraffes beat Lancers and Megabeasts. Stags beat Giraffes. Megabeasts beat Slingers, Stags and Lancers. A Slinger is about even with a Stag or a Giraffe; it's the cheap one, and it shoots at the air from the start.
+- **Flying is the Roost's research** (150 matter and 50 energy here), for the four small ones, and free to go in and out of. In the air the shell is open: no melee or ranged armor, two thirds of the damage and a shorter reach, for speed 3.2 to 3.4 and whatever can't shoot up. So it's a choice and not a better version. Without the Roost a side did about as well (45 of 100, give or take 6, with a slightly stronger Megabeast), and with it the small ones spent about a third of their time in the air.
+- **Two pairs share a picture** (Slinger and Lantern Beetle, Stag Beetle and Lancer), so each would want colors of its own.
+- Left for other cards: the beetles' stun, their spell hit, and stronger hits that cost mana.
+
+**A second copy needs a use.** Once Slingers are in the Warren, another Slinger card does nothing there. *Suggested:* any creature card can be spent instead for a few of it at once, as a building card can be spent on a base spot: 3 Slingers, 3 Stags, 2 Lancers, 2 Lantern Beetles, 2 Giraffes or 2 Megabeasts, by a base of yours. It's a little help and no more: 3 Slingers or 3 Stags given to one side at minute three, 2 Giraffes at five or 2 Megabeasts at eight left it at 59, 55, 50 and 53 of 100 (14 matches each, give or take 6).
+
+**A big creature in a Warren.** The depth rule, as Claude had it, would have charged double the matter. In matches that made the card a trap: the AI went on buying Megabeasts, as the player can't tell it to stop, and lost 11 of 12 to the same side without the card.
+
+| Megabeasts and Giraffes in the Warren, for | Against small creatures alone | Against the same with a Beast Den |
+|---|---|---|
+| their usual price | 63 | 64 |
+| a fifth more | 63 | 44 |
+| half more | 20 | 26 |
+| double | 2 | 6 |
+
+(What a side kept of both armies' worth when it was over or at 14 minutes, of 100; 50 is even. 12 matches each, give or take 2 to 11, with a Lancer that hit a little harder. With the one above, a fifth more came to 60 and 49.) *So, suggested:* **for each step a building falls short of a creature's depth, the card costs 1 holo point more, and the creature a tenth more matter and energy.** A Megabeast in a Warren is then a card for 7 and a creature for 264 and 84. And it answers the late Beast Den: half the decks have a big creature by the 6th pause that way, where it's the 10th with only the Den to take them.
+
+**Tried, for all of this:** the pairs above in even fights, and whole matches of the newest bot against itself with every card there from the start. It makes all six, but leans on the big two once there's a Beast Den: 55 to 70% of what it spends goes on Megabeasts, 15 to 20% on Giraffes and about 10% on Lancers. The whole set against small creatures alone kept 92 of 100 (give or take 3).
+
+- *These matches are long.* Two beetle armies dug in against each other were still at it at 14 minutes in most of them, and often at 21, where the stand-ins took about 13. That's the beetles against themselves only; there's no other set to try them on yet.
+- *Prices aren't the points rule's everywhere.* It prices a slow, armored creature that has to touch what it hits far too low (36 matter for the Stag Beetle; the sturdier ones tried first, at the rule's price, beat nearly everything), and the Slinger a little high (64).
+- The Lantern Beetle is hardly made once big creatures are to be had, and what it's worth against an invisible enemy wasn't tried.
 
 ## What it takes in the game
 

@@ -75,6 +75,12 @@ Shown five roles, with research held only by research buildings:
 
 Asked whether prerequisites should take any set's buildings, with each set's deepest building also needing one of its own: "Yes, use that".
 
+2027-01-01, asked whether to go with Claude's six beetle creatures and its two rules (a spare creature card brings a few at once; a big creature in a low building costs a little more, and not double): "Use them".
+
+The same day, asked whether to go with Claude's six dinosaurs as the working draft, told that they beat the beetles 28 to 11 and that Claude would keep the two quick ones quick till the amphibians are there: "Use them".
+
+And asked whether to go with Claude's six amphibians as the working draft, told that they come out about even with both other sets, where the plan was to beat the dinosaurs and lose to the beetles, and that the beetles look the weakest: "Use them".
+
 ## Decided
 
 **The match**
@@ -118,7 +124,9 @@ Asked whether prerequisites should take any set's buildings, with each set's dee
 - **What the full sets are about** (Henry: "that sounds better yes"): beetles are slow, armored and shoot far, win by holding ground and pushing out from it, and turn into flying forms, "the other main beetle thing". Amphibians are many and small, kept alive by healing. Dinosaurs have a creature of every size, and win by attacking early and not stopping.
 - **The Holoplayers are a mixin about the card game itself**: holo points, draws, pauses. Their creatures come only as one-time spawns, being projections, so nothing trains them.
 - **The robots are a mixin that goes in any building**, whatever its set, as Magic's artifacts go in any deck. (*Claude's reading:* Henry's yes named only the Holoplayers.) *Suggested:* a little dearer or plainer than a set's own creatures, or every deck would run them.
-- Something like the free builder's depth rule prices a creature by the building it's added to: a fancy one in a low building is very expensive. (Said when a creature could go in any building; now it's any of its set's.)
+- **A creature in a building that falls short of its depth costs a little more** (2027-01-01): for each step short, 1 holo point more for the card, and a tenth more matter and energy for the creature. (Henry's first word was "very expensive", like the free builder's depth rule, said when a creature could go in any building. In matches, double the matter made the card a trap: "A big creature in a Warren", below.)
+- **Any creature card can be spent instead for a few of the creature at once**, by a base of yours (2027-01-01), so that a second copy has a use. How many is on the card.
+- **The beetles' six creatures, the dinosaurs' six and the amphibians' six** (2027-01-01) are the working draft: "Their creatures", under each set below. So all three full sets have one.
 - **A building asks for roles, not for buildings by name** (2026-12-27; it was Henry's "maybe", as groups): so many town hall levels, a production building, a research building. "Roles", below, has them.
 - **What's asked for can come from any set, and each set's deepest building asks for one thing of its own set besides** (2026-12-27). So two sets in a deck help each other, and a deck of one set is about as quick to its best building.
 - Research may go on town halls and production buildings, and not only on research buildings (2026-12-27).
@@ -192,7 +200,7 @@ All four beetles have something solid to throw: a stone, a horn, a crossbow bolt
    *Suggested:* start with more matter, about 300, enough for four workers and what's left over now.
    **The first holo points:** *suggested*, 7 ("Their numbers", below).
 3. **What the rest of a base does.** Whether a creature building on a base spot trains its creatures and workers in turn, or has a place for the worker besides its own.
-4. **How steep the depth rule is**, and whether it raises the creature's price in matter and energy (as in the free builder, and as Claude first read it) or the card's in holo points. *Suggested:* mostly the card's: 1 point more and a tenth more matter and energy for each step ("Their creatures", below).
+4. *(Decided 2027-01-01: how steep the depth rule is. "Buildings and creatures", above.)*
 5. **Whether an upgraded town hall pays more holo points.** *Suggested:* 1 more a level.
 6. **How often the game pauses**, and how long a player has. The numbers so far take it to be once a minute.
 7. **Aiming:** whether a spell can go into the fog, and where a one-time building can stand.
@@ -237,7 +245,7 @@ Digging in needs no new rule: it's how the test faction's Siege Tank works, a ch
 
 **The bot uses every form now** (built 2026-12-27, on main), for any creature with more than one: [bots.md](bots.md), "Which form a unit takes". Digging in keeps the rule made for tanks, which did better in whole matches than the general one, so a Megabeast that digs in would go by it.
 
-**How the three meet:** beetles' area attacks beat a crowd of amphibians; amphibians' poison, skin and swallow beat a few huge dinosaurs; dinosaurs' charge beats slow beetles before they've dug in. A guess until it's played.
+**How the three meet:** beetles' area attacks beat a crowd of amphibians; amphibians' poison, skin and swallow beat a few huge dinosaurs; dinosaurs' charge beats slow beetles before they've dug in. A guess until it's played. *2027-01-01, in matches of the bot:* dinosaurs do beat beetles, two to one. The other two come out about even ("The amphibians", below).
 
 ## What a building card has to say
 
@@ -379,7 +387,7 @@ Begun 2026-12-27: Henry chose to design the beetles' first. Everything here is *
 
 ### Their creatures
 
-2026-12-28, Henry: "Show me a draft". *Claude's draft*, all of it. Six cards, and every picture they need is drawn. ([The six together](mockups/holo-beetle-creatures.png): what's on them, not how a card would look.)
+2026-12-28, Henry: "Show me a draft". Claude's draft, and since 2027-01-01 ("Use them") the working one, with the two rules below. Six cards, and every picture they need is drawn. ([The six together](mockups/holo-beetle-creatures.png): what's on them, not how a card would look.)
 
 | Creature | Its card, in holo points | Matter, energy | Supply | Health | Armor: melee, ranged, special | Damage | Reach, tiles | Speed | What's special |
 |---|---|---|---|---|---|---|---|---|---|
@@ -397,7 +405,7 @@ Begun 2026-12-27: Henry chose to design the beetles' first. Everything here is *
 - **Two pairs share a picture** (Slinger and Lantern Beetle, Stag Beetle and Lancer), so each would want colors of its own.
 - Left for other cards: the beetles' stun, their spell hit, and stronger hits that cost mana.
 
-**A second copy needs a use.** Once Slingers are in the Warren, another Slinger card does nothing there. *Suggested:* any creature card can be spent instead for a few of it at once, as a building card can be spent on a base spot: 3 Slingers, 3 Stags, 2 Lancers, 2 Lantern Beetles, 2 Giraffes or 2 Megabeasts, by a base of yours. It's a little help and no more: 3 Slingers or 3 Stags given to one side at minute three, 2 Giraffes at five or 2 Megabeasts at eight left it at 59, 55, 50 and 53 of 100 (14 matches each, give or take 6).
+**A second copy needs a use.** Once Slingers are in the Warren, another Slinger card does nothing there. *Agreed:* any creature card can be spent instead for a few of it at once, as a building card can be spent on a base spot: 3 Slingers, 3 Stags, 2 Lancers, 2 Lantern Beetles, 2 Giraffes or 2 Megabeasts, by a base of yours. It's a little help and no more: 3 Slingers or 3 Stags given to one side at minute three, 2 Giraffes at five or 2 Megabeasts at eight left it at 59, 55, 50 and 53 of 100 (14 matches each, give or take 6).
 
 **A big creature in a Warren.** The depth rule, as Claude had it, would have charged double the matter. In matches that made the card a trap: the AI went on buying Megabeasts, as the player can't tell it to stop, and lost 11 of 12 to the same side without the card.
 
@@ -408,13 +416,146 @@ Begun 2026-12-27: Henry chose to design the beetles' first. Everything here is *
 | half more | 20 | 26 |
 | double | 2 | 6 |
 
-(What a side kept of both armies' worth when it was over or at 14 minutes, of 100; 50 is even. 12 matches each, give or take 2 to 11, with a Lancer that hit a little harder. With the one above, a fifth more came to 60 and 49.) *So, suggested:* **for each step a building falls short of a creature's depth, the card costs 1 holo point more, and the creature a tenth more matter and energy.** A Megabeast in a Warren is then a card for 7 and a creature for 264 and 84. And it answers the late Beast Den: half the decks have a big creature by the 6th pause that way, where it's the 10th with only the Den to take them.
+(What a side kept of both armies' worth when it was over or at 14 minutes, of 100; 50 is even. 12 matches each, give or take 2 to 11, with a Lancer that hit a little harder. With the one above, a fifth more came to 60 and 49.) *So, as agreed:* **for each step a building falls short of a creature's depth, the card costs 1 holo point more, and the creature a tenth more matter and energy.** A Megabeast in a Warren is then a card for 7 and a creature for 264 and 84. And it answers the late Beast Den: half the decks have a big creature by the 6th pause that way, where it's the 10th with only the Den to take them.
 
 **Tried, for all of this:** the pairs above in even fights, and whole matches of the newest bot against itself with every card there from the start. It makes all six, but leans on the big two once there's a Beast Den: 55 to 70% of what it spends goes on Megabeasts, 15 to 20% on Giraffes and about 10% on Lancers. The whole set against small creatures alone kept 92 of 100 (give or take 3).
 
-- *These matches are long.* Two beetle armies dug in against each other were still at it at 14 minutes in most of them, and often at 21, where the stand-ins took about 13. That's the beetles against themselves only; there's no other set to try them on yet.
+- *These matches are long.* Two beetle armies dug in against each other were still at it at 14 minutes in most of them, and often at 21, where the stand-ins took about 13. That's the beetles against themselves only; there's no other set to try them on yet. *2027-01-01:* it came mostly of having every card from the start. With the cards coming as they would ("The dinosaurs", below), 7 of 8 were over by 14 minutes, at 11 on average, and hardly a big creature was made.
+- *Giraffes against Megabeasts came out the other way when it was tried again* (2027-01-01, with the test written afresh, as the first one was never put in the repository): the Giraffes kept 17 to 42 of 100, however far apart they started and however long digging in took. The other pairs came out as above. Which is right isn't known.
 - *Prices aren't the points rule's everywhere.* It prices a slow, armored creature that has to touch what it hits far too low (36 matter for the Stag Beetle; the sturdier ones tried first, at the rule's price, beat nearly everything), and the Slinger a little high (64).
 - The Lantern Beetle is hardly made once big creatures are to be had, and what it's worth against an invisible enemy wasn't tried.
+
+## The dinosaurs
+
+Begun 2027-01-01, as the set to try the beetles against. The six creatures, and where each is trained, are the working draft ("Use them", the same day). The rest of what's on the buildings is *Claude's draft*.
+
+### Their buildings
+
+| Building | Tiles | Role | Asks for first | Depth | Its card, in holo points | Pays each pause | Matter, energy | Health, and time to build | Supply |
+|---|---|---|---|---|---|---|---|---|---|
+| Sun Gate | 4×3 | Town hall | nothing | 0 | 4 | 2 | 25 | 1,500, 75 s | none of its own |
+| Horn Guard | 3×2 | Production | nothing | 0 | 3 | 1 | 150 | 600, 30 s | 8 |
+| Clutch Vault | 2×2 | Support | nothing | 0 | 2 | 1 | 35 | 500, 25 s | 8 |
+| Ember Eye | 2×2 | Production | a production building, any set | 1 | 4 | 1 | 75, 20 | 600, 30 s | |
+| Fossil Archive | 3×3 | Research | a town hall level, any set | 1 | 4 | 1 | 50, 20 | 800, 40 s | |
+| Titan Works | 4×3 | Production | a town hall level, any set, and a dinosaur production building | 2 | 5 | 1 | 100, 25 | 1,200, 60 s | 8 |
+| Stone Gaze | 2×2 | Tower | nothing | 0 | 3 | nothing | nothing | not set | |
+
+- **The Titan Works asks only for what a deck plays anyway**, a town hall and somewhere to train, where the Beast Den wants a research building as well. It's the set that attacks early.
+- The Horn Guard trains two at once, as the Warren does, and costs as much, and is up 10 seconds sooner with a quarter less health. The other two train one.
+- The Ember Eye is for the Pterosaur, as it was drawn to be. A creature card can go in it too, or in the Titan Works, as in any building deep enough.
+
+### Their creatures
+
+Every picture is drawn. ([The six together](mockups/holo-dinosaur-creatures.png).) Each has one thing that's its own.
+
+| Creature | Its card, in holo points | Made for | Matter, energy | Supply | Health | Armor: melee, ranged, special | Damage | Reach, tiles | Speed | What's special |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Strider (the ostrich) | 2 | Horn Guard | 60 | 1 | 75 | 5, 20, 20 | 10 every 1.0 s | 5 | 3.8 | Frenzy: for 8 health, attacks 40% and moves 30% faster for 6 s. Hits air. Climbs |
+| Raptor | 3 | Horn Guard | 75 | 2 | 150 | 15, 25, 0 | 17 every 0.8 s | touch | 3.8 | Lifelink: heals by 30% of the damage it does. Climbs |
+| Quillback (the kentrosaurus) | 3 | Horn Guard | 115 | 2 | 165 | 25, 20, 10 | 20 every 1.5 s | 6 | 2.8 | What it hits loses 8 armor for 4 s, up to three times over |
+| Triceratops | 4 | Horn Guard | 185, 20 | 3 | 560 | 40, 30, 15 | 45 every 1.5 s | touch | 2.8 | Charge: rushes at a target up to 4 tiles off, every 8 s |
+| Pterosaur | 4 | Ember Eye | 150, 50 | 3 | 170 | 0, 15, 20 | 17 every 1.2 s | 5 | 3.6 | Flies. Hits air. Sees the invisible |
+| Sauropod | 6 | Titan Works | 310, 90 | 5 | 900 | 30, 30, 20 | 70 every 2.0 s | 6 | 2.3 | War drums: allies within 4 tiles do 20% more damage and move 15% faster. Hits air |
+
+- **A creature of every size, and four of the six from the first building.** With the Triceratops a building deeper, big creatures were 5% of what was made: their cards came about the 9th pause, and the match was over by then. With the Quillback deeper instead, they lost 9 of 12, having nothing early that outshoots a Lancer.
+- **What beats what**, for the same money on open ground (50 is even):
+
+| | Slinger | Stag Beetle | Lancer | Giraffe Beetle | Megabeast |
+|---|---|---|---|---|---|
+| Strider | 0 | 36 | 16 | 84 | 0 |
+| Raptor | 99 | 92 | 0 | 87 | 33 |
+| Quillback | 33 | 57 | 100 | 32 | 0 |
+| Triceratops | 66 | 33 | 79 | 83 | 50 |
+| Pterosaur | 0 | 100 | 100 | 2 | 100 |
+| Sauropod | 82 | 80 | 100 | 75 | 49 |
+
+- *Some of these turn on very little.* A Strider for 55 matter beat a Slinger every time, and for 60 it never does, as there's one fewer of them. So the matches count for more.
+- **Every ability tells**, in the same fights with it taken away: charge is 33 and not 0 for a Triceratops against a Stag Beetle, and 50 and not 33 against a Megabeast; lifelink 92 and not 58 for a Raptor against a Stag Beetle; weakening 57 and not 24 for a Quillback against one; frenzy 16 and not 0 for a Strider against a Lancer. The drums take a late army against Megabeasts from 12 to 31.
+- **Charge isn't in the game.** A blink stood in for it: it gets there, but has no harder first hit, and it crosses cliffs.
+
+**Tried against the beetles, with cards coming as they would.** In each match both sides are dealt a deck, and what a card adds is there only from the pause that card would be played at, once a minute, with the bot planning afresh each time. So a side can be short of a place to train, or wait long for its big creatures, as in the mode. 42 matches each, sides taken in turn on all seven maps, rows two to four on the same decks:
+
+| | Dinosaurs won, lost, not over at 14 minutes | What they kept, of 100 |
+|---|---|---|
+| About 7% cheaper, other decks | 29, 10, 3 | 70, give or take 10 |
+| **As above** | 28, 11, 3 | 70, give or take 10 |
+| Triceratops with 500 health, Quillback with 18 damage | 28, 13, 1 | 67, give or take 11 |
+| Strider and Raptor at speed 3.1, not 3.8 | 22, 14, 6 | 58, give or take 10 |
+| As above again, later the same day, with a lucky deck meeting one as lucky | 24, 11, 7 | 65, give or take 9 |
+
+- **The dinosaurs beat the beetles by more than two to one, and not by fighting better**: the same money of early creatures loses to the beetles' early ones outright. They have the bigger army from the third minute on. Speed looks to be a good part of it, though 70 and 58 are near enough for chance. That dinosaurs beat slow beetles was the plan ("How the three meet"), if not by how much. *Left as it is.* (The two quick ones were to be the first to slow once the amphibians were there, and that turned out not to help the amphibians.)
+- **These matches end**: 9 minutes on average.
+- Made: Triceratops 32%, Striders and Quillbacks 28% each, Raptors 8%, Sauropods 3%, and hardly a Pterosaur. Half the decks have a Sauropod or a Pterosaur only by the 10th pause.
+- *Not decided:* the Triceratops is drawn with a cannon on its back, and here it only charges. (The Sauropod fires its launchers.)
+- *Not tried:* the big ones in a low building for more, and how many a spare card brings. *Suggested:* 3 Striders, 3 Raptors, 2 Quillbacks, 2 Triceratops, 2 Pterosaurs or 1 Sauropod.
+
+**To measure again:** the two sets and the programs are in [`crates/tools/examples/holo/`](../crates/tools/examples/holo/): `cargo run --release -p autorts-tools --example holo -- duels dinosaurs beetles` for the fights, `cards.py` for when cards come, `picture.py` for the picture. The matches are `cards.py --deal dinosaurs 21 52` and `--deal beetles 21 53` (and `amphibians 21 51`), each into a file, and then `-- matches dinosaurs beetles --n 42 --seed 400 --deals FILE FILE`. (Only the last row of the table can be had again. The decks of the others were dealt another way, and the dinosaurs' were luckier than most: a first creature at pause 1.3, where 2.1 is usual.)
+
+## The amphibians
+
+Begun 2027-01-01 (Henry: "Draft them"), the last of the three full sets. The six creatures, and where each is trained, are the working draft ("Use them", the same day). The rest of what's on the buildings is *Claude's draft*.
+
+### Their buildings
+
+| Building | Tiles | Role | Asks for first | Depth | Its card, in holo points | Pays each pause | Matter, energy | Health | Supply |
+|---|---|---|---|---|---|---|---|---|---|
+| Lotus Hall | 4×3 | Town hall | nothing | 0 | 4 | 2 | 25 | 1,500 | none of its own |
+| Reedguard | 3×2 | Production | nothing | 0 | 3 | 1 | 150 | 700 | 8 |
+| Lily Pond | 2×2 | Support | nothing | 0 | 2 | 1 | 35 | 500 | 8 |
+| Nursery | 2×2 | Production | a production building, any set | 1 | 4 | 1 | 75, 20 | 600 | |
+| Marsh Alchemist | 3×3 | Research | a town hall level, any set | 1 | 4 | 1 | 50, 20 | 800 | |
+| Drum Lodge | 4×3 | Production | a town hall level, any set, and an amphibian production building | 2 | 5 | 1 | 100, 25 | 1,200 | 8 |
+| Pearl Sling | 2×2 | Tower | nothing | 0 | 3 | nothing | nothing | not set | |
+
+- The same shape as the dinosaurs', with each building doing what it was drawn for: the Reedguard trains, two at once, the Nursery is for the flier, and the Drum Lodge for the biggest. Building times weren't set.
+- The other way round was tried first, with the Tree Frog in the first building and the Bullfrog a step deeper. Hardly a Bullfrog was ever made.
+
+### Their creatures
+
+Every picture is drawn. ([The six together](mockups/holo-amphibian-creatures.png).)
+
+| Creature | Its card, in holo points | Made for | Matter, energy | Supply | Health | Armor: melee, ranged, special | Damage | Reach, tiles | Speed | What's special |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Toad | 2 | Reedguard | 35 | 1 | 80 | 15, 15, 0 | 10 every 0.9 s | touch | 3.2 | **Poison skin**: each hit on it up close poisons whoever struck it, 20 over 4 s. Climbs |
+| Axolotl | 2 | Reedguard | 35, 30 | 1 | 70 | 0, 5, 25 | 9 every 1.2 s | 4 | 3.0 | Heals one ally at a time within 5 tiles, 20 health a second, 4 for each mana. Hits air |
+| Caecilian | 3 | Reedguard | 90, 20 | 2 | 150 | 20, 15, 15 | 12 every 1.3 s | 5 | 2.9 | Its hits poison, 9 over 3 s. Sees the invisible. Hits air. Climbs |
+| Bullfrog | 4 | Reedguard | 120, 50 | 3 | 440 | 25, 25, 10 | 36 every 1.3 s | touch | 3.0 | Swallow: takes 35% of a ground target's whole health, for 75 mana |
+| Tree Frog | 2 | Nursery | 60, 15 | 1 | 60 | 0, 10, 15 | 9 every 1.1 s | 4.5 | 3.3 | Flies. Its hits slow: 30% in moving, 15% in attacking, for 2 s. Hits air |
+| Salamander | 5 | Drum Lodge | 190, 90 | 4 | 300 | 10, 15, 30 | 28 every 1.3 s, special | 5 | 2.8 | Wildfire: a cloud 2 tiles around, 110 poison over 5 s, for 75 mana. Hits air |
+
+- **What beats what**, for the same money on open ground (50 is even):
+
+| | Strider | Raptor | Quillback | Triceratops | Pterosaur | Sauropod | Slinger | Stag Beetle | Lancer | Lantern Beetle | Giraffe Beetle | Megabeast |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Toad | 100 | 100 | 45 | 100 | 0 | 19 | 100 | 100 | 0 | 100 | 85 | 1 |
+| Axolotl | 67 | 9 | 52 | 64 | 100 | 28 | 24 | 93 | 44 | 100 | 43 | 0 |
+| Caecilian | 0 | 43 | 0 | 77 | 100 | 0 | 0 | 46 | 56 | 100 | 67 | 0 |
+| Bullfrog | 100 | 67 | 51 | 100 | 0 | 70 | 53 | 67 | 76 | 100 | 93 | 100 |
+| Tree Frog | 0 | 100 | 100 | 100 | 67 | 0 | 0 | 100 | 100 | 100 | 6 | 100 |
+| Salamander | 100 | 100 | 100 | 40 | 100 | 0 | 100 | 100 | 100 | 100 | 87 | 31 |
+
+- **The crowd does die to area attacks, as planned**: Toads to a Lancer's line and a Megabeast's stamp. But what answers a Megabeast is the Bullfrog, which kept everything.
+- **Nearly every ability tells**, in the same fights with it taken away. Swallow: 100 and not 8 against Triceratops, 70 and not 7 against Sauropods. The Caecilian's poison: 77 and not 2 against Triceratops. Healing, for Toads and Caecilians with one part in seven Axolotls: 89 and not 36 against early dinosaurs, 68 and not 0 against early beetles. Wildfire: 40 and not 0 against Triceratops. The Tree Frog's slow: 67 and not 33 against Pterosaurs.
+- **Poison skin decides one pair**: a Toad against a Raptor, 100 and not 0. Against a Triceratops or a Stag Beetle the Toads win without it, and it does nothing to what shoots.
+- **Poison skin isn't in the game.** It was tried in a copy of it, with a change of a dozen lines ([poison-skin.patch](../crates/tools/examples/holo/poison-skin.patch)). Before that a stand-in was used, Toads whose own hits poison, and it made them look far better against Quillbacks than the skin does (66 and not 15, with the Toad of the time).
+
+**Tried against both other sets, with cards coming as they would**, as for the dinosaurs, 42 matches for each pair of sets. Here a lucky deck meets one as lucky, so that it's less the deal that wins:
+
+| | Won, lost, not over at 14 minutes | What the first kept, of 100 |
+|---|---|---|
+| Amphibians against dinosaurs | 17, 21, 4 | 47, give or take 10 |
+| Amphibians against beetles | 20, 15, 7 | 55, give or take 10 |
+| Dinosaurs against beetles | 24, 11, 7 | 65, give or take 9 |
+
+- **The amphibians are about even with both.** So the circle that was planned ("How the three meet") shows on one side only: dinosaurs beat beetles. Amphibians don't yet beat dinosaurs for sure, nor lose to beetles.
+- **The beetles look the weakest of the three.** They won 26 of 84, and lost 44. They make about as much as the others, but their answer to a crowd, the Megabeast, was 5 to 10% of it: it's late.
+- **What an amphibian deck has early matters most.** With a first draft of these, the matches lost outright were mostly those with only Toads and Axolotls to begin with. An army of them won even fights and was then picked off in matches. So the Axolotl now hits nearly twice as hard, the Toad is a little tougher and its skin stronger, and the Caecilian has less health: with it, 3 won and 12 lost against the dinosaurs became 6 and 9, on the same decks.
+- **Slowing the Strider and the Raptor didn't help the amphibians** (29 and 32 of 100 kept at six minutes, with them at speed 3.1 and 3.4, and 26 as they are; give or take 7). Nor did faster Toads, or hits that slow on the Toad, the Axolotl or the Caecilian. So *Claude would leave the dinosaurs as they are*, and look at the beetles.
+- These matches end: 9 minutes on average. Made: Axolotls 30%, Caecilians and Toads about 25% each, Bullfrogs 13%, and only 3% each of Tree Frogs and Salamanders. Half the decks have a Salamander only by the 10th pause.
+- *Not tried:* two sets in one deck, the big ones in a low building for more, and how many a spare card brings. *Suggested:* 5 Toads, 3 Axolotls, 2 Caecilians, 3 Tree Frogs, 2 Bullfrogs or 1 Salamander.
+
+**To measure again:** as for the dinosaurs, above, with the patch put on first (`git apply crates/tools/examples/holo/poison-skin.patch`, and off again with `-R`). Without it the Toads have no skin.
 
 ## What it takes in the game
 

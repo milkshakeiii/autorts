@@ -1,0 +1,169 @@
+# The dinosaurs of the card-only mode (design/holo-mode.md, "The dinosaurs' creatures"), as a
+# team the bot can play: every card there from the start. For trying the numbers out only
+# (`--example holo`); the mode itself isn't built.
+#
+# Charge isn't in the game. A blink of 4 tiles stands in for it: the bot has a unit that fights
+# by touch blink onto what it's after. It has no harder first hit, and it crosses a cliff, which
+# a charge wouldn't. A Sun Gate costs 100, since here it only ever stands on a base spot.
+
+[faction]
+name = "Dinosaurs"
+
+[[unit]]
+id = "d_worker"
+name = "Dinosaur Worker"
+health = 50
+speed = 3
+start_count = 4
+sprite = "ostrich"
+supply = 1
+cost = { matter = 60 }
+build_time = 12
+attack = [{ type = "melee", damage = 5, cooldown = 1, range = 0.5, targets = "ground" }]
+ability = [
+  { kind = "build", name = "Build", mode = "stays", buildings = ["sun_gate", "clutch_vault", "horn_guard", "ember_eye", "fossil_archive", "titan_works"] },
+  { kind = "gather", name = "Gather matter", resource = "matter", sharing = "one_per_node", deposit = "carry_back", amount = 8, time = 3 },
+  { kind = "gather", name = "Gather energy", resource = "energy", sharing = "multiples_ok", max_per_node = 3, deposit = "instant", rate = 1.2 },
+]
+
+[[unit]]
+id = "strider"
+name = "Strider"
+health = 75
+defenses = { melee = 5, ranged = 20, special = 20 }
+speed = 3.8
+movement = ["walk", "climb"]
+sight = 9
+sprite = "ostrich"
+supply = 1
+cost = { matter = 60 }
+build_time = 8
+attack = [{ type = "ranged", damage = 10, cooldown = 1.0, range = 5, targets = "both" }]
+ability = [{ kind = "stim", name = "Frenzy", health_cost = 8, attack_speed_percent = 40, move_speed_percent = 30, duration = 6, cooldown = 6 }]
+
+[[unit]]
+id = "raptor"
+name = "Raptor"
+health = 150
+defenses = { melee = 15, ranged = 25, special = 0 }
+speed = 3.8
+movement = ["walk", "climb"]
+sight = 8
+sprite = "raptor"
+supply = 2
+cost = { matter = 75 }
+build_time = 9
+attack = [{ type = "melee", damage = 17, cooldown = 0.8, range = 0.5, targets = "ground", effects = [{ kind = "lifelink", percent = 30 }] }]
+
+[[unit]]
+id = "quillback"
+name = "Quillback"
+health = 165
+defenses = { melee = 25, ranged = 20, special = 10 }
+speed = 2.8
+sight = 8
+sprite = "kentrosaurus"
+supply = 2
+cost = { matter = 115 }
+build_time = 14
+attack = [{ type = "ranged", damage = 20, cooldown = 1.5, range = 6, targets = "ground", effects = [{ kind = "weaken", defense_percent = 8, attack_percent = 0, duration = 4, max_stacks = 3 }] }]
+
+[[unit]]
+id = "triceratops"
+name = "Triceratops"
+health = 560
+defenses = { melee = 40, ranged = 30, special = 15 }
+speed = 2.8
+sight = 8
+sprite = "triceratops"
+supply = 3
+cost = { matter = 185, energy = 20 }
+build_time = 26
+attack = [{ type = "melee", damage = 45, cooldown = 1.5, range = 0.5, targets = "ground" }]
+ability = [{ kind = "blink", name = "Charge", mana_cost = 0, range = 4, cooldown = 8 }]
+
+[[unit]]
+id = "pterosaur"
+name = "Pterosaur"
+health = 170
+defenses = { melee = 0, ranged = 15, special = 20 }
+speed = 3.6
+movement = ["fly"]
+sight = 10
+sprite = "pterosaur_air"
+supply = 3
+cost = { matter = 150, energy = 50 }
+build_time = 25
+attack = [{ type = "ranged", damage = 17, cooldown = 1.2, range = 5, targets = "both" }]
+ability = [{ kind = "detection", name = "Keen eyes" }]
+
+[[unit]]
+id = "sauropod"
+name = "Sauropod"
+health = 900
+defenses = { melee = 30, ranged = 30, special = 20 }
+speed = 2.3
+sight = 9
+sprite = "sauropod"
+supply = 5
+cost = { matter = 310, energy = 90 }
+build_time = 50
+attack = [{ type = "ranged", damage = 70, cooldown = 2.0, range = 6, targets = "both" }]
+ability = [{ kind = "buff", name = "War drums", on = "aura", raises = { damage_percent = 20, move_speed_percent = 15 }, radius = 4 }]
+
+[[building]]
+id = "sun_gate"
+name = "Sun Gate"
+hp = 1500
+size = [4, 3]
+sight = 10
+supply_provided = 10
+dropoff = ["matter", "energy"]
+trains = ["d_worker"]
+start_count = 1
+cost = { matter = 100 }
+
+[[building]]
+id = "clutch_vault"
+name = "Clutch Vault"
+hp = 500
+size = [2, 2]
+supply_provided = 8
+cost = { matter = 35 }
+
+[[building]]
+id = "horn_guard"
+name = "Horn Guard"
+hp = 600
+size = [3, 2]
+supply_provided = 8
+production_slots = 2
+trains = ["strider", "raptor", "quillback", "triceratops"]
+cost = { matter = 150 }
+
+[[building]]
+id = "ember_eye"
+name = "Ember Eye"
+hp = 600
+size = [2, 2]
+requires = ["horn_guard"]
+trains = ["pterosaur"]
+cost = { matter = 75, energy = 20 }
+
+[[building]]
+id = "fossil_archive"
+name = "Fossil Archive"
+hp = 800
+size = [3, 3]
+requires = ["sun_gate"]
+cost = { matter = 50, energy = 20 }
+
+[[building]]
+id = "titan_works"
+name = "Titan Works"
+hp = 1200
+size = [4, 3]
+supply_provided = 8
+requires = ["sun_gate", "horn_guard"]
+trains = ["sauropod"]
+cost = { matter = 100, energy = 25 }

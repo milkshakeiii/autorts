@@ -1,0 +1,22 @@
+--- a/crates/sim/src/combat.rs
++++ b/crates/sim/src/combat.rs
+@@ -1965,6 +1965,19 @@
+                 let (owner, ukind) = (u.owner, u.kind);
+                 let def = self.unit_defenses(id, owner, ukind)[type_index(kind)];
+                 let mut net = damage * (1000 - def) / 1000;
++                // TRIAL ONLY: poison skin. What hits a Toad up close is poisoned: POISON_SKIN
++                // health over 4 seconds for each hit.
++                if kind == AttackType::Melee
++                    && self.world.kinds[ukind].id == "toad"
++                    && let Some(Target::Unit(by)) = source
++                    && let Some(b) = self.fighters.get_mut(&by)
++                {
++                    static SKIN: std::sync::LazyLock<i64> = std::sync::LazyLock::new(|| std::env::var("POISON_SKIN").map_or(20, |v| v.parse().unwrap()));
++                    let t = 4 * TICKS_PER_SECOND as i64;
++                    if *SKIN > 0 {
++                        b.poisons.push((*SKIN * 1000 / t, t as u32, true));
++                    }
++                }
+                 let f = self.fighters.get_mut(&id).unwrap();
+                 if let Some(m) = f.matrix.as_mut() {
+                     let absorbed = net.min(m.0);
